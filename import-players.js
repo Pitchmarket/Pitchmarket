@@ -175,10 +175,11 @@ export async function linkClubs(teams){
 const isNationalTeam = (label) => /national|under-?\s?\d\d|\bu-?\d\ds?\b|olympic|reserves|youth|academy|\bii\b|\bb team|castilla|primavera|jong /i.test(label || '');
 
 // A senior men's national team ("England national association football
-// team", "Brazil national football team"): its country, or null for any
-// other side (under-21s, Olympic, B teams, women's, futsal...).
+// team", "Brazil national football team", and "Canada men's national soccer
+// team" as American and Canadian articles put it): its country, or null for
+// any other side (under-21s, Olympic, B teams, women's, futsal...).
 export function seniorNationalTeam(label){
-  const m = /^(.+?) (?:men's )?national (?:association )?football team$/i.exec(label || '');
+  const m = /^(.+?) (?:men's )?national (?:association )?(?:football|soccer) team$/i.exec(label || '');
   if(!m || /under|\bu-?\d|olympic|\bb\b|women|youth|amateur|futsal|beach|universiade|military|student|\bA'/i.test(label)) return null;
   return m[1];
 }
