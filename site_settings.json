@@ -26,38 +26,63 @@
     "desc": "Ordinary shares in a football club. Price moves with results, transfers, managerial news and European qualification. High liquidity, high volatility, no maturity date.",
     "icon": "EQ",
     "title": "Club equities",
-    "stat1_l": "AVG. MATCHDAY MOVE",
-    "stat1_n": "±4.8%",
+    "stat1_l": "LEAGUES",
+    "stat1_n": "9",
     "stat2_l": "CLUBS LISTED",
-    "stat2_n": "2,140"
+    "stat2_n": "176"
    },
    {
-    "desc": "Low risk, steady reward. Only time when true volatility occurs is during the major tournaments. During the year, put your money in, and watch the price steadily grow as a federation grows.",
+    "desc": "Shares in national teams, priced on international results. Coming soon: national team markets will open ahead of the next major tournament.",
     "icon": "NT",
-    "title": "National team bonds",
-    "stat1_l": "AVG. DAILY MOVE",
-    "stat1_n": "±0.6%",
-    "stat2_l": "FEDERATIONS LISTED",
-    "stat2_n": "86"
+    "title": "National team",
+    "stat1_l": "",
+    "stat1_n": "June 9 2028",
+    "stat2_l": "NEXT INTERNATIONAL TOURNAMENT",
+    "stat2_n": "UEFA Euro 2028"
    },
    {
-    "desc": "Continental campaign stocks are for the underdogs. Teams who aren’t registered in leagues are registered in the continental competitions, free to trade.",
+    "desc": "A club's Champions League campaign trades separately from its league price. Go out and the price drops to 0. Go through and that match's rise is multiplied, up to ×3 for winning the competition. Winners' shares are paid out in coins.",
     "icon": "CL",
     "title": "Continental campaigns",
-    "stat1_l": "AVG. MOVE PER LEG",
-    "stat1_n": "±18%",
-    "stat2_l": "UCL INSTRUMENTS LIVE",
-    "stat2_n": "32"
+    "stat1_l": "MULTIPLIER FOR WINNING THE COMPETITION",
+    "stat1_n": "x3",
+    "stat2_l": "PRICE WHEN A TEAM IS KNOCKED OUT",
+    "stat2_n": "0"
    }
   ],
-  "updated_at": "2026-09-01T00:29:56.675+00:00"
+  "updated_at": "2026-11-29T02:14:30.703+00:00"
  },
  {
   "key": "disclaimer",
   "value": {
-   "text": "PitchMarket is a free-to-play simulation for entertainment purposes. Club and team prices are fabricated and move based on publicly available results — they do not represent real equity, shares, or any ownership interest in any club, team, league, or federation, and no club or federation endorses or is affiliated with this product. Fan Coins have no cash value and cannot be purchased, sold, redeemed, exchanged, or withdrawn under any circumstance — every account starts with the same balance regardless of subscription tier. Pro is a paid subscription for ads-free browsing and additional data only; it confers no trading advantage and no benefit toward ranked competition standing. Ranked competition prizes, eligibility, and official rules will be published separately before any prize period begins. Any questions email Pitchmarketadmin@gmail.com"
+   "text": "PitchMarket is a game. Fan Coins have no cash value, prices are not real quotes, and nothing on the site is financial, investment or betting advice."
   },
-  "updated_at": "2026-11-18T23:48:07.808+00:00"
+  "updated_at": "2026-11-29T01:33:43.237+00:00"
+ },
+ {
+  "key": "footer",
+  "value": {
+   "line": "PITCHMARKET · A SIMULATED EXCHANGE · PRICES ARE FOR ILLUSTRATION, NOT REAL QUOTES",
+   "links": [
+    {
+     "href": "#about",
+     "label": "About"
+    },
+    {
+     "href": "#rules",
+     "label": "Rules of trading"
+    },
+    {
+     "href": "#risk",
+     "label": "Risk disclosure"
+    },
+    {
+     "href": "mailto:support@pitchmarketgame.com",
+     "label": "Contact"
+    }
+   ]
+  },
+  "updated_at": "2026-11-29T01:44:35.707+00:00"
  },
  {
   "key": "hero",
