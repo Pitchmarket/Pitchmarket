@@ -614,6 +614,33 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .m-msg.ok{ background:color-mix(in srgb, var(--surge) 12%, transparent); color:var(--surge); display:block; }
 .m-toggle{ text-align:center; margin-top:14px; font-size:12.5px; color:var(--steel); }
 .m-toggle a{ color:var(--accent); cursor:pointer; }
+.m-check{ display:flex; align-items:flex-start; gap:8px; font-size:13px; color:var(--steel); cursor:pointer; margin:2px 0 14px; }
+.m-check input{ margin-top:2px; accent-color:var(--accent); flex-shrink:0; }
+
+/* ===== Weekly emails: the one-time question and the settings toggles ===== */
+.email-ask{ display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px 16px; padding:12px 44px; background:color-mix(in srgb, var(--accent) 10%, var(--panel)); border-bottom:1px solid var(--border); color:var(--chalk); font-size:14px; text-align:center; }
+.email-ask[hidden]{ display:none; }
+.email-ask-btns{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+.email-ask button{ border-radius:999px; padding:7px 16px; font-family:inherit; font-weight:700; font-size:13px; cursor:pointer; }
+.email-ask .yes{ background:var(--accent-fill); color:var(--on-accent); border:1px solid transparent; }
+.email-ask .no{ background:none; color:var(--chalk); border:1px solid var(--steel-dim); }
+.email-ask button:disabled{ opacity:.6; cursor:default; }
+.email-ask-err{ width:100%; font-size:12.5px; color:var(--drop); }
+.email-ask-err:empty{ display:none; }
+@media(max-width:860px){ .email-ask{ padding:12px 20px; } }
+.email-settings{ margin-top:22px; padding-top:18px; border-top:1px solid var(--border); }
+.email-settings[hidden]{ display:none; }
+.email-settings h3{ font-size:16px; font-family:var(--font-body); text-transform:none; font-weight:600; margin-bottom:4px; }
+.email-settings .sub{ margin-bottom:10px; }
+.em-toggle{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--border-soft); font-size:14px; color:var(--chalk); cursor:pointer; }
+.em-toggle small{ display:block; font-size:12px; color:var(--steel); }
+.em-toggle input{ appearance:none; -webkit-appearance:none; margin:0; flex-shrink:0; width:40px; height:22px; border-radius:999px; background:var(--bg); border:1px solid var(--steel-dim); position:relative; cursor:pointer; transition:background .15s; }
+.em-toggle input::after{ content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--steel); transition:transform .15s; }
+.em-toggle input:checked{ background:var(--accent-fill); border-color:transparent; }
+.em-toggle input:checked::after{ transform:translateX(18px); background:var(--on-accent); }
+.em-toggle input:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.em-toggle input:disabled{ opacity:.6; }
+.email-settings .m-msg{ margin:8px 0 0; }
 .trade-summary{ background:var(--panel2); border:1px solid var(--border-soft); border-radius:var(--r-md); padding:14px; margin-bottom:16px; }
 .trade-summary .tr-name{ font-weight:600; font-size:15px; margin-bottom:2px; }
 .trade-summary .tr-price{ font-family:var(--font-mono); color:var(--surge); font-size:13px; }
@@ -1516,7 +1543,7 @@ html{ scroll-padding-top:56px; }
         <div id="notifList"></div>
       </div>
     </div>
-    <div class="wallet-chip" id="walletChip" style="display:none;" role="button" tabindex="0" title="Change your display name">
+    <div class="wallet-chip" id="walletChip" style="display:none;" role="button" tabindex="0" title="Your display name and email settings">
       <div class="wallet-icon">¢</div>
       <div>
         <div class="wallet-amt mono" id="walletAmt">—</div>
@@ -1537,6 +1564,16 @@ html{ scroll-padding-top:56px; }
     <div class="skin-notice" id="skinNotice" role="status" aria-live="polite"></div>
   </div>
 </nav>
+
+<!-- Weekly emails: asked once of signed-in players who have not answered yet -->
+<div class="email-ask" id="emailAsk" role="region" aria-label="Weekly emails" hidden>
+  <span id="emailAskText">Get your Monday recap and Thursday preview by email?</span>
+  <span class="email-ask-btns">
+    <button type="button" class="yes" id="emailAskYes">Yes</button>
+    <button type="button" class="no" id="emailAskNo">No thanks</button>
+  </span>
+  <span class="email-ask-err" id="emailAskErr" role="alert"></span>
+</div>
 
 <section class="hero" style="border-bottom:1px solid var(--border-soft); padding-top:64px;">
   <div class="hero-copy">
@@ -1819,6 +1856,7 @@ html{ scroll-padding-top:56px; }
         </button>
       </div>
     </div>
+    <label class="m-check" id="authWeeklyRow" style="display:none;"><input type="checkbox" id="authWeeklyEmails"> Email me a Monday recap and a Thursday preview</label>
     <button class="m-btn primary" id="authSubmit">Sign in</button>
     <div class="m-toggle" id="authForgotRow"><a id="authForgot">Forgot password?</a></div>
     <div class="m-toggle">No account? <a id="authToggle">Create one</a></div>
@@ -1856,7 +1894,7 @@ html{ scroll-padding-top:56px; }
   </div>
 </div>
 
-<!-- Display name modal: asked once after sign-in while the name is still the default, and opened from the wallet -->
+<!-- Display name modal: asked once after sign-in while the name is still the default, and opened from the wallet; also holds the email settings -->
 <div class="modal-overlay" id="nameOverlay">
   <div class="modal">
     <button class="modal-close" id="nameClose" aria-label="Close">✕</button>
@@ -1865,6 +1903,14 @@ html{ scroll-padding-top:56px; }
     <div class="m-msg" id="nameMsg"></div>
     <div class="m-field"><label for="nameInput">Display name</label><input id="nameInput" maxlength="24" autocomplete="nickname"></div>
     <button class="m-btn primary" id="nameSubmit">Save name</button>
+    <!-- Email settings (also at /#email-settings); hidden until my_email_prefs answers -->
+    <div class="email-settings" id="emailSettings" role="group" aria-labelledby="emailSettingsTitle" hidden>
+      <h3 id="emailSettingsTitle">Email settings</h3>
+      <div class="sub">Changes save straight away.</div>
+      <label class="em-toggle"><span>Monday recap<small>Around 07:00 UK time</small></span><input type="checkbox" id="emailRecap"></label>
+      <label class="em-toggle"><span>Thursday preview<small>Around 18:00 UK time</small></span><input type="checkbox" id="emailPreview"></label>
+      <div class="m-msg" id="emailMsg" role="status"></div>
+    </div>
   </div>
 </div>
 
@@ -2752,6 +2798,7 @@ function initSupabase(){
     loadedFor = uid;
     updateAuthUI();
     lgAuthChanged();
+    emailsAuthChanged();
     if(session) refreshWallet();
     if(typeof loadKickabout === 'function'){
       for(const k in kaStates) delete kaStates[k];   // another player's games
@@ -4006,7 +4053,10 @@ document.getElementById('authPwToggle').addEventListener('click', ()=>{
   input.focus();
 });
 // Always re-hide on close, so a password is never left showing on screen.
-function closeAuth(){ authOverlay.classList.remove('open'); document.getElementById('authMsg').className='m-msg'; setPasswordVisible(false); }
+function closeAuth(){
+  authOverlay.classList.remove('open'); document.getElementById('authMsg').className='m-msg'; setPasswordVisible(false);
+  if(!currentSession && emailSettingsHash()) clearHash();
+}
 document.getElementById('authClose').addEventListener('click', closeAuth);
 document.getElementById('authOverlay').addEventListener('click', (e)=>{ if(e.target===authOverlay) closeAuth(); });
 
@@ -4015,6 +4065,7 @@ document.getElementById('authToggle').addEventListener('click', ()=>{
   document.getElementById('authTitle').textContent = authMode === 'signin' ? 'Sign in' : 'Create account';
   document.getElementById('authSubmit').textContent = authMode === 'signin' ? 'Sign in' : 'Create account';
   document.getElementById('authForgotRow').style.display = authMode === 'signin' ? '' : 'none';
+  document.getElementById('authWeeklyRow').style.display = authMode === 'signup' ? '' : 'none';
   document.getElementById('authToggle').parentElement.innerHTML = authMode === 'signin'
     ? 'No account? <a id="authToggle2">Create one</a>' : 'Have an account? <a id="authToggle2">Sign in</a>';
   document.getElementById('authToggle2').addEventListener('click', ()=> document.getElementById('authToggle').click());
@@ -4031,8 +4082,11 @@ document.getElementById('authSubmit').addEventListener('click', async ()=>{
   const password = document.getElementById('authPassword').value;
   const msg = document.getElementById('authMsg');
   if(!sb){ msg.textContent='Supabase is not configured yet.'; msg.className='m-msg err'; return; }
-  const fn = authMode === 'signin' ? sb.auth.signInWithPassword : sb.auth.signUp;
-  const { data, error } = await fn.call(sb.auth, { email, password });
+  // Weekly emails need a yes: the sign-up box starts unticked and only a
+  // tick (weekly_emails: true) opts the new player in.
+  const { data, error } = authMode === 'signin'
+    ? await sb.auth.signInWithPassword({ email, password })
+    : await sb.auth.signUp({ email, password, options: { data: { weekly_emails: document.getElementById('authWeeklyEmails').checked } } });
   if(error){ msg.textContent = error.message; msg.className = 'm-msg err'; return; }
   if(authMode === 'signup' && !data.session){
     msg.textContent = 'Account created — check your email to confirm, then sign in.'; msg.className='m-msg ok'; return;
@@ -4114,7 +4168,7 @@ document.getElementById('helpShowAgain').addEventListener('change', (e)=>{
 document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') closeHelp(); });
 // A reset link from a password email opens its own box instead.
 if(infoKeyFromHash()) openInfo(infoKeyFromHash());
-else if(helpPref() && !/type=recovery/.test(location.hash)) openHelp();
+else if(helpPref() && !/type=recovery/.test(location.hash) && !emailSettingsHash()) openHelp();
 
 // ----- Display name -----
 let currentName = '';
@@ -4126,7 +4180,10 @@ function openNameModal(){
   document.getElementById('nameOverlay').classList.add('open');
   input.focus();
 }
-function closeNameModal(){ document.getElementById('nameOverlay').classList.remove('open'); }
+function closeNameModal(){
+  document.getElementById('nameOverlay').classList.remove('open');
+  if(emailSettingsHash()) clearHash();
+}
 // New players keep "Trader-xxxxxx" until they choose; ask once per visit.
 function maybeAskForName(){
   if(!/^Trader-/i.test(currentName)) return;
@@ -4153,6 +4210,105 @@ document.getElementById('nameSubmit').addEventListener('click', async ()=>{
   msg.textContent = 'Saved. You appear as ' + name + ' on the leaderboard.'; msg.className = 'm-msg ok';
   loadLeaderboard();
   setTimeout(closeNameModal, 1000);
+});
+
+// ----- Weekly emails: the one-time question, Email settings, last seen -----
+// Everything here hides itself if the email RPCs are missing (the migration
+// has not been run yet), and stays quiet about it.
+let emailPrefs = null;          // { recap, preview, answered } for the signed-in player, or null
+let emailAskShown = false;      // the question appears at most once per page load
+let lastSeenTouched = false;    // touch_last_seen once per page load
+function emailSettingsHash(){ return location.hash.slice(1).toLowerCase() === 'email-settings'; }
+function clearHash(){ history.replaceState(null, '', location.pathname + location.search); }
+function hideEmailAsk(){ document.getElementById('emailAsk').hidden = true; }
+function showEmailPrefs(){
+  const section = document.getElementById('emailSettings');
+  section.hidden = !emailPrefs;
+  if(!emailPrefs) return;
+  document.getElementById('emailRecap').checked = !!emailPrefs.recap;
+  document.getElementById('emailPreview').checked = !!emailPrefs.preview;
+}
+async function loadEmailPrefs(){
+  emailPrefs = null;
+  let res;
+  try { res = await sb.rpc('my_email_prefs'); } catch(e){ res = { error: e }; }
+  if(!currentSession) return;   // signed out while waiting
+  const d = !res.error && res.data;
+  emailPrefs = d && typeof d === 'object' && !Array.isArray(d) ? { recap: !!d.recap, preview: !!d.preview, answered: !!d.answered } : null;
+  showEmailPrefs();
+  if(emailPrefs && !emailPrefs.answered && !emailAskShown){
+    emailAskShown = true;
+    document.getElementById('emailAskErr').textContent = '';
+    document.getElementById('emailAsk').hidden = false;
+  }
+}
+function openEmailSettings(){
+  openNameModal();
+  const section = document.getElementById('emailSettings');
+  if(section.hidden) return;
+  document.getElementById('emailMsg').className = 'm-msg';
+  section.scrollIntoView({ block: 'nearest' });
+  document.getElementById('emailRecap').focus();
+}
+// Called whenever the signed-in player changes (and once on load).
+async function emailsAuthChanged(){
+  emailPrefs = null;
+  showEmailPrefs();
+  hideEmailAsk();
+  if(!currentSession){
+    if(emailSettingsHash()) openAuth();   // sign in first; the settings open after
+    return;
+  }
+  if(!lastSeenTouched){
+    lastSeenTouched = true;
+    try { sb.rpc('touch_last_seen').then(()=>{}, ()=>{}); } catch(e){}
+  }
+  await loadEmailPrefs();
+  if(currentSession && emailSettingsHash()) openEmailSettings();
+}
+async function saveEmailPrefs(recap, preview){
+  try { return (await sb.rpc('set_email_prefs', { p_recap: recap, p_preview: preview })).error; }
+  catch(e){ return e; }
+}
+async function answerEmailAsk(yes){
+  const yesBtn = document.getElementById('emailAskYes'), noBtn = document.getElementById('emailAskNo');
+  const err = document.getElementById('emailAskErr');
+  yesBtn.disabled = noBtn.disabled = true;
+  err.textContent = '';
+  const error = await saveEmailPrefs(yes, yes);
+  yesBtn.disabled = noBtn.disabled = false;
+  if(error){ err.textContent = "Couldn't save your answer. Please try again."; return; }
+  hideEmailAsk();
+  if(emailPrefs){ emailPrefs = { recap: yes, preview: yes, answered: true }; showEmailPrefs(); }
+}
+document.getElementById('emailAskYes').addEventListener('click', ()=> answerEmailAsk(true));
+document.getElementById('emailAskNo').addEventListener('click', ()=> answerEmailAsk(false));
+// Each toggle saves as soon as it changes, and goes back if the save fails.
+['emailRecap', 'emailPreview'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', async (e)=>{
+    const box = e.target;
+    const recapBox = document.getElementById('emailRecap'), previewBox = document.getElementById('emailPreview');
+    const msg = document.getElementById('emailMsg');
+    recapBox.disabled = previewBox.disabled = true;
+    msg.className = 'm-msg';
+    const error = await saveEmailPrefs(recapBox.checked, previewBox.checked);
+    recapBox.disabled = previewBox.disabled = false;
+    if(error){
+      box.checked = !box.checked;
+      msg.textContent = "Couldn't save that change. Please try again.";
+      msg.className = 'm-msg err';
+      return;
+    }
+    emailPrefs = { recap: recapBox.checked, preview: previewBox.checked, answered: true };
+    hideEmailAsk();   // answering here counts as answering the question
+    msg.textContent = 'Saved.';
+    msg.className = 'm-msg ok';
+  });
+});
+window.addEventListener('hashchange', ()=>{
+  if(!emailSettingsHash()) return;
+  if(currentSession) openEmailSettings();
+  else if(sb) openAuth();
 });
 
 // ----- Password reset -----
