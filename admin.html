@@ -1711,16 +1711,21 @@ async function loadEmailOverview(){
   const d = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
   const num = (x)=> Number.isFinite(Number(x)) ? Number(x) : 0;
   const recap = num(d.recap_yes);
+  const runs = Array.isArray(d.runs) ? d.runs : [];
+  // The latest run (runs come newest first) left players out at the daily limit.
+  const latest = runs[0] && runs[0].notes && typeof runs[0].notes === 'object' ? runs[0].notes : {};
+  const overLimit = num(latest.limit);
   const stat = (n, label)=> '<div class="email-stat"><b>' + esc(n) + '</b><span>' + esc(label) + '</span></div>';
   box.innerHTML =
     (recap > RECAP_WARN_OVER ? '<div class="event-card email-warn">More than 80 players get the Monday recap. Resend\'s free plan sends 100 a day; upgrade before the next recap.</div>' : '') +
+    (overLimit > 0 ? '<div class="event-card email-warn">' + esc('The last run skipped ' + overLimit + (overLimit === 1 ? ' player' : ' players') +
+      ' because of the daily limit. Upgrade Resend or raise the limit.') + '</div>' : '') +
     '<div class="email-stats">' +
       stat(recap, 'get the Monday recap') +
       stat(num(d.preview_yes), 'get the Thursday preview') +
       stat(num(d.answered) + ' of ' + num(d.players), 'players have answered') +
       stat(num(d.sent_today), 'sent today (UK)') +
     '</div>';
-  const runs = Array.isArray(d.runs) ? d.runs : [];
   empty.textContent = runs.length ? '' : 'No runs yet.';
   tbody.innerHTML = runs.map(r=>
     '<tr>' +

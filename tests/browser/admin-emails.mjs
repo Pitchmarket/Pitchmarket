@@ -125,6 +125,19 @@ await run('no warning at 80', async (page) => {
   assert.ok(!(await text(page, '#emailsOverview')).includes(WARNING));
 }, { ov: overview({ recap_yes: 80 }) });
 
+// 3b. The latest run hit the daily limit: a warning with the number.
+const LIMIT_WARNING = 'The last run skipped 2 players because of the daily limit. Upgrade Resend or raise the limit.';
+await run('daily limit warning', async (page) => {
+  assert.ok((await text(page, '#emailsOverview')).includes(LIMIT_WARNING));
+  assert.equal(await page.locator('#emailsOverview .email-warn').count(), 1);
+});
+await run('one player over the limit', async (page) => {
+  assert.ok((await text(page, '#emailsOverview')).includes('The last run skipped 1 player because of the daily limit.'));
+}, { ov: overview({ runs: [{ ...RUNS[0], notes: { limit: 1 } }] }) });
+await run('no limit warning when the latest run fit', async (page) => {
+  assert.ok(!(await text(page, '#emailsOverview')).includes('because of the daily limit'));
+}, { ov: overview({ runs: [RUNS[1], RUNS[0]] }) });
+
 // 4. Before supabase-emails-1.sql: a plain note, nothing breaks.
 await run('not set up', async (page) => {
   const ov = await text(page, '#emailsOverview');
