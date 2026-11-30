@@ -189,8 +189,10 @@ begin
   v_until := case when p_kind = 'recap' then now() + interval '7 days'
                   else ((v_today + (7 - extract(isodow from v_today)::integer) % 7 + 1) + time '00:00')
                        at time zone 'Europe/London' end;
-  -- The latest closed matchweek (scored or void).
-  select * into v_week from matchweeks order by week_end desc limit 1;
+  -- The latest closed matchweek (scored or void) of the current season.
+  select * into v_week from matchweeks
+  where season_start = season_start()
+  order by week_end desc limit 1;
 
   select coalesce(jsonb_agg(jsonb_build_object(
            'team', t.name, 'league', t.league, 'shares', h.shares,
@@ -220,11 +222,11 @@ begin
   join fixtures f on f.home_team_id = t.id or f.away_team_id = t.id
   where h.user_id = p_user and h.shares > 0
     and f.kickoff >= now() and f.kickoff < v_until
-    and coalesce(f.feed_status, '') not in ('POSTPONED', 'CANCELLED');
+    and coalesce(f.feed_status, '') not in ('POSTPONED', 'CANCELLED', 'SUSPENDED');
 
-  -- The player's current leagues. With a closed week: their rank and score
-  -- that week among current members, the members just above and below,
-  -- and Player of the week (ties share it).
+  -- The player's current leagues. With a closed week this season: their
+  -- rank and score that week among current members, the members just above
+  -- and below, and Player of the week (ties share it).
   select coalesce(jsonb_agg(
            jsonb_build_object('name', l.name, 'members', mc.n)
            || case when v_week.week_end is null then '{}'::jsonb else jsonb_build_object(

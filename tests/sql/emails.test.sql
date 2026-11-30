@@ -153,6 +153,8 @@ insert into public.game_plays (user_id, day, game, finished, won) values
   (pg_temp.u(5), public.kickabout_day(), 'journeyman', true, false),
   (pg_temp.u(5), public.kickabout_day() - 1, 'linkup', true, true);
 delete from public.matchweeks;
+insert into public.site_settings (key, value) values ('season', '{"start":"2026-10-01T00:00:00Z"}'::jsonb)
+on conflict (key) do update set value = excluded.value;
 
 do $$ declare f jsonb; h jsonb; l jsonb; begin
   f := public.email_facts(pg_temp.u(5), 'recap');
@@ -188,10 +190,20 @@ do $$ begin
   assert (public.email_facts(pg_temp.u(5), 'recap') -> 'best_value_before')::numeric = 2150.00, 'best value before';
 end $$;
 
+-- The last week of an older season is ignored: like before the season.
+insert into public.matchweeks (week_end, season_start, status) values
+  (date '2026-05-24', '2025-08-01T00:00:00Z', 'scored');
+insert into public.player_week_scores (week_end, user_id, pct) values
+  (date '2026-05-24', pg_temp.u(5), 5.0), (date '2026-05-24', pg_temp.u(1), 1.0);
+do $$ declare l jsonb; begin
+  l := public.email_facts(pg_temp.u(5), 'recap') -> 'leagues';
+  assert l = '[{"name":"Sunday League Legends","members":3}]'::jsonb, 'older season week ignored: ' || l::text;
+end $$;
+
 -- A closed matchweek: Jake 3.8, Mia 3.4, Sam 1.2; Zed (not a member) 9.0.
 insert into public.matchweeks (week_end, season_start, status) values
-  (date '2026-11-22', now() - interval '60 days', 'scored'),
-  (date '2026-11-29', now() - interval '60 days', 'scored');
+  (date '2026-11-22', public.season_start(), 'scored'),
+  (date '2026-11-29', public.season_start(), 'scored');
 insert into public.player_week_scores (week_end, user_id, pct) values
   (date '2026-11-22', pg_temp.u(4), 9.9),
   (date '2026-11-29', pg_temp.u(1), 3.8), (date '2026-11-29', pg_temp.u(5), 3.4),
@@ -213,7 +225,7 @@ end $$;
 
 -- A void latest week.
 insert into public.matchweeks (week_end, season_start, status) values
-  (date '2026-12-06', now() - interval '60 days', 'void');
+  (date '2026-12-06', public.season_start(), 'void');
 do $$ declare l jsonb; begin
   l := public.email_facts(pg_temp.u(5), 'recap') -> 'leagues' -> 0;
   assert (l -> 'void')::boolean and l ->> 'week_end' = '2026-12-06' and l -> 'potw' = '[]'::jsonb
@@ -232,6 +244,7 @@ begin
                                kickoff, feed_status) values
     ('ee-5', 'PL', null, 'ee000000-0000-0000-0000-0000000000c1', 'Arsenal FC', 'Chelsea FC', v_in, 'TIMED'),
     ('ee-6', 'PL', null, 'ee000000-0000-0000-0000-0000000000c1', 'Spurs FC', 'Chelsea FC', v_out, 'CANCELLED'),
+    ('ee-8', 'PL', null, 'ee000000-0000-0000-0000-0000000000c1', 'Wolves FC', 'Chelsea FC', v_in, 'SUSPENDED'),
     ('ee-7', 'PL', null, 'ee000000-0000-0000-0000-0000000000c1', 'Everton FC', 'Chelsea FC', v_out, 'TIMED');
   f := public.email_facts(pg_temp.u(5), 'preview');
   assert jsonb_array_length(f -> 'fixtures') = 1 and f -> 'fixtures' -> 0 ->> 'opponent' = 'Arsenal FC'
