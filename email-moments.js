@@ -69,9 +69,9 @@ export function buildMoments(facts, kind, now) {
   }
 
   for (const l of scored) {
-    if (l.above && isNum(l.above.pct) && isNum(l.my_pct)) {
-      add('rival', 80, { league: l.name, name: l.above.name, gap: round1(l.above.pct - l.my_pct) });
-    }
+    // Only a real gap: a tie (or one that rounds to 0.0) isn't "behind".
+    const gap = l.above && isNum(l.above.pct) && isNum(l.my_pct) ? round1(l.above.pct - l.my_pct) : 0;
+    if (gap > 0) add('rival', 80, { league: l.name, name: l.above.name, gap });
   }
 
   if (recap && isNum(facts?.value_now) && isNum(facts?.best_value_before)) {

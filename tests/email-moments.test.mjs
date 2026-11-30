@@ -94,6 +94,15 @@ test('league finish and rival from a scored league', () => {
   assert.deepEqual(ms[1], { kind: 'rival', priority: 80, league: 'Sunday League', name: 'Jake', gap: 0.4 });
 });
 
+test('no rival line when tied with the member above, or the gap rounds to 0.0', () => {
+  const tied = buildMoments(facts({ leagues: [scoredLeague({ my_rank: 1, my_pct: 3.5, above: { name: 'Jake', pct: 3.5 }, potw: ['Jake', 'Sam'] })] }), 'preview', NOW);
+  assert.ok(!kinds(tied).includes('rival'));
+  const tiny = buildMoments(facts({ leagues: [scoredLeague({ my_pct: 3.46, above: { name: 'Jake', pct: 3.49 } })] }), 'preview', NOW);
+  assert.ok(!kinds(tiny).includes('rival'));
+  const small = buildMoments(facts({ leagues: [scoredLeague({ my_pct: 3.4, above: { name: 'Jake', pct: 3.5 } })] }), 'preview', NOW);
+  assert.deepEqual(small.find((m) => m.kind === 'rival'), { kind: 'rival', priority: 80, league: 'Sunday League', name: 'Jake', gap: 0.1 });
+});
+
 test('a void week gives no league finish or Player of the Week', () => {
   const ms = buildMoments(facts({ leagues: [scoredLeague({ void: true, my_rank: 1, potw: ['Sam'], above: null })] }), 'recap', NOW);
   assert.deepEqual(ms, []);
