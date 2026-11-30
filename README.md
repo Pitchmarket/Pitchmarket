@@ -160,6 +160,23 @@ Each button asks you to confirm first, in a plain sentence of what will happen.
 
 Tests: the stage rules in `tests/ucl-stages.test.mjs` and `tests/ucl-updater.test.mjs`, the database side in the SQL tests, closed clubs on the site in `tests/browser/ucl-closed.mjs`, and the admin side in `tests/browser/admin-ucl.mjs`.
 
+## Weekly emails
+
+Two emails a week, sent through [Resend](https://resend.com) from `no-reply@pitchmarketgame.com` (replies go to `support@pitchmarketgame.com`):
+
+- **Monday recap**, about 07:00 UK time: how the player's week went (their portfolio and the clubs they hold), plus any site news set in admin.
+- **Thursday preview**, about 18:00 UK time: the coming games for the clubs the player holds.
+
+- **Consent:** only players who said yes get them. New players can tick a box when signing up (unticked by default); signed-in players are asked once by a banner, and can change either email at any time in **Email settings** (`/#email-settings`). Every email has an unsubscribe link, which opens a small box on the site (`/#unsubscribe=<token>`) whose button POSTs to the `email-link` Edge Function (`supabase/functions/email-link/`); mail apps' one-click unsubscribe (the `List-Unsubscribe` header) POSTs to the function directly. Unconfirmed sign-ups are never emailed.
+- **When:** `.github/workflows/send-emails.yml` runs `send-emails.js` twice around each send time (so one run lands at the right UK time in winter and in summer). A player gets each email at most once a week, and only when there's something worth saying.
+- **Limits:** Resend's free plan sends 100 emails a day, password resets included. The job keeps 20 of those free for password resets and skips anyone past the limit (they aren't sent it later). Admin warns once more than 80 players get the recap: upgrade Resend then, and raise the daily limit in admin.
+- **Kill switch:** admin → **Emails** → **Send the weekly emails**. It starts off; while it's off nothing is sent except tests. The same tab sets the site news, the daily limit and the number kept free, and shows who's opted in, how many went today and the last 10 runs.
+- **Test:** Actions → **Send PitchMarket emails** → **Run workflow**, pick the email, and put a player's address in `test_to`. It goes to that address only, marked `[Test]`.
+
+**Setting it up:** follow [docs/email-setup.md](docs/email-setup.md), step by step. The database part is `supabase-emails-1.sql` (run after `supabase-ucl-stages.sql`). The workflow needs two more GitHub secrets, `RESEND_API_KEY` (a Resend key with sending access) and `EMAIL_LINK_SECRET` (a long random value, the same as the `email-link` function's secret), as well as `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+
+Tests: the email content in `tests/email-moments.test.mjs` and `tests/email-render.test.mjs`, the sender in `tests/send-emails.test.mjs`, the unsubscribe links in `tests/email-token.test.mjs` and `tests/email-link.test.mjs`, the database side in the SQL tests, and the pages in `tests/browser/emails-site.mjs` and `tests/browser/admin-emails.mjs`.
+
 ## Backups
 
 **Code.** Every version is in the git history. After each major change, a branch named `backup/vX.Y-YYYY-MM-DD` keeps a snapshot of the site at that point; open it on GitHub and use **Code → Download ZIP** to get it.
@@ -187,7 +204,9 @@ node tests/browser/smoke.mjs
 
 `tests/browser/ucl-closed.mjs` checks that knocked-out and winning Champions League clubs can't be traded and that cash-outs show in the bell; `tests/browser/admin-ucl.mjs` checks the stage cards in Price Approvals and the Champions League buttons in admin.
 
-The Stripe webhook's plan logic, the backup's restore script and the Champions League stage rules have Node tests:
+`tests/browser/emails-site.mjs` checks the weekly emails question, the sign-up box and Email settings on the site; `tests/browser/admin-emails.mjs` checks admin's Emails tab (overview, settings and their checks, the 80-player warning, and the tab before `supabase-emails-1.sql` has run).
+
+The Stripe webhook's plan logic, the backup's restore script, the Champions League stage rules and the weekly emails (content, sender and unsubscribe links) have Node tests:
 
 ```
 node --test tests/*.test.mjs

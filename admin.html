@@ -186,6 +186,26 @@ tbody tr:last-child td{ border-bottom:none; }
   #plansTable td.no-note{ display:none; }
   #plansTable .revoke-btn{ margin-top:8px; }
 }
+/* ===== Emails ===== */
+.email-switch{ margin-bottom:16px; }
+.email-news{ margin-bottom:12px; }
+.email-news textarea{ width:100%; background:var(--bg); border:1px solid var(--border); border-radius:4px; padding:8px 10px; color:var(--chalk); font:inherit; font-size:13px; resize:vertical; }
+.email-news textarea:focus{ outline:none; border-color:var(--surge); }
+.email-stats{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+.email-stat{ background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:14px 16px; }
+.email-stat b{ display:block; font-family:'JetBrains Mono'; font-size:22px; }
+.email-stat span{ font-size:12px; color:var(--steel); }
+.email-warn{ border-color:var(--gilt); color:var(--gilt); background:rgba(231,181,75,0.1); }
+#emailRunsTable td{ vertical-align:top; }
+@media(max-width:700px){ .email-stats{ grid-template-columns:1fr 1fr; } }
+@media(max-width:600px){
+  #emailRunsTable, #emailRunsTable tbody, #emailRunsTable tr, #emailRunsTable td{ display:block; }
+  #emailRunsTable thead{ display:none; }
+  #emailRunsTable tr{ padding:12px 14px; border-bottom:1px solid var(--border-soft); }
+  #emailRunsTable td{ padding:3px 0; border:none; font-size:13px; }
+  #emailRunsTable td[data-l]{ display:flex; gap:10px; }
+  #emailRunsTable td[data-l]::before{ content:attr(data-l); width:64px; flex-shrink:0; font-size:10.5px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.05em; padding-top:2px; }
+}
 /* Phones: the tab row scrolls sideways on its own, the nav wraps. */
 .section-tabs{ overflow-x:auto; scrollbar-width:thin; }
 .section-tab{ white-space:nowrap; flex-shrink:0; }
@@ -322,6 +342,7 @@ tbody tr:last-child td{ border-bottom:none; }
       <button class="section-tab" data-pane="contentPane">Site Content</button>
       <button class="section-tab" data-pane="approvalsPane">Price Approvals<span id="pendingCountBadge" style="display:none;"></span></button>
       <button class="section-tab" data-pane="plansPane">Plans &amp; Payments</button>
+      <button class="section-tab" data-pane="emailsPane">Emails</button>
       <button class="section-tab" data-pane="errorsPane">Errors<span id="errorCountBadge" style="display:none;"></span></button>
     </div>
 
@@ -526,6 +547,43 @@ tbody tr:last-child td{ border-bottom:none; }
       <div id="plansEmpty" class="pay-note"></div>
     </div>
 
+    <!-- ============ EMAILS ============ -->
+    <div class="section-pane" id="emailsPane">
+      <div class="bar">
+        <div>
+          <h1 class="display">Emails</h1>
+          <div class="desc">The weekly emails: the Monday recap (about 07:00 UK) and the Thursday preview (about 18:00 UK). They only go to players who said yes. Setup steps are in docs/email-setup.md.</div>
+        </div>
+        <button class="refresh" id="refreshEmailsBtn">↻ Refresh</button>
+      </div>
+
+      <div id="emailsOverview"></div>
+
+      <div class="event-card pay-card">
+        <h3 class="pay-h">Settings</h3>
+        <label class="pay-mode email-switch"><input type="checkbox" id="emailsEnabled"> <span><b>Send the weekly emails</b><small>Off: nothing is sent (tests still work). On: the next Monday or Thursday run sends.</small></span></label>
+        <div class="ck-field email-news"><label for="emailsNews">Site news for the next Monday recap (optional)</label><textarea id="emailsNews" rows="3" placeholder="e.g. Head-to-head leagues are coming in January."></textarea></div>
+        <div class="pay-grid">
+          <div class="ck-field"><label for="emailsLimit">Daily limit (emails a day)</label><input id="emailsLimit" type="number" min="0" step="1" inputmode="numeric"></div>
+          <div class="ck-field"><label for="emailsReserve">Kept free for password resets</label><input id="emailsReserve" type="number" min="0" step="1" inputmode="numeric"></div>
+        </div>
+        <div class="pay-note">The site news goes in every Monday recap until you change or clear it. The daily limit is Resend's: 100 a day on the free plan. The weekly emails leave the number kept free unused, so password resets still go out; players past that miss that week's email.</div>
+        <div><button class="editor-save" id="saveEmailsBtn">Save</button><span class="editor-status" id="emailsStatus"></span></div>
+      </div>
+
+      <div class="event-card pay-card">
+        <h3 class="pay-h">How to send a test</h3>
+        <div class="pay-note" style="margin:0;">On GitHub, open <b>Actions → Send PitchMarket emails → Run workflow</b>. Pick the kind (recap or preview), put your email in <code>test_to</code> (the box that says "Send one test email to this player address only") and click <b>Run workflow</b>. A test goes to that address only, even when emails are switched off. It must be the email of a player account.</div>
+      </div>
+
+      <div class="history-label">Last 10 runs</div>
+      <div class="plans-wrap"><table id="emailRunsTable">
+        <thead><tr><th>Email</th><th>Started</th><th>Sent</th><th>Skipped</th><th>Failed</th><th>Notes</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div id="emailRunsEmpty" class="pay-note"></div>
+    </div>
+
     <!-- ============ ERRORS ============ -->
     <div class="section-pane" id="errorsPane">
       <div class="bar">
@@ -645,6 +703,7 @@ async function onAuthed(user){
   loadHistoryEvents();
   loadErrors();
   loadPlans();
+  loadEmailOverview();
 }
 
 document.querySelectorAll('.section-tab').forEach(tab=>{
@@ -904,6 +963,7 @@ async function loadContentSettings(){
   renderAdRailsEditor();
   renderLeagueOrderSettingEditor();
   renderPaymentsForm();
+  renderEmailsForm();
   bindEnterAsBlur();
 }
 
@@ -1570,6 +1630,115 @@ async function loadHistoryEvents(){
 }
 
 document.getElementById('refreshApprovalsBtn').addEventListener('click', ()=>{ loadPendingEvents(); loadHistoryEvents(); });
+
+// ----- Emails -----
+// site_settings.emails, edited here; send-emails.js reads it on every run.
+const EMAIL_DEFAULTS = { enabled: false, daily_limit: 100, reserve: 20, news: '' };
+const RECAP_WARN_OVER = 80;
+const EMAIL_KIND = { recap: 'Monday recap', preview: 'Thursday preview' };
+function emailsValue(){
+  const v = currentSettings.emails;
+  return Object.assign({}, EMAIL_DEFAULTS, v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+}
+function renderEmailsForm(){
+  const v = emailsValue();
+  document.getElementById('emailsEnabled').checked = v.enabled === true;
+  document.getElementById('emailsNews').value = typeof v.news === 'string' ? v.news : '';
+  document.getElementById('emailsLimit').value = v.daily_limit;
+  document.getElementById('emailsReserve').value = v.reserve;
+}
+// A whole number of 0 or more, or null.
+function wholeNumber(str){
+  const t = String(str).trim();
+  return /^\d+$/.test(t) ? Number(t) : null;
+}
+document.getElementById('saveEmailsBtn').addEventListener('click', async ()=>{
+  const btn = document.getElementById('saveEmailsBtn');
+  const status = document.getElementById('emailsStatus');
+  const limit = wholeNumber(document.getElementById('emailsLimit').value);
+  const reserve = wholeNumber(document.getElementById('emailsReserve').value);
+  const refuse = (msg)=>{ status.textContent = 'Not saved: ' + msg; status.className = 'editor-status err'; };
+  if(limit === null || reserve === null) return refuse('the daily limit and the number kept free must each be a whole number, 0 or more.');
+  if(reserve >= limit) return refuse('the number kept free must be less than the daily limit.');
+  const value = Object.assign({}, emailsValue(), {
+    enabled: document.getElementById('emailsEnabled').checked,
+    news: document.getElementById('emailsNews').value.trim(),
+    daily_limit: limit,
+    reserve,
+  });
+  btn.disabled = true; status.textContent = 'Saving…'; status.className = 'editor-status';
+  const { error } = await sb.from('site_settings').upsert({ key:'emails', value, updated_at: new Date().toISOString() }, { onConflict:'key' });
+  btn.disabled = false;
+  if(error){ refuse(plainRpcError(error)); return; }
+  currentSettings.emails = value;
+  renderEmailsForm();
+  status.textContent = 'Saved ✓ — ' + (value.enabled ? 'emails are on.' : 'emails are off.'); status.className = 'editor-status ok';
+  setTimeout(()=>{ if(status.className === 'editor-status ok') status.textContent = ''; }, 3000);
+});
+
+// A run's notes (see runSend in send-emails.js) in a few words.
+function emailRunNotes(r){
+  const n = r.notes && typeof r.notes === 'object' ? r.notes : {};
+  const parts = [];
+  if(n.test) parts.push('Test');
+  if(n.disabled) parts.push('Switched off');
+  if(n.nothing) parts.push(n.nothing + ' with nothing to say');
+  if(n.limit) parts.push(n.limit + ' over the daily limit');
+  if(n.already_sent) parts.push(n.already_sent + ' already sent');
+  if(n.stopped) parts.push('Stopped early: ' + n.stopped + ' left unsent');
+  const fails = Array.isArray(n.failures) ? n.failures : Array.isArray(n.errors) ? n.errors : [];
+  if(fails.length){
+    const first = fails[0] && typeof fails[0] === 'object' ? fails[0].reason : fails[0];
+    parts.push('Failed: ' + (first || 'unknown') + (fails.length > 1 ? ' (and ' + (fails.length - 1) + ' more)' : ''));
+  }
+  if(!r.finished_at) parts.push("Still running, or didn't finish");
+  return parts.join(' · ');
+}
+async function loadEmailOverview(){
+  const box = document.getElementById('emailsOverview');
+  const tbody = document.querySelector('#emailRunsTable tbody');
+  const empty = document.getElementById('emailRunsEmpty');
+  const { data, error } = await sb.rpc('admin_email_overview');
+  box.dataset.loaded = '1';
+  if(error){
+    const m = error.message || '';
+    const missing = error.code === 'PGRST202' || /could not find the function/i.test(m);
+    box.innerHTML = '<div class="event-card email-warn">' + esc(missing ? 'Run supabase-emails-1.sql to turn on emails.' : "Couldn't load the overview: " + plainRpcError(error)) + '</div>';
+    tbody.innerHTML = '';
+    empty.textContent = '';
+    return;
+  }
+  const d = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  const num = (x)=> Number.isFinite(Number(x)) ? Number(x) : 0;
+  const recap = num(d.recap_yes);
+  const runs = Array.isArray(d.runs) ? d.runs : [];
+  // The latest run (runs come newest first) left players out at the daily limit.
+  const latest = runs[0] && runs[0].notes && typeof runs[0].notes === 'object' ? runs[0].notes : {};
+  const overLimit = num(latest.limit);
+  const stat = (n, label)=> '<div class="email-stat"><b>' + esc(n) + '</b><span>' + esc(label) + '</span></div>';
+  box.innerHTML =
+    (recap > RECAP_WARN_OVER ? '<div class="event-card email-warn">More than 80 players get the Monday recap. Resend\'s free plan sends 100 a day; upgrade before the next recap.</div>' : '') +
+    (overLimit > 0 ? '<div class="event-card email-warn">' + esc('The last run skipped ' + overLimit + (overLimit === 1 ? ' player' : ' players') +
+      ' because of the daily limit. Upgrade Resend or raise the limit.') + '</div>' : '') +
+    '<div class="email-stats">' +
+      stat(recap, 'get the Monday recap') +
+      stat(num(d.preview_yes), 'get the Thursday preview') +
+      stat(num(d.answered) + ' of ' + num(d.players), 'players have answered') +
+      stat(num(d.sent_today), 'sent today (UK)') +
+    '</div>';
+  empty.textContent = runs.length ? '' : 'No runs yet.';
+  tbody.innerHTML = runs.map(r=>
+    '<tr>' +
+      '<td data-l="Email">' + esc(EMAIL_KIND[r.kind] || r.kind || '') + '</td>' +
+      '<td data-l="Started">' + esc(r.started_at ? new Date(r.started_at).toLocaleString(undefined, { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '') + '</td>' +
+      '<td data-l="Sent">' + esc(num(r.sent)) + '</td>' +
+      '<td data-l="Skipped">' + esc(num(r.skipped)) + '</td>' +
+      '<td data-l="Failed">' + esc(num(r.failed)) + '</td>' +
+      '<td data-l="Notes">' + esc(emailRunNotes(r)) + '</td>' +
+    '</tr>'
+  ).join('');
+}
+document.getElementById('refreshEmailsBtn').addEventListener('click', loadEmailOverview);
 
 // ---------- Save wiring for every block ----------
 const readers = {

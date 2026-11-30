@@ -1,0 +1,77 @@
+name: Send PitchMarket emails
+
+"on":
+  schedule:
+    # GitHub cron is UTC. Each email has two runs so one lands in the UK
+    # send window whether it's GMT or BST; send-emails.js skips the run
+    # that's outside it, and never sends a player the same email twice.
+    # Monday recap: 06:00 and 07:00 UTC (07:00 UK in summer, then winter).
+    - cron: '0 6 * * 1'
+    - cron: '0 7 * * 1'
+    # Thursday preview: 17:00 and 18:00 UTC (18:00 UK in summer, then winter).
+    - cron: '0 17 * * 4'
+    - cron: '0 18 * * 4'
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'Which email'
+        type: choice
+        options: [recap, preview]
+        default: recap
+      test_to:
+        description: 'Send one test email to this player address only (ignores the time and the on/off switch). Leave empty for a normal run.'
+        type: string
+        required: false
+
+# Never two runs at once, and never cancel one halfway through sending.
+concurrency:
+  group: send-emails
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      # The test address is read from the event file and masked, so it never
+      # shows in this public log (step env values and expanded scripts do).
+      - name: Send
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_LINK_SECRET: ${{ secrets.EMAIL_LINK_SECRET }}
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_KIND: ${{ inputs.kind }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            case "$SCHEDULE" in
+              *' * * 1') KIND=recap ;;
+              *' * * 4') KIND=preview ;;
+              *) echo "Unknown schedule: $SCHEDULE"; exit 1 ;;
+            esac
+            node send-emails.js "$KIND"
+          else
+            TEST_TO="$(jq -r '.inputs.test_to // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')"
+            if [ -n "$TEST_TO" ]; then
+              echo "::add-mask::$TEST_TO"
+              node send-emails.js "$INPUT_KIND" --test "$TEST_TO"
+            else
+              node send-emails.js "$INPUT_KIND"
+            fi
+          fi
