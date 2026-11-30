@@ -148,10 +148,22 @@ test('fixtures: one game per match, even when both clubs are held', () => {
   ] }), 'recap', NOW);
   const f = ms.find((m) => m.kind === 'fixtures');
   assert.deepEqual(f.games, [
-    { team: 'Arsenal', opponent: 'Chelsea', home: false, kickoff: '2026-12-12T15:00:00Z' },
-    { team: 'Spurs', opponent: 'Leeds', home: true, kickoff: '2026-12-12T15:00:00Z' },
+    { team: 'Arsenal', opponent: 'Chelsea', home: false, kickoff: '2026-12-12T15:00:00Z', teams: ['Arsenal', 'Chelsea'] },
+    { team: 'Spurs', opponent: 'Leeds', home: true, kickoff: '2026-12-12T15:00:00Z', teams: ['Spurs'] },
   ]);
   assert.equal(f.priority, 60);
+});
+
+test('fixtures: one game per match_id, even when the feed spells the clubs differently', () => {
+  const ms = buildMoments(facts({ fixtures: [
+    { team: 'Arsenal', opponent: 'Chelsea FC', home: false, kickoff: '2026-12-12T15:00:00Z', competition: 'PL', match_id: '501' },
+    { team: 'Chelsea', opponent: 'Arsenal FC', home: true, kickoff: '2026-12-12T15:00:00Z', competition: 'PL', match_id: '501' },
+    { team: 'Spurs', opponent: 'Leeds United FC', home: true, kickoff: '2026-12-12T15:00:00Z', competition: 'PL', match_id: '502' },
+  ] }), 'preview', NOW);
+  assert.deepEqual(ms.find((m) => m.kind === 'fixtures').games, [
+    { team: 'Arsenal', opponent: 'Chelsea FC', home: false, kickoff: '2026-12-12T15:00:00Z', teams: ['Arsenal', 'Chelsea'] },
+    { team: 'Spurs', opponent: 'Leeds United FC', home: true, kickoff: '2026-12-12T15:00:00Z', teams: ['Spurs'] },
+  ]);
 });
 
 test('best and worst need two open holdings', () => {

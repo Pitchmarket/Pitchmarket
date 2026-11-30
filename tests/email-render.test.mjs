@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderEmail, formatUkTime } from '../email-render.js';
+import { buildMoments } from '../email-moments.js';
 
 const links = {
   site: 'https://pitchmarketgame.com',
@@ -75,10 +76,21 @@ test('kickoff times in UK time, GMT and BST', () => {
 });
 
 test('both clubs held in one match share one lock line', () => {
-  const games = [{ team: 'Arsenal', opponent: 'Chelsea', home: false, kickoff: '2026-12-05T15:00:00Z' }];
-  const both = { ...facts, holdings: [...facts.holdings, { team: 'Arsenal', league: 'Premier League', shares: 1, price: 9, price_week_ago: 9, chg_week_pct: 0, closed: false }] };
-  const out = render([{ kind: 'fixtures', priority: 60, games }], 'recap', { facts: both });
+  const games = [{ team: 'Arsenal', opponent: 'Chelsea', home: false, kickoff: '2026-12-05T15:00:00Z', teams: ['Chelsea', 'Arsenal'] }];
+  const out = render([{ kind: 'fixtures', priority: 60, games }]);
   assert.ok(out.text.includes('Trading on Arsenal and Chelsea locks at kickoff, 3pm Sat.'));
+});
+
+test('same match_id with feed spellings: one game, one lock line naming both held clubs', () => {
+  const both = { ...facts, fixtures: [
+    { team: 'Arsenal', opponent: 'Chelsea FC', home: false, kickoff: '2026-12-05T15:00:00Z', competition: 'PL', match_id: '501' },
+    { team: 'Chelsea', opponent: 'Arsenal FC', home: true, kickoff: '2026-12-05T15:00:00Z', competition: 'PL', match_id: '501' },
+  ] };
+  const moments = buildMoments(both, 'preview', new Date('2026-12-03T18:00:00Z'));
+  const out = renderEmail({ kind: 'preview', facts: both, moments, news: '', links });
+  const locks = out.text.split('\n').filter((l) => l.startsWith('Trading on'));
+  assert.deepEqual(locks, ['Trading on Arsenal and Chelsea locks at kickoff, 3pm Sat.']);
+  assert.equal(out.html.split('locks at kickoff').length - 1, 1);
 });
 
 test('html has the unsubscribe and settings links, the button and the footer reason', () => {

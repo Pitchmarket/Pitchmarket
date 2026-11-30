@@ -14,17 +14,22 @@ const round1 = (n) => Math.round(n * 10) / 10;
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
 
 // One entry per match: a player holding both clubs gets the fixture twice
-// from the database. Keyed on kickoff and the two team names, either order.
+// from the database. Keyed on match_id; without one, on kickoff and the two
+// team names, either order. Each entry gets `teams`: the held clubs playing.
 export function dedupeFixtures(fixtures) {
-  const seen = new Set();
-  const out = [];
+  const byKey = new Map();
   for (const f of fixtures || []) {
-    const key = [f.kickoff, ...[f.team, f.opponent].map((s) => String(s ?? '')).sort()].join('|');
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(f);
+    const key = f.match_id != null && f.match_id !== ''
+      ? `id|${f.match_id}`
+      : ['names', f.kickoff, ...[f.team, f.opponent].map((s) => String(s ?? '')).sort()].join('|');
+    const seen = byKey.get(key);
+    if (seen) {
+      if (!seen.teams.includes(f.team)) seen.teams.push(f.team);
+    } else {
+      byKey.set(key, { ...f, teams: [f.team] });
+    }
   }
-  return out;
+  return [...byKey.values()];
 }
 
 // Holdings value now against the same shares at week-ago prices, as a %.
@@ -86,7 +91,7 @@ export function buildMoments(facts, kind, now) {
   }
 
   const games = dedupeFixtures(facts?.fixtures)
-    .map((f) => ({ team: f.team, opponent: f.opponent, home: f.home, kickoff: f.kickoff }));
+    .map((f) => ({ team: f.team, opponent: f.opponent, home: f.home, kickoff: f.kickoff, teams: f.teams }));
   if (games.length) add('fixtures', 60, { games });
 
   if (recap && open.length >= 2) {

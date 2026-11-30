@@ -84,12 +84,11 @@ function momentLine(m, kind, t) {
 
 // 'Trading on Chelsea locks at kickoff, 3pm Sat.' for each game; when the
 // player holds both clubs in a match, both are named in one line.
-function lockLines(moments, facts, t) {
+function lockLines(moments, t) {
   const fixtures = moments.find((m) => m.kind === 'fixtures');
   if (!fixtures) return [];
-  const held = new Set((facts?.holdings || []).map((h) => h.team));
   return fixtures.games.map((g) => {
-    const teams = held.has(g.opponent) ? [g.team, g.opponent].sort() : [g.team];
+    const teams = Array.isArray(g.teams) && g.teams.length ? [...g.teams].sort() : [g.team];
     return `Trading on ${teams.map(t).join(' and ')} locks at kickoff, ${formatUkTime(g.kickoff)}.`;
   });
 }
@@ -120,7 +119,7 @@ export function renderEmail({ kind, facts, moments, news, links }) {
     '',
     ...shown.map((m) => momentLine(m, kind, plain)).filter(Boolean),
     ...(rows.length ? ['', 'Your shares', ...rows.map((r) => `${r.team}: ${r.shares} shares at ${r.price}, ${r.change || '-'} this week`)] : []),
-    ...(lockLines(list, facts, plain).length ? ['', ...lockLines(list, facts, plain)] : []),
+    ...(lockLines(list, plain).length ? ['', ...lockLines(list, plain)] : []),
     ...(newsText ? ['', 'News', newsText] : []),
     '',
     `Open PitchMarket: ${links.site}`,
@@ -141,7 +140,7 @@ export function renderEmail({ kind, facts, moments, news, links }) {
 <tr><th style="${head}">Team</th><th style="${head}text-align:right;">Shares</th><th style="${head}text-align:right;">Price</th><th style="${head}text-align:right;">Week</th></tr>
 ${rows.map((r) => `<tr><td style="${cell}">${e(r.team)}</td><td style="${cell}text-align:right;">${e(r.shares)}</td><td style="${cell}text-align:right;">${e(r.price)}</td><td style="${cell}text-align:right;color:${r.change.startsWith('-') ? '#b42318' : '#067647'};">${e(r.change)}</td></tr>`).join('\n')}
 </table>` : '';
-  const locks = lockLines(list, facts, e);
+  const locks = lockLines(list, e);
   const html = `<!doctype html>
 <html lang="en">
 <head>

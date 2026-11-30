@@ -3073,7 +3073,8 @@ begin
            'opponent', case when f.home_team_id is not distinct from t.id then f.away_team_name else f.home_team_name end,
            'home', f.home_team_id is not distinct from t.id,
            'kickoff', to_char(f.kickoff at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-           'competition', f.competition)
+           'competition', f.competition,
+           'match_id', f.source_match_id)
          order by f.kickoff, t.name), '[]'::jsonb)
   into v_fixtures
   from holdings h

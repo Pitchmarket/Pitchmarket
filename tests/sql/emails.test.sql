@@ -166,7 +166,7 @@ do $$ declare f jsonb; h jsonb; l jsonb; begin
   assert h = '{"team":"Chelsea","league":"epl","shares":10,"price":12.40,"price_week_ago":11.10,"chg_week_pct":11.7,"closed":false}'::jsonb,
     'holding: ' || h::text;
   assert jsonb_array_length(f -> 'fixtures') = 1, 'one fixture this week: ' || f::text;
-  assert (f -> 'fixtures' -> 0) - 'kickoff' = '{"team":"Chelsea","opponent":"Brighton & Hove Albion FC","home":true,"competition":"PL"}'::jsonb,
+  assert (f -> 'fixtures' -> 0) - 'kickoff' = '{"team":"Chelsea","opponent":"Brighton & Hove Albion FC","home":true,"competition":"PL","match_id":"ee-1"}'::jsonb,
     'fixture: ' || f::text;
   assert f -> 'fixtures' -> 0 ->> 'kickoff' = to_char((now() + interval '3 days') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'kickoff: ' || f::text;
   assert f -> 'leagues' = '[{"name":"Sunday League Legends","members":3}]'::jsonb, 'league with no matchweek: ' || f::text;
