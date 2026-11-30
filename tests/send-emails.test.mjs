@@ -1,0 +1,267 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { inSendWindow, ukWeekStart, sendBudget, runSend, resendSender } from '../send-emails.js';
+import { verifyToken } from '../supabase/functions/email-link/email-token.js';
+
+const SECRET = 'test-secret-for-links';
+const SUPABASE_URL = 'https://example.supabase.co';
+const NOW = new Date('2026-12-07T07:00:00Z');   // Monday 07:00 GMT
+
+const at = (iso) => new Date(iso);
+
+// ---------- Time window and week ----------
+
+test('recap window: Monday 07:00-11:59 UK, across clock changes', () => {
+  assert.equal(inSendWindow('recap', at('2026-07-06T06:00:00Z')), true);    // 07:00 BST
+  assert.equal(inSendWindow('recap', at('2026-07-06T07:00:00Z')), true);    // 08:00 BST, still in
+  assert.equal(inSendWindow('recap', at('2026-12-07T06:00:00Z')), false);   // 06:00 GMT
+  assert.equal(inSendWindow('recap', at('2026-12-07T07:00:00Z')), true);    // 07:00 GMT
+  assert.equal(inSendWindow('recap', at('2026-12-07T11:59:00Z')), true);
+  assert.equal(inSendWindow('recap', at('2026-12-07T12:00:00Z')), false);
+  assert.equal(inSendWindow('recap', at('2026-12-08T08:00:00Z')), false);   // Tuesday
+});
+
+test('preview window: Thursday 18:00-22:59 UK', () => {
+  assert.equal(inSendWindow('preview', at('2026-12-10T18:00:00Z')), true);
+  assert.equal(inSendWindow('preview', at('2026-12-10T17:00:00Z')), false);
+  assert.equal(inSendWindow('preview', at('2026-12-10T22:59:00Z')), true);
+  assert.equal(inSendWindow('preview', at('2026-12-10T23:00:00Z')), false);
+  assert.equal(inSendWindow('preview', at('2026-07-09T17:00:00Z')), true);  // 18:00 BST
+  assert.equal(inSendWindow('preview', at('2026-12-07T18:00:00Z')), false); // Monday
+  assert.equal(inSendWindow('nonsense', at('2026-12-10T18:00:00Z')), false);
+});
+
+test('ukWeekStart is the UK Monday of the week', () => {
+  assert.equal(ukWeekStart(at('2026-12-10T18:00:00Z')), '2026-12-07');
+  assert.equal(ukWeekStart(at('2026-12-06T23:30:00Z')), '2026-11-30');      // Sunday 23:30 GMT
+  assert.equal(ukWeekStart(at('2026-12-07T00:30:00Z')), '2026-12-07');      // Monday 00:30 GMT
+  assert.equal(ukWeekStart(at('2026-07-05T23:30:00Z')), '2026-07-06');      // Monday 00:30 BST
+});
+
+test('sendBudget keeps the reserve and never goes below 0', () => {
+  assert.equal(sendBudget({ dailyLimit: 100, reserve: 20, sentToday: 75 }), 5);
+  assert.equal(sendBudget({ dailyLimit: 100, reserve: 20, sentToday: 0 }), 80);
+  assert.equal(sendBudget({ dailyLimit: 100, reserve: 20, sentToday: 95 }), 0);
+});
+
+// ---------- runSend with a fake database and sender ----------
+
+const busyFacts = (name = 'Sam') => ({
+  display_name: name,
+  last_seen_at: '2026-12-06T10:00:00Z',
+  value_now: 2100,
+  holdings: [{ team: 'Chelsea', league: 'Premier League', shares: 10, price: 12.4, price_week_ago: 11.1, chg_week_pct: 11.7, closed: false }],
+  fixtures: [],
+  leagues: [],
+  kickabout_won_today: 4,
+  best_value_before: 2000,
+});
+const quietFacts = () => ({ ...busyFacts(), holdings: [{ ...busyFacts().holdings[0], chg_week_pct: 1, price_week_ago: 12.3 }] });
+
+function fakeDb({ enabled = true, recipients = [], facts = {}, sentToday = 0, dailyLimit = 100, reserve = 20, logSent } = {}) {
+  const calls = { logSent: [], finishRun: [], facts: [], startRun: [] };
+  const db = {
+    calls,
+    async settings() { return { enabled, daily_limit: dailyLimit, reserve, news: 'Big news' }; },
+    async recipients(kind, weekStart) { calls.recipients = [kind, weekStart]; return recipients; },
+    async facts(userId, kind) {
+      calls.facts.push([userId, kind]);
+      const f = facts[userId];
+      if (f instanceof Error) throw f;
+      return f ?? busyFacts();
+    },
+    async logSent(userId, kind, weekStart, resendId) {
+      calls.logSent.push([userId, kind, weekStart, resendId]);
+      return logSent ? logSent(userId) : true;
+    },
+    async sentToday() { return sentToday; },
+    async startRun(kind) { calls.startRun.push(kind); return 42; },
+    async finishRun(id, summary) { calls.finishRun.push([id, summary]); },
+    async userByEmail(email) {
+      calls.userByEmail = email;
+      return email === 'me@example.com' ? { user_id: 'u-me', email: 'me@example.com', display_name: 'Me' } : null;
+    },
+  };
+  return db;
+}
+
+function fakeSender({ failFor = [] } = {}) {
+  const sent = [];
+  const sendEmail = async (msg) => {
+    if (failFor.includes(msg.to)) throw new Error('Resend 422: The to address is invalid');
+    sent.push(msg);
+    return { id: `re_${sent.length}` };
+  };
+  return { sent, sendEmail };
+}
+
+const people = (n) => Array.from({ length: n }, (_, i) => ({ user_id: `u${i + 1}`, email: `p${i + 1}@example.com`, display_name: `P${i + 1}` }));
+const quietLog = () => {};
+const run = (over) => runSend({ kind: 'recap', now: NOW, secret: SECRET, supabaseUrl: SUPABASE_URL, log: quietLog, ...over });
+
+test('disabled setting: nothing sent, note says disabled, run saved', async () => {
+  const db = fakeDb({ enabled: false, recipients: people(3) });
+  const { sent, sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail });
+  assert.equal(r.sent, 0);
+  assert.equal(sent.length, 0);
+  assert.match(String(r.notes.disabled), /disabled|off/i);
+  assert.equal(db.calls.facts.length, 0);
+  assert.equal(db.calls.finishRun.length, 1);
+  assert.equal(db.calls.finishRun[0][0], 42);
+});
+
+test('7 recipients, budget 5, one with nothing: 5 sent in order, 2 skipped', async () => {
+  const db = fakeDb({ recipients: people(7), facts: { u3: quietFacts() }, sentToday: 75 });
+  const { sent, sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail });
+  assert.equal(r.sent, 5);
+  assert.equal(r.skipped, 2);
+  assert.equal(r.failed, 0);
+  assert.equal(r.notes.nothing, 1);
+  assert.equal(r.notes.limit, 1);
+  assert.deepEqual(sent.map((m) => m.to), ['p1@example.com', 'p2@example.com', 'p4@example.com', 'p5@example.com', 'p6@example.com']);
+  assert.deepEqual(db.calls.recipients, ['recap', '2026-12-07']);
+  assert.deepEqual(db.calls.logSent.map((c) => c[0]), ['u1', 'u2', 'u4', 'u5', 'u6']);
+  assert.deepEqual(db.calls.logSent[0], ['u1', 'recap', '2026-12-07', 're_1']);
+  assert.deepEqual(db.calls.finishRun[0][1], r);
+});
+
+test('logSent returning false is not counted as sent', async () => {
+  const db = fakeDb({ recipients: people(3), logSent: (u) => u !== 'u2' });
+  const { sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail });
+  assert.equal(r.sent, 2);
+  assert.equal(r.notes.already_sent, 1);
+});
+
+test('one send throwing counts failed 1 and the rest still go', async () => {
+  const db = fakeDb({ recipients: people(4) });
+  const { sent, sendEmail } = fakeSender({ failFor: ['p2@example.com'] });
+  const lines = [];
+  const r = await run({ db, sendEmail, log: (s) => lines.push(s) });
+  assert.equal(r.sent, 3);
+  assert.equal(r.failed, 1);
+  assert.equal(sent.length, 3);
+  assert.equal(r.notes.failures.length, 1);
+  assert.equal(r.notes.failures[0].user, 'u2');
+  assert.match(r.notes.failures[0].reason, /422/);
+  // No email address in the notes or the log.
+  assert.doesNotMatch(JSON.stringify(r.notes) + lines.join('\n'), /@/);
+});
+
+test('a facts error counts as failed and the run carries on', async () => {
+  const db = fakeDb({ recipients: people(2), facts: { u1: new Error('facts broke') } });
+  const { sent, sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail });
+  assert.equal(r.failed, 1);
+  assert.equal(r.sent, 1);
+  assert.equal(sent[0].to, 'p2@example.com');
+  assert.match(r.notes.failures[0].reason, /facts broke/);
+});
+
+test('each email has the sender, reply-to, unsubscribe headers and a signed link', async () => {
+  const db = fakeDb({ recipients: people(2) });
+  const { sent, sendEmail } = fakeSender();
+  await run({ db, sendEmail });
+  assert.equal(sent.length, 2);
+  for (const [i, m] of sent.entries()) {
+    assert.equal(m.from, 'PitchMarket <no-reply@pitchmarketgame.com>');
+    assert.equal(m.reply_to, 'support@pitchmarketgame.com');
+    assert.equal(m.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
+    const match = m.headers['List-Unsubscribe'].match(/^<([^>]+)>, <mailto:support@pitchmarketgame\.com\?subject=unsubscribe>$/);
+    assert.ok(match, m.headers['List-Unsubscribe']);
+    const url = new URL(match[1]);
+    assert.equal(url.origin + url.pathname, `${SUPABASE_URL}/functions/v1/email-link`);
+    assert.deepEqual(await verifyToken(url.searchParams.get('t'), SECRET), { u: `u${i + 1}`, k: 'recap' });
+    assert.ok(m.html.includes('https://pitchmarketgame.com/#email-settings'));
+    assert.ok(m.text.includes(match[1]));
+    assert.ok(m.text.includes('Big news'));
+    assert.ok(m.subject && !m.subject.startsWith('[Test]'));
+  }
+});
+
+test('test run: [Test] subject, no email_log, sends while disabled', async () => {
+  const db = fakeDb({ enabled: false, recipients: people(3), facts: { 'u-me': quietFacts() } });
+  const { sent, sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail, testTo: 'me@example.com', kind: 'preview' });
+  assert.equal(r.sent, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, 'me@example.com');
+  assert.ok(sent[0].subject.startsWith('[Test] '));
+  assert.equal(db.calls.logSent.length, 0);
+  assert.equal(db.calls.recipients, undefined);
+  assert.equal(r.notes.test, true);
+  const t = new URL(sent[0].headers['List-Unsubscribe'].slice(1).split('>')[0]).searchParams.get('t');
+  assert.deepEqual(await verifyToken(t, SECRET), { u: 'u-me', k: 'preview' });
+});
+
+test('test run for an unknown address sends nothing', async () => {
+  const db = fakeDb();
+  const { sent, sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail, testTo: 'nobody@example.com' });
+  assert.equal(sent.length, 0);
+  assert.equal(r.sent, 0);
+  assert.equal(r.failed, 1);
+  assert.doesNotMatch(JSON.stringify(r.notes), /@/);
+});
+
+// ---------- Resend sender ----------
+
+function fakeFetch(responses) {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({ url, init });
+    const r = responses.shift();
+    return {
+      ok: r.status >= 200 && r.status < 300,
+      status: r.status,
+      headers: { get: (h) => (r.headers || {})[h.toLowerCase()] ?? null },
+      json: async () => r.body,
+      text: async () => JSON.stringify(r.body),
+    };
+  };
+  return { calls, fetch };
+}
+
+const message = { from: 'PitchMarket <no-reply@pitchmarketgame.com>', reply_to: 'support@pitchmarketgame.com', to: 'a@example.com', subject: 'Hi', html: '<p>Hi</p>', text: 'Hi', headers: { 'List-Unsubscribe': '<x>' } };
+
+test('resendSender posts to Resend and returns the id', async () => {
+  const { calls, fetch } = fakeFetch([{ status: 200, body: { id: 're_1' } }]);
+  const send = resendSender({ apiKey: 'key', fetch, wait: async () => {} });
+  assert.deepEqual(await send(message), { id: 're_1' });
+  assert.equal(calls[0].url, 'https://api.resend.com/emails');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer key');
+  const body = JSON.parse(calls[0].init.body);
+  assert.deepEqual(body.to, ['a@example.com']);
+  assert.equal(body.reply_to, 'support@pitchmarketgame.com');
+  assert.deepEqual(body.headers, { 'List-Unsubscribe': '<x>' });
+});
+
+test('resendSender: non-2xx throws; 429 waits and retries once', async () => {
+  const bad = fakeFetch([{ status: 422, body: { message: 'Invalid to' } }]);
+  await assert.rejects(resendSender({ apiKey: 'k', fetch: bad.fetch, wait: async () => {} })(message), /422/);
+
+  const waits = [];
+  const limited = fakeFetch([{ status: 429, body: { message: 'Too many' } }, { status: 200, body: { id: 're_2' } }]);
+  const send = resendSender({ apiKey: 'k', fetch: limited.fetch, wait: async (ms) => waits.push(ms) });
+  assert.deepEqual(await send(message), { id: 're_2' });
+  assert.equal(limited.calls.length, 2);
+  assert.ok(waits.some((ms) => ms >= 1000));
+
+  const twice = fakeFetch([{ status: 429, body: {} }, { status: 429, body: {} }]);
+  await assert.rejects(resendSender({ apiKey: 'k', fetch: twice.fetch, wait: async () => {} })(message), /429/);
+  assert.equal(twice.calls.length, 2);
+});
+
+test('resendSender spaces requests at least 600 ms apart', async () => {
+  const { fetch } = fakeFetch([{ status: 200, body: { id: 'a' } }, { status: 200, body: { id: 'b' } }]);
+  let clock = 1000;
+  const waits = [];
+  const send = resendSender({ apiKey: 'k', fetch, now: () => clock, wait: async (ms) => { waits.push(ms); clock += ms; } });
+  await send(message);
+  clock += 100;
+  await send(message);
+  assert.deepEqual(waits, [500]);
+});
