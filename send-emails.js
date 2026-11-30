@@ -106,7 +106,7 @@ async function buildMessage({ kind, user, facts, moments, news, secret, supabase
 
 // One run of the job. db wraps the database (see makeDb), sendEmail sends
 // one message and returns { id }. Returns { sent, skipped, failed, notes },
-// also saved with db.finishRun.
+// also saved with db.finishRun (except when switched off: no run row).
 export async function runSend({ kind, now = new Date(), db, sendEmail, secret, testTo, log = console.log, supabaseUrl = process.env.SUPABASE_URL }) {
   const summary = { sent: 0, skipped: 0, failed: 0, notes: {} };
   const { notes } = summary;
@@ -118,6 +118,13 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
   };
 
   const settings = { ...DEFAULT_SETTINGS, ...(await db.settings() || {}) };
+  // Switched off: nothing sent and no run recorded (the default until the
+  // organiser turns emails on). Test sends ignore the switch.
+  if (!testTo && settings.enabled !== true) {
+    notes.disabled = 'Emails are switched off in admin';
+    log('Emails are switched off in admin.');
+    return summary;
+  }
   const runId = await db.startRun(kind);
   const news = typeof settings.news === 'string' ? settings.news : '';
   const weekStart = ukWeekStart(now);
@@ -139,9 +146,6 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
         fail(user.user_id, err);
       }
     }
-  } else if (settings.enabled !== true) {
-    notes.disabled = 'Emails are switched off in admin';
-    log('Emails are switched off in admin. Nothing sent.');
   } else {
     const sentToday = await db.sentToday();
     let budget = sendBudget({ dailyLimit: settings.daily_limit, reserve: settings.reserve, sentToday });
@@ -275,19 +279,30 @@ async function main() {
   }
 
   const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, EMAIL_LINK_SECRET } = process.env;
-  const missing = Object.entries({ SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, EMAIL_LINK_SECRET })
-    .filter(([, v]) => !v).map(([k]) => k);
-  if (missing.length) {
+  const requireEnv = (vars) => {
+    const missing = Object.entries(vars).filter(([, v]) => !v).map(([k]) => k);
+    if (!missing.length) return;
     console.error(`Missing ${missing.join(', ')} (GitHub Secrets). Nothing sent.`);
     if (missing.includes('EMAIL_LINK_SECRET')) {
       console.error('EMAIL_LINK_SECRET signs the unsubscribe links: use the same value as the email-link function. See docs/email-setup.md.');
     }
     process.exit(1);
+  };
+  // A test send needs everything up front. A scheduled run first checks the
+  // kill switch, so it stays quiet (no error, no run row) while emails are
+  // off and before the Resend key and link secret have been added.
+  requireEnv(test
+    ? { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, EMAIL_LINK_SECRET }
+    : { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY });
+  const db = makeDb(createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY));
+  if (!test && (await db.settings())?.enabled !== true) {
+    console.log('Emails are switched off in admin.');
+    return;
   }
+  requireEnv({ RESEND_API_KEY, EMAIL_LINK_SECRET });
 
-  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   const summary = await runSend({
-    kind, now, db: makeDb(supabase),
+    kind, now, db,
     sendEmail: resendSender({ apiKey: RESEND_API_KEY }),
     secret: EMAIL_LINK_SECRET, testTo: test, supabaseUrl: SUPABASE_URL,
   });

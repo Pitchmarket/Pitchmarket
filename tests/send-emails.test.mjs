@@ -99,7 +99,7 @@ const people = (n) => Array.from({ length: n }, (_, i) => ({ user_id: `u${i + 1}
 const quietLog = () => {};
 const run = (over) => runSend({ kind: 'recap', now: NOW, secret: SECRET, supabaseUrl: SUPABASE_URL, log: quietLog, ...over });
 
-test('disabled setting: nothing sent, note says disabled, run saved', async () => {
+test('disabled setting: nothing sent, note says disabled, no run row', async () => {
   const db = fakeDb({ enabled: false, recipients: people(3) });
   const { sent, sendEmail } = fakeSender();
   const r = await run({ db, sendEmail });
@@ -107,8 +107,8 @@ test('disabled setting: nothing sent, note says disabled, run saved', async () =
   assert.equal(sent.length, 0);
   assert.match(String(r.notes.disabled), /disabled|off/i);
   assert.equal(db.calls.facts.length, 0);
-  assert.equal(db.calls.finishRun.length, 1);
-  assert.equal(db.calls.finishRun[0][0], 42);
+  assert.equal(db.calls.startRun.length, 0);
+  assert.equal(db.calls.finishRun.length, 0);
 });
 
 test('7 recipients, budget 5, one with nothing: 5 sent in order, 2 skipped', async () => {
