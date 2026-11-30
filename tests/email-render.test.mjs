@@ -6,7 +6,7 @@ import { buildMoments } from '../email-moments.js';
 const links = {
   site: 'https://pitchmarketgame.com',
   settings: 'https://pitchmarketgame.com/#email-settings',
-  unsubscribe: 'https://example.supabase.co/functions/v1/email-link?t=abc.def',
+  unsubscribe: 'https://pitchmarketgame.com/#unsubscribe=abc.def',
 };
 
 const facts = {

@@ -26,7 +26,9 @@
 //   EMAIL_LINK_SECRET  signs unsubscribe links; must match the email-link
 //                      Edge Function's secret
 //
-// Email addresses never appear in the log: only counts and user ids.
+// The log (public on GitHub Actions) shows counts only: no email addresses
+// and no player ids. Per-player details go in email_runs.notes, which only
+// admin can read.
 
 import { createClient } from '@supabase/supabase-js';
 import { buildMoments, worthSending } from './email-moments.js';
@@ -38,6 +40,7 @@ const REPLY_TO = 'support@pitchmarketgame.com';
 const SITE_URL = 'https://pitchmarketgame.com';
 const SETTINGS_URL = `${SITE_URL}/#email-settings`;
 const RESEND_URL = 'https://api.resend.com/emails';
+const RESEND_TIMEOUT_MS = 20000;
 const RESEND_GAP_MS = 600;
 const RETRY_429_MS = 2000;
 const DEFAULT_SETTINGS = { enabled: false, daily_limit: 100, reserve: 20, news: '' };
@@ -73,8 +76,16 @@ export function ukWeekStart(now) {
   return monday.toISOString().slice(0, 10);
 }
 
+// A whole number from an admin setting, or the default if it isn't one.
+function wholeNumber(value, fallback) {
+  const n = value === null || value === '' ? NaN : Number(value);
+  return Number.isFinite(n) ? Math.trunc(n) : fallback;
+}
+
 export function sendBudget({ dailyLimit, reserve, sentToday }) {
-  return Math.max(0, Number(dailyLimit) - Number(reserve) - Number(sentToday));
+  const limit = wholeNumber(dailyLimit, DEFAULT_SETTINGS.daily_limit);
+  const keep = wholeNumber(reserve, DEFAULT_SETTINGS.reserve);
+  return Math.max(0, limit - keep - (Number(sentToday) || 0));
 }
 
 // A short reason for the notes and the log, with any email address removed.
@@ -85,7 +96,11 @@ function reasonOf(err) {
 
 async function buildMessage({ kind, user, facts, moments, news, secret, supabaseUrl, test }) {
   const token = await signToken({ u: user.user_id, k: kind }, secret);
-  const unsubscribe = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/email-link?t=${token}`;
+  // The link in the email opens a box on the site, which POSTs to the
+  // email-link function. The header goes straight to the function: mail
+  // apps' one-click unsubscribe POSTs to it.
+  const oneClick = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/email-link?t=${token}`;
+  const unsubscribe = `${SITE_URL}/#unsubscribe=${token}`;
   const { subject, html, text } = renderEmail({
     kind, facts, moments, news,
     links: { site: SITE_URL, unsubscribe, settings: SETTINGS_URL },
@@ -98,7 +113,7 @@ async function buildMessage({ kind, user, facts, moments, news, secret, supabase
     html,
     text,
     headers: {
-      'List-Unsubscribe': `<${unsubscribe}>, <mailto:${REPLY_TO}?subject=unsubscribe>`,
+      'List-Unsubscribe': `<${oneClick}>, <mailto:${REPLY_TO}?subject=unsubscribe>`,
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     },
   };
@@ -130,7 +145,7 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
     summary.failed++;
     const reason = reasonOf(err);
     (notes.failures ||= []).push({ user: userId, reason });
-    log(`Failed for ${userId ?? 'test'}: ${reason}`);
+    log(`Failed (${summary.failed} so far): ${reason}`);
   };
 
   const settings = { ...DEFAULT_SETTINGS, ...(await db.settings() || {}) };
@@ -157,7 +172,7 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
         const msg = await buildMessage({ kind, user, facts, moments, news, secret, supabaseUrl, test: true });
         await sendEmail(msg);
         summary.sent++;
-        log(`Test sent (user ${user.user_id}).`);
+        log('Test sent.');
       } catch (err) {
         fail(user.user_id, err);
       }
@@ -209,7 +224,7 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
       } else {
         // Another run logged it first: it isn't this run's send.
         notes.already_sent = (notes.already_sent || 0) + 1;
-        log(`Already logged for ${user.user_id}; not counted.`);
+        log('Already logged by another run; not counted.');
       }
     }
   }
@@ -218,8 +233,9 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
   return summary;
 }
 
-// sendEmail for runSend: POST to Resend, at most one request every 600 ms.
-// A non-2xx answer throws; a 429 waits (Retry-After, else 2 s) and tries once more.
+// sendEmail for runSend: POST to Resend, at most one request every 600 ms,
+// each given 20 s (a timeout throws, so it counts as failed). A non-2xx
+// answer throws; a 429 waits (Retry-After, else 2 s) and tries once more.
 export function resendSender({ apiKey, fetch = globalThis.fetch, wait = sleep, now = Date.now, gapMs = RESEND_GAP_MS }) {
   let last = -Infinity;
   const post = async (body) => {
@@ -230,6 +246,7 @@ export function resendSender({ apiKey, fetch = globalThis.fetch, wait = sleep, n
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body,
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
     });
   };
   const errorOf = async (res) => {

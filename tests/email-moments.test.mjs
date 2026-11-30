@@ -66,6 +66,22 @@ test('never seen counts as away with days null; no holdings gives chg_pct null',
   assert.equal(m.chg_pct, null);
 });
 
+test('away alone with no holdings is not worth an email', () => {
+  const ms = buildMoments(facts({ last_seen_at: ago(9), holdings: [] }), 'recap', NOW);
+  assert.deepEqual(kinds(ms), ['away']);
+  assert.equal(ms[0].chg_pct, null);
+  assert.equal(worthSending(ms), false);
+  // With holdings it is: it says how their shares did.
+  const held = buildMoments(facts({ last_seen_at: ago(9) }), 'recap', NOW);
+  assert.deepEqual(kinds(held), ['away']);
+  assert.equal(worthSending(held), true);
+  // Away with nothing to say still goes when something else happened.
+  const busy = buildMoments(facts({ last_seen_at: ago(9), holdings: [], fixtures: [
+    { team: 'Chelsea', opponent: 'Arsenal', home: true, kickoff: '2026-12-12T15:00:00Z', competition: 'PL', match_id: 'm1' },
+  ] }), 'recap', NOW);
+  assert.equal(worthSending(busy), true);
+});
+
 test('away needs at least 7 days', () => {
   assert.ok(!kinds(buildMoments(facts({ last_seen_at: ago(6.9) }), 'recap', NOW)).includes('away'));
   assert.ok(kinds(buildMoments(facts({ last_seen_at: ago(7) }), 'recap', NOW)).includes('away'));

@@ -44,6 +44,15 @@ test('sendBudget keeps the reserve and never goes below 0', () => {
   assert.equal(sendBudget({ dailyLimit: 100, reserve: 20, sentToday: 95 }), 0);
 });
 
+test('sendBudget: a limit or reserve that is not a number falls back to 100 / 20', () => {
+  assert.equal(sendBudget({ dailyLimit: 'abc', reserve: 20, sentToday: 0 }), 80);
+  assert.equal(sendBudget({ dailyLimit: null, reserve: null, sentToday: 0 }), 80);
+  assert.equal(sendBudget({ dailyLimit: undefined, reserve: 'abc', sentToday: 10 }), 70);
+  assert.equal(sendBudget({ dailyLimit: '50', reserve: '10', sentToday: 0 }), 40);
+  assert.equal(sendBudget({ dailyLimit: 50.7, reserve: 10.2, sentToday: 0 }), 40);
+  assert.equal(sendBudget({ dailyLimit: Infinity, reserve: 20, sentToday: 0 }), 80);
+});
+
 // ---------- runSend with a fake database and sender ----------
 
 const busyFacts = (name = 'Sam') => ({
@@ -187,6 +196,27 @@ test('a facts error counts as failed and the run carries on', async () => {
   assert.match(r.notes.failures[0].reason, /facts broke/);
 });
 
+test('daily limit as text in the settings still sends within 100 - 20', async () => {
+  const db = fakeDb({ recipients: people(3), dailyLimit: 'abc', reserve: null, sentToday: 79 });
+  const { sent, sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail });
+  assert.equal(sent.length, 1);
+  assert.equal(r.notes.limit, 2);
+});
+
+test('the log names no player: counts only', async () => {
+  const db = fakeDb({ recipients: people(4), logSent: (u) => u !== 'u3' });
+  const { sendEmail } = fakeSender({ failFor: ['p2@example.com'] });
+  const lines = [];
+  const r = await run({ db, sendEmail, log: (s) => lines.push(s) });
+  assert.equal(r.failed, 1);
+  assert.equal(r.notes.failures[0].user, 'u2', 'details stay in the run notes');
+  assert.doesNotMatch(lines.join('\n'), /\bu\d\b/);
+  const test = [];
+  await run({ db: fakeDb(), sendEmail, testTo: 'me@example.com', log: (s) => test.push(s) });
+  assert.doesNotMatch(test.join('\n'), /u-me/);
+});
+
 test('each email has the sender, reply-to, unsubscribe headers and a signed link', async () => {
   const db = fakeDb({ recipients: people(2) });
   const { sent, sendEmail } = fakeSender();
@@ -202,7 +232,12 @@ test('each email has the sender, reply-to, unsubscribe headers and a signed link
     assert.equal(url.origin + url.pathname, `${SUPABASE_URL}/functions/v1/email-link`);
     assert.deepEqual(await verifyToken(url.searchParams.get('t'), SECRET), { u: `u${i + 1}`, k: 'recap' });
     assert.ok(m.html.includes('https://pitchmarketgame.com/#email-settings'));
-    assert.ok(m.text.includes(match[1]));
+    // The links in the body open the site's unsubscribe box; only the
+    // header (mail apps' one-click POST) goes to the function.
+    const site = `https://pitchmarketgame.com/#unsubscribe=${url.searchParams.get('t')}`;
+    assert.ok(m.html.includes(`href="${site}"`), 'html unsubscribe link on the site');
+    assert.ok(m.text.includes(`Unsubscribe: ${site}`), 'text unsubscribe link on the site');
+    assert.ok(!m.html.includes('/functions/v1/') && !m.text.includes('/functions/v1/'), 'no function link in the body');
     assert.ok(m.text.includes('Big news'));
     assert.ok(m.subject && !m.subject.startsWith('[Test]'));
   }
@@ -280,6 +315,36 @@ test('resendSender: non-2xx throws; 429 waits and retries once', async () => {
   const twice = fakeFetch([{ status: 429, body: {} }, { status: 429, body: {} }]);
   await assert.rejects(resendSender({ apiKey: 'k', fetch: twice.fetch, wait: async () => {} })(message), /429/);
   assert.equal(twice.calls.length, 2);
+});
+
+test('resendSender: each request has a 20 s timeout, and a timeout throws', async () => {
+  const { calls, fetch } = fakeFetch([{ status: 200, body: { id: 're_1' } }]);
+  await resendSender({ apiKey: 'k', fetch, wait: async () => {} })(message);
+  assert.ok(calls[0].init.signal instanceof AbortSignal, 'fetch gets a signal');
+
+  const realTimeout = AbortSignal.timeout;
+  const asked = [];
+  AbortSignal.timeout = (ms) => { asked.push(ms); return realTimeout.call(AbortSignal, 1); };
+  try {
+    const hang = (url, init) => new Promise((resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(init.signal.reason));
+    });
+    await assert.rejects(resendSender({ apiKey: 'k', fetch: hang, wait: async () => {} })(message), /timed? ?out|timeout/i);
+  } finally { AbortSignal.timeout = realTimeout; }
+  assert.deepEqual(asked, [20000]);
+});
+
+test('a Resend timeout counts as failed and the run carries on', async () => {
+  const db = fakeDb({ recipients: people(2) });
+  let n = 0;
+  const sendEmail = async () => {
+    if (n++ === 0) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    return { id: 're_x' };
+  };
+  const r = await run({ db, sendEmail });
+  assert.equal(r.failed, 1);
+  assert.equal(r.sent, 1);
+  assert.match(r.notes.failures[0].reason, /timeout/i);
 });
 
 test('resendSender spaces requests at least 600 ms apart', async () => {

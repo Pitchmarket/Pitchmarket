@@ -109,6 +109,8 @@ export function buildMoments(facts, kind, now) {
   return moments.sort((a, b) => b.priority - a.priority);
 }
 
+// Kickabout alone isn't worth an email, and nor is "away" without holdings
+// (with no portfolio change it has nothing to say).
 export function worthSending(moments) {
-  return (moments || []).some((m) => m.kind !== 'kickabout');
+  return (moments || []).some((m) => m.kind !== 'kickabout' && !(m.kind === 'away' && m.chg_pct == null));
 }
