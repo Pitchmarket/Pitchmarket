@@ -104,10 +104,26 @@ async function buildMessage({ kind, user, facts, moments, news, secret, supabase
   };
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const LOG_TRIES = 3;
+const LOG_BACKOFF_MS = 1000;
+
+// db.logSent, tried up to 3 times (waiting 1 s, then 2 s) before giving up.
+async function logSentWithRetry(db, wait, args) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.logSent(...args);
+    } catch (err) {
+      if (attempt >= LOG_TRIES) throw err;
+      await wait(LOG_BACKOFF_MS * attempt);
+    }
+  }
+}
+
 // One run of the job. db wraps the database (see makeDb), sendEmail sends
 // one message and returns { id }. Returns { sent, skipped, failed, notes },
 // also saved with db.finishRun (except when switched off: no run row).
-export async function runSend({ kind, now = new Date(), db, sendEmail, secret, testTo, log = console.log, supabaseUrl = process.env.SUPABASE_URL }) {
+export async function runSend({ kind, now = new Date(), db, sendEmail, secret, testTo, log = console.log, supabaseUrl = process.env.SUPABASE_URL, wait = sleep }) {
   const summary = { sent: 0, skipped: 0, failed: 0, notes: {} };
   const { notes } = summary;
   const fail = (userId, err) => {
@@ -153,12 +169,13 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
     log(`${recipients.length} player(s) to consider for the ${kind} of ${weekStart}; room for ${budget} today (${sentToday} already sent).`);
     notes.nothing = 0;
     notes.limit = 0;
-    for (const user of recipients) {
+    for (const [index, user] of recipients.entries()) {
       if (budget <= 0) {
         summary.skipped++;
         notes.limit++;
         continue;
       }
+      let resendId;
       try {
         const facts = await db.facts(user.user_id, kind);
         const moments = buildMoments(facts, kind, now);
@@ -168,17 +185,31 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
           continue;
         }
         const msg = await buildMessage({ kind, user, facts, moments, news, secret, supabaseUrl });
-        const { id } = await sendEmail(msg);
+        ({ id: resendId } = await sendEmail(msg));
         budget--;
-        if (await db.logSent(user.user_id, kind, weekStart, id ?? null)) {
-          summary.sent++;
-        } else {
-          // Another run logged it first: it isn't this run's send.
-          notes.already_sent = (notes.already_sent || 0) + 1;
-          log(`Already logged for ${user.user_id}; not counted.`);
-        }
       } catch (err) {
         fail(user.user_id, err);
+        continue;
+      }
+      // The email has gone. Without its log row the next run in the window
+      // would send it again, so if logging keeps failing, stop sending.
+      let logged;
+      try {
+        logged = await logSentWithRetry(db, wait, [user.user_id, kind, weekStart, resendId ?? null]);
+      } catch (err) {
+        fail(user.user_id, new Error(`Sent but not logged: ${reasonOf(err)}`));
+        const rest = recipients.length - index - 1;
+        summary.skipped += rest;
+        notes.stopped = rest;
+        log(`Stopped: could not record a sent email, so ${rest} player(s) left unsent to avoid sending twice.`);
+        break;
+      }
+      if (logged) {
+        summary.sent++;
+      } else {
+        // Another run logged it first: it isn't this run's send.
+        notes.already_sent = (notes.already_sent || 0) + 1;
+        log(`Already logged for ${user.user_id}; not counted.`);
       }
     }
   }
@@ -189,7 +220,7 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
 
 // sendEmail for runSend: POST to Resend, at most one request every 600 ms.
 // A non-2xx answer throws; a 429 waits (Retry-After, else 2 s) and tries once more.
-export function resendSender({ apiKey, fetch = globalThis.fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, gapMs = RESEND_GAP_MS }) {
+export function resendSender({ apiKey, fetch = globalThis.fetch, wait = sleep, now = Date.now, gapMs = RESEND_GAP_MS }) {
   let last = -Infinity;
   const post = async (body) => {
     const due = last + gapMs - now();

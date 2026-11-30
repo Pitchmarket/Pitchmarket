@@ -97,7 +97,7 @@ function fakeSender({ failFor = [] } = {}) {
 
 const people = (n) => Array.from({ length: n }, (_, i) => ({ user_id: `u${i + 1}`, email: `p${i + 1}@example.com`, display_name: `P${i + 1}` }));
 const quietLog = () => {};
-const run = (over) => runSend({ kind: 'recap', now: NOW, secret: SECRET, supabaseUrl: SUPABASE_URL, log: quietLog, ...over });
+const run = (over) => runSend({ kind: 'recap', now: NOW, secret: SECRET, supabaseUrl: SUPABASE_URL, log: quietLog, wait: async () => {}, ...over });
 
 test('disabled setting: nothing sent, note says disabled, no run row', async () => {
   const db = fakeDb({ enabled: false, recipients: people(3) });
@@ -133,6 +133,33 @@ test('logSent returning false is not counted as sent', async () => {
   const r = await run({ db, sendEmail });
   assert.equal(r.sent, 2);
   assert.equal(r.notes.already_sent, 1);
+});
+
+test('logSent failing every time stops the run: no more sends, rest skipped', async () => {
+  const db = fakeDb({ recipients: people(5), logSent: (u) => { if (u === 'u2') throw new Error('timeout'); return true; } });
+  const { sent, sendEmail } = fakeSender();
+  const waits = [];
+  const r = await run({ db, sendEmail, wait: async (ms) => waits.push(ms) });
+  assert.deepEqual(sent.map((m) => m.to), ['p1@example.com', 'p2@example.com']);
+  assert.equal(db.calls.logSent.filter((c) => c[0] === 'u2').length, 3);
+  assert.deepEqual(waits, [1000, 2000]);
+  assert.equal(r.sent, 1);
+  assert.equal(r.failed, 1);
+  assert.equal(r.skipped, 3);
+  assert.equal(r.notes.stopped, 3);
+  assert.match(r.notes.failures[0].reason, /not logged.*timeout/);
+  assert.equal(db.calls.finishRun.length, 1);
+});
+
+test('logSent failing once then working carries on', async () => {
+  let failures = 0;
+  const db = fakeDb({ recipients: people(3), logSent: (u) => { if (u === 'u1' && failures++ === 0) throw new Error('blip'); return true; } });
+  const { sent, sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail });
+  assert.equal(sent.length, 3);
+  assert.equal(r.sent, 3);
+  assert.equal(r.failed, 0);
+  assert.equal(r.notes.stopped, undefined);
 });
 
 test('one send throwing counts failed 1 and the rest still go', async () => {
