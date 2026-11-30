@@ -124,6 +124,7 @@ async function run(name, url, opts, fn, { expected = [] } = {}) {
     for (let i = 0; i < 50 && signups.length < 2; i++) await page.waitForTimeout(100);
     assert.deepEqual(signups.map((s) => s.data && s.data.weekly_emails), [false, true]);
     assert.equal(await page.locator('#emailAsk').isVisible(), false, 'no banner when signed out');
+    assert.equal(await page.locator('#footEmailSettings').isVisible(), false, 'no footer link when signed out');
     assert.deepEqual(log, [], 'no email RPCs when signed out');
   });
 }
@@ -137,10 +138,12 @@ async function run(name, url, opts, fn, { expected = [] } = {}) {
     assert.equal(named(log, 'my_email_prefs').length, 1);
     assert.equal(await page.locator('#emailAsk').isVisible(), false);
     assert.equal(await page.locator('#emailSettings').isVisible(), false);
+    assert.equal(await page.locator('#footEmailSettings').isVisible(), false);
   }, { expected: [404] });
 }
 
-// 6. On a phone: the banner and the settings fit; No thanks opts out of both.
+// 6. On a phone: the banner and the settings fit; No thanks opts out of both;
+// the footer's Email settings link opens the settings (no wallet on phones).
 {
   const log = [];
   const phone = { width: 390, height: 844 };
@@ -150,8 +153,13 @@ async function run(name, url, opts, fn, { expected = [] } = {}) {
     await page.locator('#emailAskNo').click();
     await page.locator('#emailAsk').waitFor({ state: 'hidden', timeout: 5000 });
     assert.deepEqual(named(log, 'set_email_prefs').map((c) => c.body), [{ p_recap: false, p_preview: false }]);
-    await page.evaluate(() => { location.hash = 'email-settings'; });
+    // The wallet is hidden on phones; the footer has the way in.
+    assert.equal(await page.locator('#walletChip').isVisible(), false);
+    const link = page.locator('#footEmailSettings');
+    assert.equal(await link.isVisible(), true, 'Email settings link in the footer');
+    await link.click();
     await page.locator('#emailSettings').waitFor({ state: 'visible', timeout: 5000 });
+    assert.ok(page.url().endsWith('#email-settings'));
     assert.equal(await page.locator('#emailRecap').isChecked(), false);
     await noOverflow(page);
   });
