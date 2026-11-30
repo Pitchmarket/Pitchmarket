@@ -379,6 +379,8 @@ button.mc-item:focus-visible{ outline:2px solid var(--accent); outline-offset:-2
 .modal.help-modal{ max-width:720px; max-height:calc(100dvh - 40px); overflow-y:auto; }
 .info-body p{ font-size:14px; line-height:1.65; color:var(--steel); margin:0 0 12px; }
 .info-body p:last-child{ margin-bottom:0; }
+.unsub-text{ font-size:15px; line-height:1.5; color:var(--chalk); margin:0 0 16px; }
+.unsub-modal .m-msg a{ color:inherit; font-weight:600; text-decoration:underline; }
 .help-grid{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin:4px 0 18px; }
 @media(max-width:620px){ .help-grid{ grid-template-columns:1fr; } }
 .help-item{ padding:12px 14px; border:1px solid var(--border-soft); border-radius:var(--r-md); background:var(--panel2); }
@@ -1897,6 +1899,18 @@ html{ scroll-padding-top:56px; }
     <button class="modal-close" id="infoClose" aria-label="Close">✕</button>
     <h2 id="infoTitle"></h2>
     <div class="info-body" id="infoBody"></div>
+  </div>
+</div>
+
+<!-- Unsubscribe: the link in each weekly email opens /#unsubscribe=<token>. The
+     button POSTs the token to the email-link function, which checks it. -->
+<div class="modal-overlay" id="unsubOverlay" role="dialog" aria-modal="true" aria-labelledby="unsubTitle">
+  <div class="modal unsub-modal">
+    <button class="modal-close" id="unsubClose" aria-label="Close">✕</button>
+    <h2 id="unsubTitle">Weekly emails</h2>
+    <p class="unsub-text" id="unsubText"></p>
+    <div class="m-msg" id="unsubMsg" role="status"></div>
+    <button class="m-btn primary" id="unsubBtn">Unsubscribe</button>
   </div>
 </div>
 
@@ -4059,11 +4073,15 @@ document.getElementById('authPwToggle').addEventListener('click', ()=>{
   input.focus();
 });
 // Always re-hide on close, so a password is never left showing on screen.
-function closeAuth(){
+// signedIn: closing after a successful sign-in, which keeps the wish to open
+// Email settings; the player closing the box drops it.
+function closeAuth(signedIn){
   authOverlay.classList.remove('open'); document.getElementById('authMsg').className='m-msg'; setPasswordVisible(false);
+  if(signedIn === true) return;
+  emailSettingsAfterSignIn = false;
   if(!currentSession && emailSettingsHash()) clearHash();
 }
-document.getElementById('authClose').addEventListener('click', closeAuth);
+document.getElementById('authClose').addEventListener('click', ()=> closeAuth());
 document.getElementById('authOverlay').addEventListener('click', (e)=>{ if(e.target===authOverlay) closeAuth(); });
 
 document.getElementById('authToggle').addEventListener('click', ()=>{
@@ -4097,7 +4115,7 @@ document.getElementById('authSubmit').addEventListener('click', async ()=>{
   if(authMode === 'signup' && !data.session){
     msg.textContent = 'Account created — check your email to confirm, then sign in.'; msg.className='m-msg ok'; return;
   }
-  closeAuth();
+  closeAuth(true);
   loadTeamsFromDB();
 });
 
@@ -4174,7 +4192,7 @@ document.getElementById('helpShowAgain').addEventListener('change', (e)=>{
 document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') closeHelp(); });
 // A reset link from a password email opens its own box instead.
 if(infoKeyFromHash()) openInfo(infoKeyFromHash());
-else if(helpPref() && !/type=recovery/.test(location.hash) && !emailSettingsHash()) openHelp();
+else if(helpPref() && !/type=recovery/.test(location.hash) && !emailSettingsHash() && !unsubTokenFromHash()) openHelp();
 
 // ----- Display name -----
 let currentName = '';
@@ -4224,6 +4242,7 @@ document.getElementById('nameSubmit').addEventListener('click', async ()=>{
 let emailPrefs = null;          // { recap, preview, answered } for the signed-in player, or null
 let emailAskShown = false;      // the question appears at most once per page load
 let lastSeenTouched = false;    // touch_last_seen once per page load
+let emailSettingsAfterSignIn = false;   // signed out at #email-settings: open the settings once signed in
 function emailSettingsHash(){ return location.hash.slice(1).toLowerCase() === 'email-settings'; }
 function clearHash(){ history.replaceState(null, '', location.pathname + location.search); }
 function hideEmailAsk(){ document.getElementById('emailAsk').hidden = true; }
@@ -4237,9 +4256,11 @@ function showEmailPrefs(){
 }
 async function loadEmailPrefs(){
   emailPrefs = null;
+  const uid = currentSession ? currentSession.user.id : null;
   let res;
   try { res = await sb.rpc('my_email_prefs'); } catch(e){ res = { error: e }; }
-  if(!currentSession) return;   // signed out while waiting
+  // Signed out, or another player signed in, while waiting: not theirs.
+  if(!currentSession || currentSession.user.id !== uid) return;
   const d = !res.error && res.data;
   emailPrefs = d && typeof d === 'object' && !Array.isArray(d) ? { recap: !!d.recap, preview: !!d.preview, answered: !!d.answered } : null;
   showEmailPrefs();
@@ -4263,15 +4284,26 @@ async function emailsAuthChanged(){
   showEmailPrefs();
   hideEmailAsk();
   if(!currentSession){
-    if(emailSettingsHash()) openAuth();   // sign in first; the settings open after
+    if(emailSettingsHash()) askSignInForEmailSettings();
     return;
   }
   if(!lastSeenTouched){
     lastSeenTouched = true;
     try { sb.rpc('touch_last_seen').then(()=>{}, ()=>{}); } catch(e){}
   }
+  const uid = currentSession.user.id;
   await loadEmailPrefs();
-  if(currentSession && emailSettingsHash()) openEmailSettings();
+  if(!currentSession || currentSession.user.id !== uid) return;
+  if(emailSettingsHash() || emailSettingsAfterSignIn){
+    emailSettingsAfterSignIn = false;
+    if(!emailSettingsHash()) history.replaceState(null, '', '#email-settings');
+    openEmailSettings();
+  }
+}
+// Sign in first; the settings open after (see emailsAuthChanged).
+function askSignInForEmailSettings(){
+  emailSettingsAfterSignIn = true;
+  openAuth();
 }
 async function saveEmailPrefs(recap, preview){
   try { return (await sb.rpc('set_email_prefs', { p_recap: recap, p_preview: preview })).error; }
@@ -4320,8 +4352,82 @@ document.getElementById('footEmailSettings').addEventListener('click', (e)=>{
 window.addEventListener('hashchange', ()=>{
   if(!emailSettingsHash()) return;
   if(currentSession) openEmailSettings();
-  else if(sb) openAuth();
+  else if(sb) askSignInForEmailSettings();
 });
+
+// ----- Unsubscribe box (/#unsubscribe=<token>) -----
+// The Unsubscribe link in each weekly email. Works signed out. The site
+// can't check the token, so its payload is read only for the wording; the
+// email-link function checks it when the button POSTs it.
+const UNSUB_WHAT = { recap: 'the Monday recap', preview: 'the Thursday preview', all: 'PitchMarket emails' };
+function unsubTokenFromHash(){
+  const m = /^#unsubscribe=(.+)$/i.exec(location.hash);
+  if(!m) return null;
+  try { return decodeURIComponent(m[1]); } catch(e){ return m[1]; }
+}
+function unsubKind(token){
+  try {
+    const b64 = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    const k = JSON.parse(atob(b64 + '='.repeat((4 - b64.length % 4) % 4))).k;
+    return Object.prototype.hasOwnProperty.call(UNSUB_WHAT, k) ? k : 'all';
+  } catch(e){ return 'all'; }
+}
+let unsubToken = null;
+function setUnsubMsg(kind, text){
+  const msg = document.getElementById('unsubMsg');
+  msg.textContent = text || '';
+  msg.className = kind ? 'm-msg ' + kind : 'm-msg';
+}
+function openUnsub(token){
+  unsubToken = token;
+  document.getElementById('unsubText').textContent = 'Unsubscribe from ' + UNSUB_WHAT[unsubKind(token)] + '?';
+  setUnsubMsg('', '');
+  const btn = document.getElementById('unsubBtn');
+  btn.hidden = false; btn.disabled = false;
+  document.getElementById('unsubOverlay').classList.add('open');
+  btn.focus();
+}
+function closeUnsub(){
+  const overlay = document.getElementById('unsubOverlay');
+  if(!overlay.classList.contains('open')) return;
+  overlay.classList.remove('open');
+  unsubToken = null;
+  if(unsubTokenFromHash()) clearHash();
+}
+document.getElementById('unsubBtn').addEventListener('click', async ()=>{
+  const token = unsubToken;
+  if(!token) return;
+  const btn = document.getElementById('unsubBtn');
+  btn.disabled = true;
+  setUnsubMsg('', '');
+  let res = null, body = null;
+  try {
+    res = await fetch(SUPABASE_URL + '/functions/v1/email-link?t=' + encodeURIComponent(token), {
+      method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY },
+    });
+    body = await res.json().catch(()=>null);
+  } catch(e){ res = null; }
+  if(token !== unsubToken) return;   // the box was closed or reopened meanwhile
+  btn.disabled = false;
+  if(res && res.ok && body && body.ok){
+    const kind = Object.prototype.hasOwnProperty.call(UNSUB_WHAT, body.kind) ? body.kind : unsubKind(token);
+    setUnsubMsg('ok', "You're unsubscribed from " + UNSUB_WHAT[kind] + '. ');
+    const link = document.createElement('a');
+    link.href = '#email-settings';
+    link.textContent = 'Email settings';
+    document.getElementById('unsubMsg').appendChild(link);
+    btn.hidden = true;
+  } else if(res && res.status === 400){
+    setUnsubMsg('err', "This link isn't valid.");
+  } else {
+    setUnsubMsg('err', 'Something went wrong. Try again, or email support@pitchmarketgame.com.');
+  }
+});
+document.getElementById('unsubClose').addEventListener('click', closeUnsub);
+document.getElementById('unsubOverlay').addEventListener('click', (e)=>{ if(e.target.id === 'unsubOverlay') closeUnsub(); });
+document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') closeUnsub(); });
+window.addEventListener('hashchange', ()=>{ const t = unsubTokenFromHash(); if(t) openUnsub(t); else closeUnsub(); });
+if(unsubTokenFromHash()) openUnsub(unsubTokenFromHash());
 
 // ----- Password reset -----
 document.getElementById('authForgot').addEventListener('click', async ()=>{

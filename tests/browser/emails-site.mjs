@@ -1,9 +1,12 @@
 // Weekly emails on the site: the one-time banner (Yes / No thanks), the Email
-// settings section in the account box (also at /#email-settings), the sign-up
-// checkbox (unticked, sent as weekly_emails), touch_last_seen once per load,
-// and everything hiding quietly when the email RPCs are missing.
+// settings section in the account box (also at /#email-settings, opening after
+// sign-in), the sign-up checkbox (unticked, sent as weekly_emails),
+// touch_last_seen once per load, everything hiding quietly when the email
+// RPCs are missing, prefs never shown for a player who has since changed, and
+// the unsubscribe box (/#unsubscribe=<token>, the link in each email).
 import assert from 'node:assert/strict';
-import { openPage, withStatus } from './harness.mjs';
+import { openPage, withStatus, makeSession } from './harness.mjs';
+import { signToken } from '../../supabase/functions/email-link/email-token.js';
 
 const BASE = 'http://127.0.0.1:8765/index.html';
 const USER = { id: 'u1', email: 'fan@example.com' };
@@ -162,6 +165,152 @@ async function run(name, url, opts, fn, { expected = [] } = {}) {
     assert.ok(page.url().endsWith('#email-settings'));
     assert.equal(await page.locator('#emailRecap').isChecked(), false);
     await noOverflow(page);
+  });
+}
+
+// 7. Signed out, #email-settings: sign in, and the Email settings open.
+{
+  const log = [];
+  const r = { ...routes(log, { recap: true, preview: false, answered: true }),
+    token: async () => makeSession(USER) };
+  await run('sign in to settings', BASE + '#email-settings', { routes: r }, async (page) => {
+    await page.locator('#authOverlay.open').waitFor({ timeout: 8000 });
+    await page.locator('#authEmail').fill(USER.email);
+    await page.locator('#authPassword').fill('secret123');
+    await page.locator('#authSubmit').click();
+    await page.locator('#emailSettings').waitFor({ state: 'visible', timeout: 8000 });
+    assert.equal(await page.locator('#nameOverlay.open').count(), 1);
+    assert.equal(await page.locator('#authOverlay.open').count(), 0);
+    assert.equal(await page.locator('#emailRecap').isChecked(), true);
+    assert.equal(await page.locator('#emailPreview').isChecked(), false);
+    assert.ok(page.url().endsWith('#email-settings'));
+  });
+}
+
+// 7b. Closing the sign-in box drops the wish: signing in later opens nothing.
+{
+  const log = [];
+  const r = { ...routes(log, { recap: true, preview: false, answered: true }),
+    token: async () => makeSession(USER) };
+  await run('closed sign-in', BASE + '#email-settings', { routes: r }, async (page) => {
+    await page.locator('#authOverlay.open').waitFor({ timeout: 8000 });
+    await page.locator('#authClose').click();
+    assert.ok(!page.url().includes('#email-settings'), 'closing clears the address');
+    await page.locator('#authBtn').click();
+    await page.locator('#authEmail').fill(USER.email);
+    await page.locator('#authPassword').fill('secret123');
+    await page.locator('#authSubmit').click();
+    await page.waitForFunction(() => document.getElementById('walletChip').style.display === 'flex', null, { timeout: 8000 });
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('#emailSettings').isVisible(), false, 'settings stay shut');
+  });
+}
+
+// 8. A slow answer for a player who has since switched account is dropped.
+{
+  let calls = 0;
+  const r = {
+    ...routes([], null),
+    'rpc/my_email_prefs': async () => {
+      if (calls++ === 0) {
+        await new Promise((res) => setTimeout(res, 1500));
+        return { recap: false, preview: false, answered: false };
+      }
+      return { recap: true, preview: true, answered: true };
+    },
+    token: async () => makeSession({ id: 'u9', email: 'other@example.com' }),
+  };
+  await run('switched player', BASE, { session: USER, routes: r }, async (page) => {
+    await page.waitForFunction(() => document.getElementById('walletChip').style.display === 'flex', null, { timeout: 8000 });
+    await page.evaluate(() => sb.auth.signInWithPassword({ email: 'other@example.com', password: 'secret123' }));
+    await page.waitForTimeout(2200);
+    assert.equal(calls, 2);
+    assert.equal(await page.locator('#emailAsk').isVisible(), false, "the first player's banner never shows");
+    assert.deepEqual(await page.evaluate(() => emailPrefs), { recap: true, preview: true, answered: true });
+  });
+}
+
+// 9. The unsubscribe box: signed out, a Thursday preview link. The button
+// POSTs the token to the email-link function with the anon key.
+const TOKEN = await signToken({ u: 'u1', k: 'preview' }, 'any-secret');
+function unsubRoutes(reply, posts) {
+  return {
+    'email-link': async (req) => {
+      posts.push({ method: req.method(), url: req.url(), headers: req.headers() });
+      return reply;
+    },
+  };
+}
+{
+  const posts = [];
+  await run('unsubscribe', BASE + '#unsubscribe=' + TOKEN, { routes: unsubRoutes({ ok: true, kind: 'preview' }, posts) }, async (page) => {
+    await page.locator('#unsubOverlay.open').waitFor({ timeout: 8000 });
+    assert.equal(await page.locator('#helpOverlay.open').count(), 0, 'help box stays shut');
+    assert.equal((await page.locator('#unsubText').textContent()).trim(), 'Unsubscribe from the Thursday preview?');
+    await page.waitForTimeout(300);
+    assert.equal(posts.length, 0, 'nothing sent before the button');
+    await page.locator('#unsubBtn').click();
+    await page.waitForFunction(() => document.getElementById('unsubMsg').classList.contains('ok'), null, { timeout: 8000 });
+    assert.equal((await page.locator('#unsubMsg').textContent()).replace(/\s+/g, ' ').trim(),
+      "You're unsubscribed from the Thursday preview. Email settings");
+    assert.equal(await page.locator('#unsubMsg a[href="#email-settings"]').count(), 1, 'link to Email settings');
+    assert.equal(await page.locator('#unsubBtn').isVisible(), false, 'button gone once done');
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].method, 'POST');
+    const u = new URL(posts[0].url);
+    assert.equal(u.origin + u.pathname, 'https://ljpwxujlyqhlznasnhfk.supabase.co/functions/v1/email-link');
+    assert.equal(u.searchParams.get('t'), TOKEN);
+    assert.ok(posts[0].headers.apikey, 'apikey header');
+    assert.equal(posts[0].headers.authorization, 'Bearer ' + posts[0].headers.apikey);
+    await page.locator('#unsubClose').click();
+    assert.equal(await page.locator('#unsubOverlay.open').count(), 0);
+    assert.ok(!page.url().includes('#unsubscribe'), 'closing clears the address');
+  });
+}
+
+// 10. A link the function refuses (400), and a server fault (500).
+{
+  const posts = [];
+  await run('unsubscribe invalid', BASE + '#unsubscribe=' + TOKEN, { routes: unsubRoutes(withStatus(400, { ok: false, error: 'invalid' }), posts) }, async (page) => {
+    await page.locator('#unsubOverlay.open').waitFor({ timeout: 8000 });
+    await page.locator('#unsubBtn').click();
+    await page.waitForFunction(() => document.getElementById('unsubMsg').classList.contains('err'), null, { timeout: 8000 });
+    assert.equal((await page.locator('#unsubMsg').textContent()).trim(), "This link isn't valid.");
+  }, { expected: [400] });
+}
+{
+  const posts = [];
+  await run('unsubscribe fails', BASE + '#unsubscribe=' + TOKEN, { routes: unsubRoutes(withStatus(500, { ok: false, error: 'server' }), posts) }, async (page) => {
+    await page.locator('#unsubOverlay.open').waitFor({ timeout: 8000 });
+    await page.locator('#unsubBtn').click();
+    await page.waitForFunction(() => document.getElementById('unsubMsg').classList.contains('err'), null, { timeout: 8000 });
+    assert.equal((await page.locator('#unsubMsg').textContent()).trim(),
+      'Something went wrong. Try again, or email support@pitchmarketgame.com.');
+    assert.equal(await page.locator('#unsubBtn').isVisible(), true, 'can try again');
+  }, { expected: [500] });
+}
+
+// 11. On a phone, a link whose wording can't be read (and with markup in it):
+// "PitchMarket emails", nothing injected, no sideways scroll. The Email
+// settings link then asks a signed-out player to sign in.
+{
+  const posts = [];
+  const odd = encodeURIComponent('<img src=x onerror=window.__x=1>.sig');
+  await run('unsubscribe phone', BASE + '#unsubscribe=' + odd, { viewport: { width: 390, height: 844 }, routes: unsubRoutes({ ok: true, kind: 'all' }, posts) }, async (page) => {
+    await page.locator('#unsubOverlay.open').waitFor({ timeout: 8000 });
+    assert.equal((await page.locator('#unsubText').textContent()).trim(), 'Unsubscribe from PitchMarket emails?');
+    await noOverflow(page);
+    await page.locator('#unsubBtn').click();
+    await page.waitForFunction(() => document.getElementById('unsubMsg').classList.contains('ok'), null, { timeout: 8000 });
+    assert.match(await page.locator('#unsubMsg').textContent(), /You're unsubscribed from PitchMarket emails\./);
+    assert.equal(await page.locator('#unsubOverlay img').count(), 0);
+    assert.equal(await page.evaluate(() => window.__x), undefined);
+    assert.equal(new URL(posts[0].url).searchParams.get('t'), '<img src=x onerror=window.__x=1>.sig');
+    await noOverflow(page);
+    await page.locator('#unsubMsg a').click();
+    await page.locator('#authOverlay.open').waitFor({ timeout: 5000 });
+    assert.equal(await page.locator('#unsubOverlay.open').count(), 0, 'unsubscribe box closed');
+    assert.ok(page.url().endsWith('#email-settings'));
   });
 }
 

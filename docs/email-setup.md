@@ -5,7 +5,7 @@ This guide switches on PitchMarket's two weekly emails:
 - the **Monday recap**, at about 07:00 UK time: how each player's week went;
 - the **Thursday preview**, at about 18:00 UK time: their clubs' weekend games.
 
-They only go to players who said yes. Every email has an unsubscribe link.
+They only go to players who said yes and have confirmed their email address. Every email has an unsubscribe link.
 
 **Already done.** You don't need to repeat these:
 
@@ -20,7 +20,7 @@ What's left takes about 30 minutes. Do the steps in order. The site and admin ke
 - **Resend**: the company that delivers the emails.
 - **GitHub Actions**: the robot on GitHub that already updates prices. It also sends the emails, on a timer.
 - **Supabase**: the database behind the site. You already use its SQL Editor.
-- **Edge Function**: a small program that runs on Supabase. The new one is called `email-link`: it's what an unsubscribe link opens.
+- **Edge Function**: a small program that runs on Supabase. The new one is called `email-link`: it does the unsubscribing. The **Unsubscribe** link in an email opens a small box on pitchmarketgame.com, and its button asks `email-link` to unsubscribe the player. Mail apps' own unsubscribe button (Gmail's, for example) goes to `email-link` directly.
 - **Secret**: a password-like value that lets two systems trust each other. Never paste one into a chat, an email, the site, admin, or a file in GitHub. Secrets only go into the secret boxes this guide points to.
 
 ---
@@ -76,7 +76,7 @@ Don't change it later unless you have to: unsubscribe links in emails already se
 
 ## Step 4: Put the unsubscribe function on Supabase
 
-This puts the `email-link` program on Supabase. It's what opens when a player clicks **Unsubscribe** in an email.
+This puts the `email-link` program on Supabase. It does the unsubscribing, both for the **Unsubscribe** box on the site and for mail apps' own unsubscribe button.
 
 1. In the Supabase dashboard, click **Edge Functions** in the left sidebar.
 2. Click **Deploy a new function**, then **Via Editor**.
@@ -86,7 +86,7 @@ This puts the `email-link` program on Supabase. It's what opens when a player cl
 6. Add a third file the same way, named exactly `email-token.js`, from `supabase/functions/email-link/email-token.js`.
 7. Click **Deploy function** (bottom right). Wait until it says it's deployed.
 8. Open the function's **Details** (or **Settings**) tab. Find **Verify JWT** (also called **Enforce JWT verification**) and turn it **OFF**, then save.
-   *Why:* with it on, Supabase only lets in visitors who are signed in to the site. A player clicking a link in their email isn't, so they'd be turned away. The function checks each link's own signature instead, so turning this off is safe.
+   *Why:* with it on, Supabase only lets in visitors who are signed in to the site. A player unsubscribing from their email often isn't, and a mail app never is, so they'd be turned away. The function checks each link's own signature instead, so turning this off is safe.
 9. Now the secret. Go to **Edge Functions → Secrets** (or **Project Settings → Edge Functions**). Add:
    - **Name:** `EMAIL_LINK_SECRET`
    - **Value:** the same long random value you gave GitHub in step 3.
@@ -94,9 +94,10 @@ This puts the `email-link` program on Supabase. It's what opens when a player cl
    Click **Add** (or **Save**).
 10. **Check it's there:** open this address in your browser:
     `https://ljpwxujlyqhlznasnhfk.supabase.co/functions/v1/email-link`
-    **You should see** a small PitchMarket page saying "This link isn't valid." That's correct: the address has no link code on the end.
-    - If it says "Something went wrong" instead, the function can't find its secret: check the name `EMAIL_LINK_SECRET` in step 9 (capitals, underscores), then reload the page after a minute.
+    **You should see** one line of text: `{"ok":false,"error":"invalid"}`. That's correct: the address has no link code on the end, so the link isn't valid. (It's meant for the site to read, not people, so it isn't a page.)
+    - If it says `{"ok":false,"error":"server"}` instead, the function can't find its secret: check the name `EMAIL_LINK_SECRET` in step 9 (capitals, underscores), then reload the page after a minute.
     - If you see a message about a missing authorization header or an invalid JWT, Verify JWT is still on (step 8).
+    - If you see "Requested function was not found" (or a 404), the function's name isn't exactly `email-link` (step 3), or it hasn't finished deploying.
 
 ## Step 5: Send a test email to yourself
 
@@ -113,8 +114,8 @@ The emails workflow appears on GitHub's Actions tab once this update is on the `
 4. Click the green **Run workflow** button.
 5. After a few seconds a new run appears. Wait for it to finish (about a minute). **You should see** a green tick. Click the run, then **send**, then the **Send** step: the last line says `Done (test recap): 1 sent, 0 skipped, 0 failed.`
 6. **You should see** the email in your inbox within a couple of minutes, from `PitchMarket <no-reply@pitchmarketgame.com>`, with a subject starting `[Test]`. If it isn't there, look in your spam folder.
-7. **Check the unsubscribe link:** at the bottom of the email, click **Unsubscribe**. **You should see** a PitchMarket page asking "Unsubscribe from ...?" with an **Unsubscribe** button. That's all you need to check.
-   You don't have to click the button. If you do, you're unsubscribed from that email for real; to switch it back on, sign in to the site and use **Email settings** (`https://pitchmarketgame.com/#email-settings`).
+7. **Check the unsubscribe link:** at the bottom of the email, click **Unsubscribe**. **You should see** pitchmarketgame.com open with a small box asking "Unsubscribe from the Monday recap?" (or the Thursday preview) and an **Unsubscribe** button. That's all you need to check. (The box is part of this update, so it only appears once the update is live on the site, that is, on the `main` branch.)
+   You don't have to click the button. If you do, the box says "You're unsubscribed from ..." and you're unsubscribed from that email for real; to switch it back on, sign in to the site and use **Email settings** (the link in the box, or `https://pitchmarketgame.com/#email-settings`).
 8. Optionally, run it again with the other email (`preview` or `recap`) to see that one too.
 
 Your test also shows in admin → **Emails**, under **Last 10 runs**, marked Test.
@@ -128,7 +129,7 @@ Your test also shows in admin → **Emails**, under **Last 10 runs**, marked Tes
 5. Click **Save**.
 6. **You should see** "Saved ✓ — emails are on." next to the button.
 
-That's it. The next Monday recap goes out at about 07:00 UK time, and the next Thursday preview at about 18:00 UK time. Players who haven't said yes get nothing. Players with nothing worth saying that week are skipped.
+That's it. The next Monday recap goes out at about 07:00 UK time, and the next Thursday preview at about 18:00 UK time. Players who haven't said yes, or haven't confirmed their email address, get nothing. Players with nothing worth saying that week are skipped.
 
 **To stop all emails at any time**, untick **Send the weekly emails** and click **Save**. Nothing more is sent until you tick it again. Tests still work while it's off.
 
@@ -140,27 +141,33 @@ That's it. The next Monday recap goes out at about 07:00 UK time, and the next T
 - **Site news for the next Monday recap:** a short note shown in the recap under "News". It's in every recap until you change or clear it, so clear it once it's old.
 - **Daily limit and kept free:** Resend's free plan sends at most 100 emails a day, and that includes password resets. The weekly emails stop 20 short (the "kept free" number), so password resets always get through. Players past the limit miss that week's email; they aren't sent it later.
 - **The warning "More than 80 players get the Monday recap":** time to upgrade Resend. On a paid plan, set **Daily limit** to the plan's daily allowance and click **Save**. Both numbers must be whole numbers, and the kept-free number must be less than the daily limit.
+- **The warning "The last run skipped N players because of the daily limit":** those players missed that email. Upgrade Resend and raise **Daily limit** as above (or raise it if your plan already allows more).
 - **Last 10 runs:** each time the emails ran, with how many were sent, skipped and failed, and why. "Still running, or didn't finish" on an old run means it stopped partway (for example, GitHub cancelled it). Nobody gets the same email twice in a week, even when a run is repeated.
 
 ## If something goes wrong
 
 **No email arrives (the test, or the weekly ones).**
-- Look at the run on GitHub: **Actions → Send PitchMarket emails**, click the run, then the **Send** step. The last lines say what happened.
+- Look at the run on GitHub: **Actions → Send PitchMarket emails**, click the run, then the **Send** step. The last lines say what happened. (This log is public, so it only shows counts. Which players failed, and why, is in admin → **Emails → Last 10 runs**.)
   - "No player has that email address": use the email of a player account in `test_to`.
   - "Missing ..." naming `RESEND_API_KEY` or `EMAIL_LINK_SECRET`: that GitHub secret is missing or its name is misspelt (step 3).
   - "Resend 401" or "Resend 403": the Resend key is wrong or was deleted. Make a new one (step 2) and replace the GitHub secret (step 3: click the secret's name, then **Update secret**).
   - "Emails are switched off in admin": the weekly run did nothing because emails are off (step 6). Tests aren't affected.
+  - A player who signed up but never clicked the confirmation link in Supabase's sign-up email gets nothing, and can't be used for a test, until they confirm.
 - Look in Resend: **Emails** (or **Logs**) in the left sidebar lists every email Resend was asked to send, and whether it was delivered, bounced or marked as spam.
 - Check your spam folder.
 
-**The unsubscribe link says "Something went wrong".**
-The `email-link` function has no `EMAIL_LINK_SECRET`. Add it (step 4, step 9), with exactly the same value as the GitHub secret.
+**The unsubscribe box says "Something went wrong".**
+Open the check address from step 4 (step 10) and see what it says:
+- `{"ok":false,"error":"server"}`: the `email-link` function has no `EMAIL_LINK_SECRET`. Add it (step 4, step 9), with exactly the same value as the GitHub secret.
+- a message about authorization or a JWT: Verify JWT is still on for the `email-link` function (step 4, step 8).
+- "Requested function was not found": the function isn't deployed, or isn't named exactly `email-link` (step 4).
+- `{"ok":false,"error":"invalid"}`: the function is fine; try the box again in a minute (it may have been a network blip). If it keeps failing, email support with the time it happened.
 
-**The unsubscribe link says "This link isn't valid".**
+**The unsubscribe box says "This link isn't valid".**
 The two `EMAIL_LINK_SECRET` values are different: the one in GitHub (step 3) and the one in Supabase (step 4). Copy the value from your password manager into both again, then send a new test (step 5). Links in emails sent before the fix stay invalid.
 
-**The unsubscribe link shows a message about authorization or a JWT.**
-Verify JWT is still on for the `email-link` function (step 4, step 8).
+**Clicking Unsubscribe in the email opens the site, but no box appears.**
+The site update isn't live yet: it appears once this update is on the `main` branch and GitHub Pages has rebuilt (a few minutes).
 
 **Admin's Emails tab says "Run supabase-emails-1.sql to turn on emails."**
 Step 1 hasn't been done (or didn't finish). Run it again.

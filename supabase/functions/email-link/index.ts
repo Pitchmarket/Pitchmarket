@@ -1,7 +1,8 @@
 // Supabase Edge Function: email-link
-// Opened from the links in the weekly emails (and POSTed to by mail apps for
-// one-click unsubscribe). Deploy with JWT verification off: --no-verify-jwt.
-// Logic lives in ./handler.js.
+// Unsubscribing from the weekly emails: POSTed to by the site's unsubscribe
+// box (pitchmarketgame.com/#unsubscribe=<token>, the link in each email) and
+// by mail apps' one-click unsubscribe. Answers in JSON. Deploy with JWT
+// verification off: --no-verify-jwt. Logic lives in ./handler.js.
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.118.0';
 import { handleEmailLink } from './handler.js';
 
