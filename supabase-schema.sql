@@ -2905,14 +2905,18 @@ alter table public.profiles add column if not exists last_seen_at timestamptz;
 -- so a player gets each email at most once a week.
 create table if not exists public.email_log (
   id          bigserial primary key,
-  user_id     uuid references auth.users(id) on delete cascade,
-  kind        text check (kind in ('recap', 'preview')),
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  kind        text not null check (kind in ('recap', 'preview')),
   week_start  date not null,
   sent_at     timestamptz not null default now(),
   resend_id   text,
   unique (user_id, kind, week_start)
 );
 alter table public.email_log enable row level security;
+-- Installs from before user_id and kind were required: a row without them
+-- stops nothing being sent twice, so drop any, then require both.
+delete from public.email_log where user_id is null or kind is null;
+alter table public.email_log alter column user_id set not null, alter column kind set not null;
 
 -- One row per run of the email job, shown in admin.
 create table if not exists public.email_runs (
@@ -2986,8 +2990,8 @@ $function$;
 -- ---------- Email job functions (service role only) ----------
 
 -- Players to send this kind of email to this week (p_week_start: the UK
--- Monday): opted in, with an email address, not yet sent it. Most recent
--- visitors first, so they get it if the daily limit runs out.
+-- Monday): opted in, with a confirmed email address, not yet sent it. Most
+-- recent visitors first, so they get it if the daily limit runs out.
 create or replace function public.email_recipients(p_kind text, p_week_start date)
  returns table(user_id uuid, email text, display_name text, last_seen_at timestamptz)
  language sql
@@ -3001,12 +3005,14 @@ as $function$
   join profiles p on p.id = e.user_id
   where case p_kind when 'recap' then e.recap when 'preview' then e.preview else false end
     and coalesce(btrim(u.email::text), '') <> ''
+    and u.email_confirmed_at is not null
     and not exists (select 1 from email_log l
                     where l.user_id = e.user_id and l.kind = p_kind and l.week_start = p_week_start)
   order by p.last_seen_at desc nulls last, u.id;
 $function$;
 
 -- A player found by email address, ignoring capitals (for test sends).
+-- Only confirmed addresses.
 create or replace function public.email_user_by_email(p_email text)
  returns table(user_id uuid, email text, display_name text)
  language sql
@@ -3018,6 +3024,7 @@ as $function$
   from auth.users u
   join profiles p on p.id = u.id
   where lower(u.email::text) = lower(btrim(coalesce(p_email, '')))
+    and u.email_confirmed_at is not null
   order by u.created_at, u.id
   limit 1;
 $function$;
@@ -3048,9 +3055,10 @@ begin
   v_until := case when p_kind = 'recap' then now() + interval '7 days'
                   else ((v_today + (7 - extract(isodow from v_today)::integer) % 7 + 1) + time '00:00')
                        at time zone 'Europe/London' end;
-  -- The latest closed matchweek (scored or void) of the current season.
+  -- The latest closed matchweek (scored or void) of the current season,
+  -- if it ended in the last 7 days: an older one is stale news.
   select * into v_week from matchweeks
-  where season_start = season_start()
+  where season_start = season_start() and week_end >= v_today - 7
   order by week_end desc limit 1;
 
   select coalesce(jsonb_agg(jsonb_build_object(

@@ -16,8 +16,11 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (pg_temp.u(5), 'e5@example.com', '{}'),
   (pg_temp.u(6), 'e6@example.com', '{}'),
   ('ad000000-0000-0000-0000-0000000000ad', 'pitchmarketadmin@gmail.com', '{}');
+-- Player 7, Una, signed up saying yes but never confirmed her address.
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
+  (pg_temp.u(7), 'e7@example.com', '{"weekly_emails": true}', null);
 update public.profiles p set display_name = v.name
-from (values (1, 'Jake'), (2, 'Nora'), (3, 'Pete'), (4, 'Sam'), (5, 'Mia'), (6, 'Zed')) v(n, name)
+from (values (1, 'Jake'), (2, 'Nora'), (3, 'Pete'), (4, 'Sam'), (5, 'Mia'), (6, 'Zed'), (7, 'Una')) v(n, name)
 where p.id = pg_temp.u(v.n);
 create function pg_temp.as_player(n int) returns void language sql as
 $$ select set_config('request.jwt.claims',
@@ -100,6 +103,11 @@ do $$ declare d date := date '2026-11-30'; v text[]; begin
   where r.user_id in (select pg_temp.u(n) from generate_series(1, 6) n);
   assert v = array['Jake', 'Sam'], 'preview recipients: ' || v::text;
 
+  -- An unconfirmed sign-up is never emailed, even though she said yes.
+  assert (select recap and preview from public.email_prefs where user_id = pg_temp.u(7)), 'Una opted in';
+  assert not exists (select 1 from public.email_recipients('recap', d) where user_id = pg_temp.u(7)), 'unconfirmed: no recap';
+  assert not exists (select 1 from public.email_recipients('preview', d) where user_id = pg_temp.u(7)), 'unconfirmed: no preview';
+
   -- Logging a send twice: the second is refused quietly.
   assert public.email_log_sent(pg_temp.u(1), 'recap', d, 're_1'), 'first log';
   assert not public.email_log_sent(pg_temp.u(1), 'recap', d, 're_2'), 'second log refused';
@@ -113,11 +121,20 @@ do $$ declare d date := date '2026-11-30'; v text[]; begin
   assert public.email_sent_today() = 1, 'yesterday''s sends do not count';
 end $$;
 
+-- A log row always names the player and the email.
+do $$ declare e text; begin
+  e := pg_temp.err($q$insert into public.email_log (user_id, kind, week_start) values (null, 'recap', '2026-11-30')$q$);
+  assert e like '%null value%', 'null user_id refused: ' || e;
+  e := pg_temp.err(format($q$insert into public.email_log (user_id, kind, week_start) values (%L, null, '2026-11-30')$q$, pg_temp.u(1)));
+  assert e like '%null value%', 'null kind refused: ' || e;
+end $$;
+
 -- Lookup by email for test sends, ignoring capitals.
 do $$ begin
   assert (select display_name from public.email_user_by_email('e4@EXAMPLE.com')) = 'Sam', 'lookup by email';
   assert (select user_id from public.email_user_by_email('e4@example.com')) = pg_temp.u(4), 'lookup id';
   assert not exists (select 1 from public.email_user_by_email('nobody@example.com')), 'unknown email';
+  assert not exists (select 1 from public.email_user_by_email('e7@example.com')), 'unconfirmed email not found';
 end $$;
 
 -- ---------- Facts ----------
@@ -200,35 +217,47 @@ do $$ declare l jsonb; begin
   assert l = '[{"name":"Sunday League Legends","members":3}]'::jsonb, 'older season week ignored: ' || l::text;
 end $$;
 
--- A closed matchweek: Jake 3.8, Mia 3.4, Sam 1.2; Zed (not a member) 9.0.
+-- A week that ended 14 days ago is stale (no games since): ignored too.
 insert into public.matchweeks (week_end, season_start, status) values
-  (date '2026-11-22', public.season_start(), 'scored'),
-  (date '2026-11-29', public.season_start(), 'scored');
+  (public.kickabout_day() - 14, public.season_start(), 'scored');
 insert into public.player_week_scores (week_end, user_id, pct) values
-  (date '2026-11-22', pg_temp.u(4), 9.9),
-  (date '2026-11-29', pg_temp.u(1), 3.8), (date '2026-11-29', pg_temp.u(5), 3.4),
-  (date '2026-11-29', pg_temp.u(4), 1.2), (date '2026-11-29', pg_temp.u(6), 9.0);
+  (public.kickabout_day() - 14, pg_temp.u(5), 5.0), (public.kickabout_day() - 14, pg_temp.u(1), 1.0);
+do $$ declare l jsonb; begin
+  l := public.email_facts(pg_temp.u(5), 'recap') -> 'leagues';
+  assert l = '[{"name":"Sunday League Legends","members":3}]'::jsonb, '14-day-old week ignored: ' || l::text;
+end $$;
+
+-- Closed matchweeks 8 days and 1 day ago. In the latest: Jake 3.8, Mia 3.4,
+-- Sam 1.2; Zed (not a member) 9.0.
+insert into public.matchweeks (week_end, season_start, status) values
+  (public.kickabout_day() - 8, public.season_start(), 'scored'),
+  (public.kickabout_day() - 1, public.season_start(), 'scored');
+insert into public.player_week_scores (week_end, user_id, pct) values
+  (public.kickabout_day() - 8, pg_temp.u(4), 9.9),
+  (public.kickabout_day() - 1, pg_temp.u(1), 3.8), (public.kickabout_day() - 1, pg_temp.u(5), 3.4),
+  (public.kickabout_day() - 1, pg_temp.u(4), 1.2), (public.kickabout_day() - 1, pg_temp.u(6), 9.0);
 
 do $$ declare l jsonb; begin
   l := public.email_facts(pg_temp.u(5), 'recap') -> 'leagues' -> 0;
-  assert l = '{"name":"Sunday League Legends","members":3,"week_end":"2026-11-29","void":false,"my_rank":2,"my_pct":3.4,
+  assert l = jsonb_build_object('week_end', to_char(public.kickabout_day() - 1, 'YYYY-MM-DD'))
+             || '{"name":"Sunday League Legends","members":3,"void":false,"my_rank":2,"my_pct":3.4,
                "above":{"name":"Jake","pct":3.8},"below":{"name":"Sam","pct":1.2},"potw":["Jake"]}'::jsonb,
     'league week: ' || l::text;
   l := public.email_facts(pg_temp.u(1), 'recap') -> 'leagues' -> 0;
   assert (l -> 'my_rank')::int = 1 and l -> 'above' = 'null'::jsonb and l -> 'below' ->> 'name' = 'Mia',
     'top of the league: ' || l::text;
   -- Tied at the top: both are Player of the week.
-  update public.player_week_scores set pct = 3.8 where user_id = pg_temp.u(5) and week_end = date '2026-11-29';
+  update public.player_week_scores set pct = 3.8 where user_id = pg_temp.u(5) and week_end = public.kickabout_day() - 1;
   l := public.email_facts(pg_temp.u(5), 'recap') -> 'leagues' -> 0;
   assert l -> 'potw' = '["Jake","Mia"]'::jsonb and (l -> 'my_rank')::int = 1, 'tied potw: ' || l::text;
 end $$;
 
 -- A void latest week.
 insert into public.matchweeks (week_end, season_start, status) values
-  (date '2026-12-06', public.season_start(), 'void');
+  (public.kickabout_day(), public.season_start(), 'void');
 do $$ declare l jsonb; begin
   l := public.email_facts(pg_temp.u(5), 'recap') -> 'leagues' -> 0;
-  assert (l -> 'void')::boolean and l ->> 'week_end' = '2026-12-06' and l -> 'potw' = '[]'::jsonb
+  assert (l -> 'void')::boolean and l ->> 'week_end' = to_char(public.kickabout_day(), 'YYYY-MM-DD') and l -> 'potw' = '[]'::jsonb
          and l -> 'my_rank' = 'null'::jsonb, 'void week: ' || l::text;
 end $$;
 
