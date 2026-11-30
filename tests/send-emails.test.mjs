@@ -212,6 +212,12 @@ test('the log names no player: counts only', async () => {
   assert.equal(r.failed, 1);
   assert.equal(r.notes.failures[0].user, 'u2', 'details stay in the run notes');
   assert.doesNotMatch(lines.join('\n'), /\bu\d\b/);
+  // Not even inside an error message.
+  const id = '11111111-2222-3333-4444-555555555555';
+  const idLines = [];
+  const r2 = await run({ db: fakeDb({ recipients: people(1), facts: { u1: new Error(`no profile ${id}`) } }), sendEmail, log: (s) => idLines.push(s) });
+  assert.match(r2.notes.failures[0].reason, new RegExp(id));
+  assert.doesNotMatch(idLines.join('\n'), new RegExp(id));
   const test = [];
   await run({ db: fakeDb(), sendEmail, testTo: 'me@example.com', log: (s) => test.push(s) });
   assert.doesNotMatch(test.join('\n'), /u-me/);

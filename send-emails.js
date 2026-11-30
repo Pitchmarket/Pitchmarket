@@ -145,7 +145,7 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
     summary.failed++;
     const reason = reasonOf(err);
     (notes.failures ||= []).push({ user: userId, reason });
-    log(`Failed (${summary.failed} so far): ${reason}`);
+    log(`Failed (${summary.failed} so far): ${reason.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, '[id]')}`);
   };
 
   const settings = { ...DEFAULT_SETTINGS, ...(await db.settings() || {}) };
