@@ -7,8 +7,8 @@ const SETTINGS_URL = 'https://pitchmarketgame.com/#email-settings';
 const MAX_TOKEN_LENGTH = 512;
 const WHAT = { recap: 'the Monday recap', preview: 'the Thursday preview', all: 'PitchMarket emails' };
 
-function page(status, title, message, withSettingsLink, extraHeaders = {}) {
-  const link = withSettingsLink ? `<p><a href="${SETTINGS_URL}">Change your email settings</a></p>` : '';
+function page(status, title, message, extraHtml = '', extraHeaders = {}) {
+  const link = extraHtml;
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -33,19 +33,33 @@ ${link}
 // unsubscribe(userId, kind) -> Promise<void>; throws on failure.
 export async function handleEmailLink(request, { secret, unsubscribe }) {
   if (request.method !== 'GET' && request.method !== 'POST') {
-    return page(405, 'Not allowed', 'This link can only be opened or submitted.', false, { allow: 'GET, POST' });
+    return page(405, 'Not allowed', 'This link can only be opened or submitted.', '', { allow: 'GET, POST' });
+  }
+
+  const failure = () => page(500, 'Something went wrong', 'Something went wrong. Try again, or email support@pitchmarketgame.com.');
+  // A missing secret is a server fault, not a bad link.
+  if (typeof secret !== 'string' || secret === '') {
+    console.error('email-link: missing signing secret');
+    return failure();
   }
 
   const token = new URL(request.url).searchParams.get('t');
   const claims = token && token.length <= MAX_TOKEN_LENGTH ? await verifyToken(token, secret) : null;
-  if (!claims) return page(400, 'Invalid link', "This link isn't valid.", false);
+  if (!claims) return page(400, 'Invalid link', "This link isn't valid.");
+
+  // Security scanners and link previews open GET links on their own, so a GET
+  // only asks for confirmation. The POST (button, or a mail app's one-click) acts.
+  if (request.method === 'GET') {
+    const form = `<form method="post" action="?t=${encodeURIComponent(token)}"><button type="submit" style="font-size:16px;padding:10px 20px;border:0;border-radius:8px;background:#1a1a1a;color:#fff;cursor:pointer;">Unsubscribe</button></form>`;
+    return page(200, 'Unsubscribe?', `Unsubscribe from ${WHAT[claims.k]}?`, form);
+  }
 
   try {
     await unsubscribe(claims.u, claims.k);
   } catch (err) {
     // Never log the token or the player id.
     console.error('email-link: unsubscribe failed', err instanceof Error ? err.message : 'unknown error');
-    return page(500, 'Something went wrong', 'Something went wrong. Try again, or email support@pitchmarketgame.com.', false);
+    return failure();
   }
-  return page(200, 'Unsubscribed', `You're unsubscribed from ${WHAT[claims.k]}.`, true);
+  return page(200, 'Unsubscribed', `You're unsubscribed from ${WHAT[claims.k]}.`, `<p><a href="${SETTINGS_URL}">Change your email settings</a></p>`);
 }
