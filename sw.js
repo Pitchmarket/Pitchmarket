@@ -12,7 +12,7 @@
 //
 // Bump VERSION to throw away everything saved by an older version.
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 const PAGES = `pm-pages-${VERSION}`;
 const LIBS = `pm-libs-${VERSION}`;
 const LIB_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -57,8 +57,11 @@ async function pageFromNetworkThenCache(req) {
   const key = new URL(req.url);
   key.search = '';
   try {
+    // Fetch by address rather than re-using the page request: some browsers
+    // (Safari among them) refuse to copy a page-navigation request with new
+    // options, which made pages fail to open at all.
     const res = await Promise.race([
-      fetch(req, { cache: 'no-cache' }),
+      fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }),
       new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), PAGE_TIMEOUT_MS)),
     ]);
     if (res.ok) await cache.put(key.href, res.clone());
@@ -66,7 +69,8 @@ async function pageFromNetworkThenCache(req) {
   } catch (err) {
     const cached = await cache.match(key.href);
     if (cached) return cached;
-    throw err;
+    // Nothing saved yet: let the browser load the page as it normally would.
+    return fetch(req);
   }
 }
 
