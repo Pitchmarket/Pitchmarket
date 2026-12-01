@@ -60,6 +60,16 @@
   "updated_at": "2026-11-29T01:33:43.237+00:00"
  },
  {
+  "key": "emails",
+  "value": {
+   "news": "",
+   "enabled": true,
+   "reserve": 20,
+   "daily_limit": 100
+  },
+  "updated_at": "2026-12-01T00:04:16.274+00:00"
+ },
+ {
   "key": "footer",
   "value": {
    "line": "PITCHMARKET · A SIMULATED EXCHANGE · PRICES ARE FOR ILLUSTRATION, NOT REAL QUOTES",

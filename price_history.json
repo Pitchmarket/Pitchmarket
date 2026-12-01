@@ -29667,6 +29667,28 @@
   "changed_at": "2026-11-28T14:00:00+00:00"
  },
  {
+  "id": "19b0b516-5e46-40a9-ac71-e30d791faf2f",
+  "team_id": "efeeacfa-3f3f-4bc0-842e-36decfc63398",
+  "price": 74.43,
+  "delta_pct": 11.5,
+  "source": "match",
+  "match_event_id": "842ba9c4-0adb-4a27-9020-17dd0d761372",
+  "label": "v FC Schalke 04 8-1",
+  "result": "W",
+  "changed_at": "2026-11-28T14:30:00+00:00"
+ },
+ {
+  "id": "3a300d6a-8baa-453d-a7ff-d3235d530f76",
+  "team_id": "29e3c828-2545-419f-9da8-58a792b2db5a",
+  "price": 61.54,
+  "delta_pct": -9,
+  "source": "match",
+  "match_event_id": "842ba9c4-0adb-4a27-9020-17dd0d761372",
+  "label": "@ SC Paderborn 07 1-8",
+  "result": "L",
+  "changed_at": "2026-11-28T14:30:00+00:00"
+ },
+ {
   "id": "4d3a47bd-bf87-48f0-9546-66b8313f53fe",
   "team_id": "b1a03e30-b082-4b14-bd72-6967525a4587",
   "price": 444.68,
@@ -29777,6 +29799,17 @@
   "changed_at": "2026-11-28T15:00:00+00:00"
  },
  {
+  "id": "315dfca0-4077-482d-90bb-ba23fd093dc7",
+  "team_id": "8f3d006f-5ef8-4817-9f68-b656252c22e1",
+  "price": 192.78,
+  "delta_pct": -11.5,
+  "source": "match",
+  "match_event_id": "dacb5b6c-f0ea-4cce-95fc-8961fa22e455",
+  "label": "v Brentford FC 0-4",
+  "result": "L",
+  "changed_at": "2026-11-28T15:00:00+00:00"
+ },
+ {
   "id": "385b7472-0445-410b-80bc-29ec04d979a5",
   "team_id": "b10d77c3-b72d-4ba1-958f-e4af2adaa822",
   "price": 27.8,
@@ -29796,6 +29829,17 @@
   "match_event_id": "bc19fc73-ed17-4722-964e-2d7a869b42d4",
   "label": "@ Queens Park Rangers FC 1-1",
   "result": "D",
+  "changed_at": "2026-11-28T15:00:00+00:00"
+ },
+ {
+  "id": "6a4f9009-0bad-45b0-a790-2e76bdc31181",
+  "team_id": "d2d5e7ac-624e-4047-8b5a-c7285abd6c59",
+  "price": 35.15,
+  "delta_pct": -8.5,
+  "source": "match",
+  "match_event_id": "7ef8834f-66d6-4049-865d-e20a07b40657",
+  "label": "v Bolton Wanderers FC 2-4",
+  "result": "L",
   "changed_at": "2026-11-28T15:00:00+00:00"
  },
  {
@@ -29872,6 +29916,28 @@
   "source": "match",
   "match_event_id": "70c719ff-4550-4521-bb94-ee428743a489",
   "label": "v Coventry City FC 3-0",
+  "result": "W",
+  "changed_at": "2026-11-28T15:00:00+00:00"
+ },
+ {
+  "id": "b32c6558-64b1-4583-b516-9ad7ebafbdb8",
+  "team_id": "18c11b69-1865-470c-8323-848dbef9704f",
+  "price": 168.48,
+  "delta_pct": 6.5,
+  "source": "match",
+  "match_event_id": "dacb5b6c-f0ea-4cce-95fc-8961fa22e455",
+  "label": "@ Manchester United FC 4-0",
+  "result": "W",
+  "changed_at": "2026-11-28T15:00:00+00:00"
+ },
+ {
+  "id": "bb86d183-f8b7-445b-b68b-0e5af8b8fcaf",
+  "team_id": "dcdf5b3f-88bd-40b5-936f-adcbb3680e56",
+  "price": 18.27,
+  "delta_pct": 13.5,
+  "source": "match",
+  "match_event_id": "7ef8834f-66d6-4049-865d-e20a07b40657",
+  "label": "@ Birmingham City FC 4-2",
   "result": "W",
   "changed_at": "2026-11-28T15:00:00+00:00"
  },
@@ -30118,6 +30184,17 @@
   "changed_at": "2026-11-28T18:00:00+00:00"
  },
  {
+  "id": "4554faba-bb3e-475c-8544-d4e87cb6bf61",
+  "team_id": "c7928e06-c483-4150-8893-9e8a87174b3e",
+  "price": 60.51,
+  "delta_pct": 9.5,
+  "source": "match",
+  "match_event_id": "4f786f3b-060f-441b-81f7-5f8d850fa54c",
+  "label": "v Lille OSC 2-1",
+  "result": "W",
+  "changed_at": "2026-11-28T19:45:00+00:00"
+ },
+ {
   "id": "46f832dc-6272-4e9d-a8fc-a119594055e9",
   "team_id": "ca58a256-1322-4227-a70b-42f060762830",
   "price": 470.34,
@@ -30173,6 +30250,17 @@
   "changed_at": "2026-11-28T19:45:00+00:00"
  },
  {
+  "id": "b4e21012-3da7-415e-abd4-c01016964008",
+  "team_id": "72d4b36f-8e5f-4f0c-920d-28a7a0145b28",
+  "price": 131.7,
+  "delta_pct": -6.8,
+  "source": "match",
+  "match_event_id": "4f786f3b-060f-441b-81f7-5f8d850fa54c",
+  "label": "@ Le Mans FC 1-2",
+  "result": "L",
+  "changed_at": "2026-11-28T19:45:00+00:00"
+ },
+ {
   "id": "b6692315-7fe1-492a-bc29-c1db609c5f97",
   "team_id": "d71856af-c572-48e9-a238-8e4afe8c0683",
   "price": 79.92,
@@ -30217,6 +30305,17 @@
   "changed_at": "2026-11-28T20:00:00+00:00"
  },
  {
+  "id": "4b452277-50aa-4734-a2bb-f78b42b0f4eb",
+  "team_id": "c0063e7d-d9ce-4c7e-a8d3-b18663b67fae",
+  "price": 87.24,
+  "delta_pct": 14,
+  "source": "match",
+  "match_event_id": "b5f2178a-4a56-4ee2-8c58-5146d2dbfa3c",
+  "label": "@ Real Madrid CF 2-1",
+  "result": "W",
+  "changed_at": "2026-11-28T20:00:00+00:00"
+ },
+ {
   "id": "7aa9d4dd-d3bc-4dcf-bbcc-22eae553b2ca",
   "team_id": "8e439695-7ab3-410d-918b-4f1c23c86265",
   "price": 31.96,
@@ -30225,6 +30324,17 @@
   "match_event_id": "207b2624-ee80-43c7-825d-bfdb6251bc6f",
   "label": "v Sparta Rotterdam 2-2",
   "result": "D",
+  "changed_at": "2026-11-28T20:00:00+00:00"
+ },
+ {
+  "id": "920ecde5-6f36-4587-bd60-542205068dbd",
+  "team_id": "018627d7-bcb8-44ba-8897-d7beed05a5a4",
+  "price": 529.14,
+  "delta_pct": -8.5,
+  "source": "match",
+  "match_event_id": "b5f2178a-4a56-4ee2-8c58-5146d2dbfa3c",
+  "label": "v Deportivo Alavés 1-2",
+  "result": "L",
   "changed_at": "2026-11-28T20:00:00+00:00"
  },
  {
@@ -30646,6 +30756,17 @@
   "changed_at": "2026-11-29T16:30:00+00:00"
  },
  {
+  "id": "e00bfaf9-5a33-475b-b647-9468e77d20c3",
+  "team_id": "eb015e9f-f020-446c-850a-1bbfc996fc7f",
+  "price": 96.89,
+  "delta_pct": 7.2,
+  "source": "match",
+  "match_event_id": "92116437-7edf-49eb-b4cb-7c7c4a52b709",
+  "label": "@ TSG 1899 Hoffenheim 4-0",
+  "result": "W",
+  "changed_at": "2026-11-29T16:30:00+00:00"
+ },
+ {
   "id": "e7164ce4-01e9-4ddd-b1e6-4801816e1c04",
   "team_id": "3932b67b-43d6-4864-9961-30e54b9ee73a",
   "price": 382.52,
@@ -30654,6 +30775,17 @@
   "match_event_id": "02e014ef-f441-4563-ac13-5ef7b5663f54",
   "label": "@ Arsenal FC 2-2",
   "result": "D",
+  "changed_at": "2026-11-29T16:30:00+00:00"
+ },
+ {
+  "id": "f62d101c-56de-4ba8-b85d-ad99e19bf8a7",
+  "team_id": "3700c2a0-216a-4c5f-90df-5486bdbe27eb",
+  "price": 133.47,
+  "delta_pct": -8.5,
+  "source": "match",
+  "match_event_id": "92116437-7edf-49eb-b4cb-7c7c4a52b709",
+  "label": "v FC Augsburg 0-4",
+  "result": "L",
   "changed_at": "2026-11-29T16:30:00+00:00"
  },
  {
@@ -30833,6 +30965,28 @@
   "changed_at": "2026-11-29T19:45:00+00:00"
  },
  {
+  "id": "8fc7f61b-250c-4b25-b6eb-1c400e3eb5bd",
+  "team_id": "0954ee8c-501b-48c2-9ef9-c0e70d824982",
+  "price": 238.47,
+  "delta_pct": 9.5,
+  "source": "match",
+  "match_event_id": "45793fa4-15b9-4e76-97d7-16cfdb08ad04",
+  "label": "v Juventus FC 3-0",
+  "result": "W",
+  "changed_at": "2026-11-29T19:45:00+00:00"
+ },
+ {
+  "id": "f05afffc-420b-4457-8c15-491b4185c5d7",
+  "team_id": "f87b636c-074e-4599-9fe3-cbb9fa3774e1",
+  "price": 230.33,
+  "delta_pct": -7,
+  "source": "match",
+  "match_event_id": "45793fa4-15b9-4e76-97d7-16cfdb08ad04",
+  "label": "@ Como 1907 0-3",
+  "result": "L",
+  "changed_at": "2026-11-29T19:45:00+00:00"
+ },
+ {
   "id": "1d672294-d27c-45ee-a0f0-f61e3840f52e",
   "team_id": "214ba634-6949-45f0-9f5b-2e9318e7b60b",
   "price": 117.14,
@@ -30877,6 +31031,17 @@
   "changed_at": "2026-11-29T20:30:00+00:00"
  },
  {
+  "id": "14c201d5-52f5-4f3c-9c27-03195235b8f1",
+  "team_id": "25c88550-2261-48be-a8ff-eb25ef66c63d",
+  "price": 62.72,
+  "delta_pct": 11.5,
+  "source": "match",
+  "match_event_id": "87311748-5a4b-413d-9315-39e3b734abf1",
+  "label": "v CA Paranaense 3-0",
+  "result": "W",
+  "changed_at": "2026-11-29T21:30:00+00:00"
+ },
+ {
   "id": "372b1f0c-4ae7-4f5b-9743-08f46c93fcd7",
   "team_id": "8b49c8db-30f2-4826-ac10-024e75017a6e",
   "price": 67.81,
@@ -30907,6 +31072,17 @@
   "match_event_id": "791e1236-495a-41e1-afc7-1c751362c6f2",
   "label": "v Grêmio FBPA 3-1",
   "result": "W",
+  "changed_at": "2026-11-29T21:30:00+00:00"
+ },
+ {
+  "id": "ae6da519-1b94-47fa-b870-ce9f19fbaac7",
+  "team_id": "7ebe1d76-ed6d-4199-afc9-efe2d73cafb0",
+  "price": 100.38,
+  "delta_pct": -7.2,
+  "source": "match",
+  "match_event_id": "87311748-5a4b-413d-9315-39e3b734abf1",
+  "label": "@ Mirassol FC 0-3",
+  "result": "L",
   "changed_at": "2026-11-29T21:30:00+00:00"
  },
  {
@@ -30941,5 +31117,27 @@
   "label": "@ CA Mineiro 2-0",
   "result": "W",
   "changed_at": "2026-11-29T22:30:00+00:00"
+ },
+ {
+  "id": "5d0d21ae-c36a-434f-89bd-54395c99a547",
+  "team_id": "6e94f820-0cda-4554-bc93-1bca8d1a8a80",
+  "price": 169.25,
+  "delta_pct": 2.8,
+  "source": "match",
+  "match_event_id": "8fec836f-c7f4-4003-a226-e755715ecf56",
+  "label": "@ US Lecce 2-1",
+  "result": "W",
+  "changed_at": "2026-11-30T17:30:00+00:00"
+ },
+ {
+  "id": "991ffd44-7c6b-4c31-8b99-084f6ee213af",
+  "team_id": "1f46c80b-1b19-45f3-88a7-bfe6a5e445f0",
+  "price": 65.48,
+  "delta_pct": -3.5,
+  "source": "match",
+  "match_event_id": "8fec836f-c7f4-4003-a226-e755715ecf56",
+  "label": "v Atalanta BC 1-2",
+  "result": "L",
+  "changed_at": "2026-11-30T17:30:00+00:00"
  }
 ]
