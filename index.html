@@ -2866,9 +2866,26 @@ function noteVisit(uid){
   const who = uid || 'anon';
   let last = null;
   try { last = JSON.parse(sessionStorage.getItem('pm-visit') || 'null'); } catch(e){}
-  if(last && last.who === who && Date.now() - last.at < 30 * 60 * 1000) return;
-  try { sessionStorage.setItem('pm-visit', JSON.stringify({ who, at: Date.now() })); } catch(e){}
-  try { sb.rpc('log_visit', { p_country: visitCountry() }).then(()=>{}, ()=>{}); } catch(e){}
+  const save = (v)=>{ try { sessionStorage.setItem('pm-visit', JSON.stringify(v)); } catch(e){} };
+  if(last && Date.now() - last.at < 30 * 60 * 1000){
+    if(last.who === who) return;
+    // Signing out, or the same player signing back in: not a new visit.
+    if(who === 'anon' || who === last.user){ save({ ...last, who }); return; }
+    // Counted signed out a moment ago and now signed in: the visit becomes theirs.
+    if(last.id && !last.user){
+      save({ who, user: who, at: last.at });
+      try { sb.rpc('link_visit', { p_id: last.id }).then(()=>{}, ()=>{}); } catch(e){}
+      return;
+    }
+  }
+  // A new visit (or another account in this tab).
+  const visit = { who, user: uid || null, at: Date.now() };
+  save(visit);
+  try {
+    sb.rpc('log_visit', { p_country: visitCountry() }).then(({ data })=>{
+      if(!uid && typeof data === 'number') save({ ...visit, id: data });
+    }, ()=>{});
+  } catch(e){}
 }
 
 function updateAuthUI(){

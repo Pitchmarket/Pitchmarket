@@ -33,8 +33,48 @@ revoke all on public.site_visits from anon, authenticated;
 revoke all on sequence public.site_visits_id_seq from anon, authenticated;
 
 -- Record a visit. Ignored for admin and hidden accounts; a signed-in player
--- counts at most once per 30 minutes.
+-- counts at most once per 30 minutes; anonymous visits stop counting past
+-- 300 a minute (a script hammering the site). Returns the new row's id (null
+-- when nothing was stored), so a tab that signs in can link its visit.
+drop function if exists public.log_visit(text);
 create or replace function public.log_visit(p_country text)
+ returns bigint
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_user uuid := auth.uid();
+  v_id bigint;
+begin
+  if is_admin() then
+    return null;
+  end if;
+  if v_user is not null then
+    if exists (select 1 from profiles where id = v_user and hidden_from_leaderboard) then
+      return null;
+    end if;
+    if exists (select 1 from site_visits where user_id = v_user and at > now() - interval '30 minutes') then
+      return null;
+    end if;
+  end if;
+  if v_user is null and (select count(*) from site_visits
+                         where user_id is null and at > now() - interval '1 minute') >= 300 then
+    return null;
+  end if;
+  insert into site_visits (day, country, user_id)
+  values ((now() at time zone 'Europe/London')::date,
+          case when p_country ~ '^[A-Z]{2}$' then p_country end,
+          v_user)
+  returning id into v_id;
+  return v_id;
+end;
+$function$;
+
+-- A tab that was counted signed out and then signs in: the visit becomes the
+-- player's instead of counting twice. Only an anonymous row from the last
+-- 30 minutes, and only if the player hasn't a visit of their own since.
+create or replace function public.link_visit(p_id bigint)
  returns void
  language plpgsql
  security definer
@@ -43,21 +83,15 @@ as $function$
 declare
   v_user uuid := auth.uid();
 begin
-  if is_admin() then
+  if v_user is null or is_admin()
+     or exists (select 1 from profiles where id = v_user and hidden_from_leaderboard) then
     return;
   end if;
-  if v_user is not null then
-    if exists (select 1 from profiles where id = v_user and hidden_from_leaderboard) then
-      return;
-    end if;
-    if exists (select 1 from site_visits where user_id = v_user and at > now() - interval '30 minutes') then
-      return;
-    end if;
+  if exists (select 1 from site_visits where user_id = v_user and at > now() - interval '30 minutes') then
+    return;
   end if;
-  insert into site_visits (day, country, user_id)
-  values ((now() at time zone 'Europe/London')::date,
-          case when p_country ~ '^[A-Z]{2}$' then p_country end,
-          v_user);
+  update site_visits set user_id = v_user
+  where id = p_id and user_id is null and at > now() - interval '30 minutes';
 end;
 $function$;
 
@@ -122,7 +156,9 @@ $function$;
 
 revoke execute on function public.log_visit(text) from public, anon, authenticated;
 revoke execute on function public.admin_visitor_stats() from public, anon, authenticated;
+revoke execute on function public.link_visit(bigint) from public, anon, authenticated;
 grant execute on function public.log_visit(text) to anon, authenticated;
 grant execute on function public.admin_visitor_stats() to authenticated;
+grant execute on function public.link_visit(bigint) to authenticated;
 
 commit;

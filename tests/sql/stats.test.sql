@@ -104,4 +104,34 @@ do $$ begin
   assert not has_function_privilege('anon', 'public.admin_visitor_stats()', 'execute'), 'anon cannot run stats';
 end $$;
 
+
+-- ---------- Signing in links the tab's visit; a flood of anonymous calls is capped ----------
+do $$
+declare v_id bigint; v_before int;
+begin
+  perform pg_temp.as_anon();
+  v_id := public.log_visit('GB');
+  assert v_id is not null, 'anon visit returns its id';
+  perform pg_temp.as_user('d2000000-0000-0000-0000-000000000002', 'drift@example.com');
+  v_before := (select count(*) from public.site_visits);
+  perform public.link_visit(v_id);
+  assert (select count(*) from public.site_visits) = v_before, 'linking adds no row';
+  assert (select user_id from public.site_visits where id = v_id) = 'd2000000-0000-0000-0000-000000000002', 'row now the player''s';
+  perform public.log_visit('GB');
+  assert (select count(*) from public.site_visits) = v_before, 'and counts as their visit for 30 minutes';
+  -- A row that isn't anonymous, or is older than 30 minutes, can't be taken.
+  update public.site_visits set at = now() - interval '31 minutes', user_id = null where id = v_id;
+  perform pg_temp.as_user('d1000000-0000-0000-0000-000000000001', 'reg@example.com');
+  perform public.link_visit(v_id);
+  assert (select user_id from public.site_visits where id = v_id) is null, 'old row not linked';
+
+  perform pg_temp.as_anon();
+  insert into public.site_visits (day, country) select (now() at time zone 'Europe/London')::date, 'GB' from generate_series(1, 300);
+  v_before := (select count(*) from public.site_visits);
+  perform public.log_visit('GB');
+  assert (select count(*) from public.site_visits) = v_before, 'anonymous calls capped at 300 a minute';
+  assert has_function_privilege('authenticated', 'public.link_visit(bigint)', 'execute'), 'players can link';
+  assert not has_function_privilege('anon', 'public.link_visit(bigint)', 'execute'), 'anon cannot link';
+end $$;
+
 rollback;
