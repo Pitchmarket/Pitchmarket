@@ -177,6 +177,14 @@ Two emails a week, sent through [Resend](https://resend.com) from `no-reply@pitc
 
 Tests: the email content in `tests/email-moments.test.mjs` and `tests/email-render.test.mjs`, the sender in `tests/send-emails.test.mjs`, the unsubscribe links in `tests/email-token.test.mjs` and `tests/email-link.test.mjs`, the database side in the SQL tests, and the pages in `tests/browser/emails-site.mjs` and `tests/browser/admin-emails.mjs`.
 
+## Visitor stats
+
+Admin → **Stats** shows how many people visit, where they come from and how often your players come back: visits today, this week and this month, a 30-day chart, the top countries, and each signed-in player's recent visits (**Regular**: 3 or more of the last 7 days; **Drifting**: no visit for a week).
+
+- A visit is one browser tab in a 30-minute window. The country is worked out in the visitor's browser from its time zone. No IP address, cookie or identifier is stored, and signed-out visitors are only counted, never identified.
+- Admin accounts and accounts hidden from the leaderboard aren't counted.
+- **Setting it up:** run `supabase-stats-1.sql` in the SQL Editor. Safe to run twice.
+
 ## Backups
 
 **Code.** Every version is in the git history. After each major change, a branch named `backup/vX.Y-YYYY-MM-DD` keeps a snapshot of the site at that point; open it on GitHub and use **Code → Download ZIP** to get it.

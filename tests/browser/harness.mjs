@@ -37,10 +37,10 @@ export function makeSession(s) {
   };
 }
 
-export async function openPage(url, { routes = {}, session = null, viewport = { width: 1280, height: 900 }, storage = {} } = {}) {
+export async function openPage(url, { routes = {}, session = null, viewport = { width: 1280, height: 900 }, storage = {}, timezoneId } = {}) {
   const { chromium } = await loadPlaywright();
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport });
+  const context = await browser.newContext(timezoneId ? { viewport, timezoneId } : { viewport });
   const page = await context.newPage();
   const errors = [];
   const calls = [];
