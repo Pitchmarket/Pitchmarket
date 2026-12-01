@@ -192,6 +192,9 @@ nav{
 .help-btn{ margin-left:18px; flex-shrink:0; width:34px; height:34px; border-radius:50%; border:1px solid var(--border); background:none; color:var(--steel); font-family:var(--font-body); font-size:15px; font-weight:700; cursor:pointer; }
 .help-btn:hover{ color:var(--chalk); border-color:var(--steel-dim); }
 @media(max-width:860px){ .help-btn{ margin-left:auto; } }
+/* Phones: the top bar's Sign in / wallet are hidden, so this button stands in. */
+.m-account{ display:none; border:none; cursor:pointer; white-space:nowrap; flex-shrink:0; }
+@media(max-width:860px){ .m-account{ display:inline-flex; align-items:center; margin-left:auto; padding:7px 10px; font-size:12px; } .m-account + .help-btn{ margin-left:8px; } }
 .nav-links a, .nav-cta, .theme-btn, .help-btn{ white-space:nowrap; }
 .nav-links{ gap:clamp(16px, 2vw, 34px); }
 .brand{ flex-shrink:0; }
@@ -1503,6 +1506,8 @@ html{ scroll-padding-top:56px; }
 .pm-updated{ position:fixed; z-index:200; left:50%; bottom:calc(20px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); display:flex; align-items:center; gap:12px; padding:10px 12px 10px 16px; border-radius:999px; background:var(--panel); border:1px solid var(--border); color:var(--chalk); box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:13.5px; animation:pm-rise .25s ease-out; }
 .pm-updated button{ border:none; border-radius:999px; padding:6px 14px; background:var(--accent-fill); color:var(--on-accent); font-weight:700; cursor:pointer; }
 @keyframes pm-rise{ from{ transform:translate(-50%, 12px); opacity:0; } }
+/* Narrow phones: keep the top bar (logo, account, help, theme) inside the screen. */
+@media(max-width:420px){ nav{ padding:14px 12px; } .brand-name{ font-size:17px; } .brand{ gap:7px; } .m-account{ padding:6px 8px; } .m-account + .help-btn{ margin-left:6px; } .theme-wrap{ margin-left:6px; } }
 </style>
 <!-- ============ CONFIG: paste your Supabase project values here ============ -->
 <script>
@@ -1558,6 +1563,7 @@ html{ scroll-padding-top:56px; }
     <a class="manage-sub" id="manageSubLink" href="#" target="_blank" rel="noopener" style="display:none;">Manage subscription</a>
     <button class="nav-cta" id="authBtn" style="border:none; cursor:pointer;">Sign in to trade</button>
   </div>
+  <button type="button" class="nav-cta m-account" id="mAccountBtn">Sign in</button>
   <button type="button" class="help-btn" id="helpBtn" aria-label="How PitchMarket works" title="How PitchMarket works">?</button>
   <div class="theme-wrap" id="themeWrap">
     <button class="theme-btn" id="themeBtn" aria-haspopup="true" aria-expanded="false" title="Change the look">
@@ -1931,6 +1937,7 @@ html{ scroll-padding-top:56px; }
       <label class="em-toggle"><span>Thursday preview<small>Around 18:00 UK time</small></span><input type="checkbox" id="emailPreview"></label>
       <div class="m-msg" id="emailMsg" role="status"></div>
     </div>
+    <button class="m-btn" id="nameSignOut" type="button" style="margin-top:16px;">Sign out</button>
   </div>
 </div>
 
@@ -2894,11 +2901,13 @@ function updateAuthUI(){
   if(currentSession){
     walletChip.style.display = 'flex';
     authBtn.textContent = 'Sign out';
+    document.getElementById('mAccountBtn').textContent = 'Account';
     applyPlan(null, 'pending');   // a new player: unconfirmed until my_plan replies
   } else {
     applyPlan(null);
     walletChip.style.display = 'none';
     authBtn.textContent = 'Sign in to trade';
+    document.getElementById('mAccountBtn').textContent = 'Sign in';
     document.getElementById('portfolio').style.display = 'none';
     document.getElementById('navPortfolio').style.display = 'none';
     document.getElementById('watchlist').style.display = 'none';
@@ -2927,6 +2936,7 @@ async function refreshWallet(){
     document.getElementById('walletName').textContent = (currentName || 'Fan Coins') + ' ✎';
     maybeAskForName();
     document.getElementById('walletAmt').textContent = Math.round(data.coin_balance).toLocaleString();
+    document.getElementById('mAccountBtn').textContent = '¢' + Math.round(data.coin_balance).toLocaleString();
     loadPortfolio();
     loadWatchlist();
     loadNotifications();
@@ -4156,6 +4166,17 @@ document.getElementById('authToggle').addEventListener('click', ()=>{
   document.getElementById('authToggle2').addEventListener('click', ()=> document.getElementById('authToggle').click());
 });
 
+// Phones: Sign in when signed out; the account box (name, email settings,
+// Sign out) when signed in.
+document.getElementById('mAccountBtn').addEventListener('click', ()=>{
+  if(currentSession){ openNameModal(); return; }
+  if(!supaConfigured()) return;
+  openAuth();
+});
+document.getElementById('nameSignOut').addEventListener('click', async ()=>{
+  document.getElementById('nameOverlay').classList.remove('open');
+  if(sb) await sb.auth.signOut();
+});
 document.getElementById('authBtn').addEventListener('click', async ()=>{
   if(currentSession){ await sb.auth.signOut(); return; }
   if(!supaConfigured()){ alert('Add your Supabase URL and anon key to the CONFIG block near the top of this file first.'); return; }
