@@ -4642,7 +4642,11 @@ async function loadKickabout(){
   if(!sb) return;
   if(kaStates[kaGame]){ kaState = kaStates[kaGame]; renderKickabout(); }
   const msg = document.getElementById('kaMsg');
-  let { data, error } = await sb.rpc('kickabout_state', { p_game: kaGame });
+  const game = kaGame;
+  let { data, error } = await sb.rpc('kickabout_state', { p_game: game });
+  // The player may have switched to another game while this one loaded:
+  // keep this answer for later, but don't draw it over the game now showing.
+  if(game !== kaGame){ if(!error && data && data.game === game) kaStates[game] = data; return; }
   if(!error && (!data || !data.game)) error = { message: 'The games couldn\'t load just now. Try again in a minute.' };
   if(error){
     kaState = null;
