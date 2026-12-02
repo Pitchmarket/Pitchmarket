@@ -36,3 +36,12 @@ New players learn by doing. After the "How PitchMarket works" box, a player can 
 
 ## Left to the builder
 Scenario titles and club names, exact layout of the practice view, wording, where the extra Practice entry points go, how "recently played" is chosen.
+
+## Builder's calls (from the review before planning)
+1. **Down-bets are live** (merged), so `practice.js` holds the shared pure formulas (value, bonus, fee, level checks) and the real trade box's preview uses the same functions, so they can't drift.
+2. **Practice has no match locks and no gap between trades** (matchdays are simulated). All 8 made-up clubs allow Buy, Sell, Under and Over; the one-bet-per-club and no-Under-on-a-club-you-own rules, the stake minimum, the 25% bonus cap and the early-exit fee all apply as in the real game. Bets and shares carry across matchdays until cashed out, settled or the season ends (open positions are valued at the final prices).
+3. **A game counts when it starts**, and progress is saved in the browser so the player can **resume** it (Continue practice) after closing the tab; only starting a new one uses a game.
+4. **The signed-out taster** is tracked in the browser only and doesn't count against the first week after signing up; clearing browser data gives another taster, which is acceptable for pretend coins.
+5. **Scenarios** are written with AI as part of the build and checked by the Node test plus a read-through before the pull request. They're fetched from the site like any file (not cached by the service worker's page rule).
+6. **Scenario choice:** the one this player has played least recently (never-played first, random among ties); repeats are fine once all have been seen.
+7. **Go Pro wording** follows the existing feature lines ("5 practice games a week", "10 practice games a week"); Free's card says "1 practice game a week".
