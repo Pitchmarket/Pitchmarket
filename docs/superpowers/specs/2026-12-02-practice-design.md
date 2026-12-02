@@ -1,0 +1,38 @@
+# Practice games (paper trading): design
+
+_2 Dec 2026. Agreed with the organiser (idea from a friend who day-trades); calls the builder made are marked "(builder's call)"._
+
+## Why
+New players learn by doing. After the "How PitchMarket works" box, a player can **start playing** or **practise first**: a short pretend season where they try Buy, Sell, Under and Over with levels using pretend coins. No hand-holding ("thrown to the wolves"). A little practice is free; more comes with Pro and Ultimate, which gives the paid plans something new.
+
+## Goals
+- On the welcome box: **Start playing** and **Practise first**. Practice can also be started later from the account box and from the Go Pro section (builder's call on exact spots).
+- A **practice game**: one AI-written mini-season, about 5 matchdays, with pretend coins (2,000), played at the player's own pace in the browser. Each matchday: see the fixtures, trade (Buy, Sell, Under, Over with levels: the real rules, including one bet per club, no Under on a club you own, the bonus and the early-exit fee), then **Play matchday** to reveal results and move prices; levels settle as in the real game. At the end, a summary: final value and % change, best call, how many bets hit their target; then **Play again** (uses another game) or **Start playing**.
+- **Limits (per UK week, Monday to Sunday):** signed out 1 taster (tracked in the browser), Free 1, Pro 5, Ultimate 10. Enforced by the database for signed-in players.
+- Go Pro cards list it: Pro "5 practice games a week", Ultimate "10 practice games a week".
+
+## Non-goals
+- Practice touching real coins, holdings, bets, the leaderboard or leagues.
+- Live AI per game; scenarios generated on demand.
+- Guided step-by-step tutorials.
+
+## Anti-goals
+- Any way for practice to change a real balance or value.
+- Signed-in players getting more practice games than their plan allows by clearing browser data.
+- A scenario with impossible numbers (prices at or below 0, moves bigger than the real game ever makes).
+
+## Approaches
+- **A. AI-written scenarios shipped with the site, played in the browser, limit in the database (chosen).** Free to run, instant, checked before release; more scenarios can be added any time.
+- B. A fresh AI scenario per game: new every time, but costs an AI call per game, slow to start, needs a server function and key, can't be checked. Rejected for now.
+- C. Practice inside the real database with a separate wallet: heavy and risks mixing pretend and real coins. Rejected.
+
+## How (decided)
+- **Scenarios:** about 20 JSON files in `practice/scenarios/`, written with AI once and reviewed. Each has a title, 8 made-up clubs in one made-up league (fictional names, so nobody confuses them with real prices) with starting prices, and about 5 matchdays of fixtures with scores and each club's % price move, using the real game's style (wins up, losses down, bigger moves for upsets, draws small). A Node test checks every file: shape, every move between −25% and +25%, prices never reaching 0.01 or below, each club plays at most once per matchday (builder's call on exact bounds).
+- **Engine:** a small pure JS module for the practice game's state and maths (`practice.js`), reusing the same formulas as the real trade box (value, bonus, fee, levels settling at the new price), tested with Node.
+- **Limits:** a `practice_games` table (player, scenario, started at) and a `start_practice()` function: signed in only; counts the player's games this UK week against their plan (`user_tier`: free 1, pro 5, ultimate 10); if one is left, records it and returns the scenario id to play (one the player hasn't played recently) and how many are left; otherwise returns that none are left and when the week resets. A `my_practice()` function returns games left this week, for the buttons. The browser loads the scenario file by id.
+- **Signed out:** one taster game, remembered in the browser; afterwards "Sign up to practise more".
+- **The page:** a full-screen practice view (works on phones) styled like the site, clearly labelled **PRACTICE · pretend coins**, with an Exit button. When the player has no games left: "You've used your practice game this week. Pro gets 5 a week, Ultimate 10." with a link to Go Pro.
+- SQL in `supabase-practice-1.sql` (safe to run twice), folded into `supabase-schema.sql`; before it's run, signed-in players see practice as unavailable, not an error.
+
+## Left to the builder
+Scenario titles and club names, exact layout of the practice view, wording, where the extra Practice entry points go, how "recently played" is chosen.
