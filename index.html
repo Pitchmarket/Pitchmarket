@@ -680,6 +680,10 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .sell-btn{ font-family:var(--font-mono); font-size:11px; border:1px solid var(--border); color:var(--steel); padding:5px 12px; border-radius:var(--r-sm); background:none; cursor:pointer; }
 .sell-btn:hover{ border-color:var(--drop); color:var(--drop); }
 @media(max-width:860px){ .pf-summary{ grid-template-columns:repeat(2,1fr); } }
+.pf-sub{ font-size:15px; font-weight:700; margin:30px 0 12px; }
+.bet-dir.down{ color:var(--drop); } .bet-dir.up{ color:var(--surge); }
+.bet-how{ font-family:var(--font-mono); font-size:11px; color:var(--steel); white-space:nowrap; }
+#betsBody tr.bet-done td{ opacity:.75; }
 
 /* ===== Notifications ===== */
 .notif-wrap{ position:relative; }
@@ -1765,6 +1769,26 @@ html{ scroll-padding-top:56px; }
     </thead>
     <tbody id="portfolioBody"></tbody>
   </table>
+
+  <!-- Under / Over bets: hidden until the bets table exists (supabase-bets-1.sql). -->
+  <div id="betsWrap" hidden>
+    <h3 class="pf-sub">Your bets</h3>
+    <div class="m-msg" id="betsMsg"></div>
+    <table class="pf-table">
+      <thead>
+        <tr>
+          <th>Club / bet</th>
+          <th class="num">Stake</th>
+          <th class="num">Entry</th>
+          <th class="num">Target / stop</th>
+          <th class="num">Value / paid</th>
+          <th class="num">Gain/loss</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="betsBody"></tbody>
+    </table>
+  </div>
 </section>
 
 <section id="watchlist" style="display:none;">
@@ -2293,6 +2317,7 @@ function coin(n, decimals){ return '<span class="coin-ic"></span>'+Number(n).toF
 // code further down the file would otherwise initialise it.
 let watchlistRows = [];
 let notifRows = [];
+let seenBetNotes = null;   // ids of bet notifications already loaded (null: none loaded yet)
 
 let leagues = {
   epl: { label:'Premier League', teams:[
@@ -2948,6 +2973,7 @@ function updateAuthUI(){
     document.getElementById('notifWrap').style.display = 'none';
     document.getElementById('notifPanel').classList.remove('open');
     notifRows = [];
+    seenBetNotes = null;
     watchlistRows = [];
     renderStars();
   }
@@ -2972,7 +2998,7 @@ async function refreshWallet(){
     document.getElementById('mAccountBtn').textContent = '¢' + Math.round(data.coin_balance).toLocaleString();
     loadPortfolio();
     loadWatchlist();
-    loadNotifications();
+    loadNotifications(true);
   }
 }
 
@@ -2989,6 +3015,7 @@ async function loadPortfolio(){
   const section = document.getElementById('portfolio');
   section.style.display = 'block';
   document.getElementById('navPortfolio').style.display = '';
+  const betsLoad = loadBets();
 
   // Holdings joined to their team so we get live prices in one round trip.
   const { data: holdings, error } = await sb
@@ -3057,11 +3084,88 @@ async function loadPortfolio(){
   const totalPnlPct = totalCost > 0 ? (totalPnl / totalCost) * 100 : 0;
   document.getElementById('pfCash').innerHTML = coin(currentCash);
   document.getElementById('pfHoldings').innerHTML = coin(holdingsValue);
-  document.getElementById('pfTotal').innerHTML = coin(currentCash + holdingsValue);
+  // Open bets count at their current value (no bonus, no fee), as on the leaderboard.
+  document.getElementById('pfTotal').innerHTML = coin(currentCash + holdingsValue + await betsLoad);
   const pnlEl = document.getElementById('pfPnl');
   pnlEl.innerHTML = (totalPnl>=0?'▲ ':'▼ ') + Math.abs(totalPnlPct).toFixed(1) + '%';
   pnlEl.style.color = totalPnl >= 0 ? 'var(--surge)' : 'var(--drop)';
 }
+
+// ----- Your bets (Under / Over) -----
+const BET_CLOSED_HOW = { cashed_out:'Cashed out', target:'Target hit', stop:'Stop hit' };
+const BET_COLS = 'id, team_id, direction, stake, entry_price, target, stop, opened_at, closed_at, payout, closed_how, teams(name, price)';
+let betRows = new Map();   // bet id -> bet, for Cash out
+
+// The club's price from the database (loaded with the bet), else from the teams list.
+function betPrice(b){ return Number(b.teams ? b.teams.price : teamFor(b.team_id)?.price) || 0; }
+function betClub(b){ return (b.teams && b.teams.name) || teamFor(b.team_id)?.name || ''; }
+
+// What cash_out_bet pays at this price: the value, minus the early-exit fee
+// when the bet has levels, never below 0, rounded to 2 dp once.
+function betCashOut(b, price){
+  const stake = Number(b.stake), entry = Number(b.entry_price);
+  const fee = b.stop != null ? 0.5 * stake * Math.abs(Number(b.stop) / entry - 1) : 0;
+  return { payout: round2(Math.max(0, betValueAt(b.direction, stake, entry, price) - fee)), fee: round2(fee) };
+}
+
+// Draws open bets, then the last 5 closed. Returns the open bets' current
+// value. Before supabase-bets-1.sql has run the select fails: the list hides.
+async function loadBets(){
+  const uid = currentSession.user.id;
+  const [open, closed] = await Promise.all([
+    sb.from('bets').select(BET_COLS).eq('user_id', uid).is('closed_at', null).order('opened_at', { ascending:false }),
+    sb.from('bets').select(BET_COLS).eq('user_id', uid).not('closed_at', 'is', null).order('closed_at', { ascending:false }).limit(5),
+  ]);
+  const wrap = document.getElementById('betsWrap');
+  if(open.error || closed.error){ wrap.hidden = true; betRows = new Map(); return 0; }
+  wrap.hidden = false;
+
+  const bets = [...(open.data || []), ...(closed.data || [])];
+  betRows = new Map(bets.map(b=>[String(b.id), b]));
+  let openValue = 0;
+  const body = document.getElementById('betsBody');
+  if(bets.length === 0){
+    body.innerHTML = '<tr><td colspan="7" class="pf-empty">No bets yet. In a league club\'s trade box, choose Trade with levels to back it going down (Under) or up (Over).</td></tr>';
+    return 0;
+  }
+  body.innerHTML = bets.map(b=>{
+    const stake = Number(b.stake), entry = Number(b.entry_price);
+    const isOpen = !b.closed_at;
+    const value = isOpen ? round2(betValueAt(b.direction, stake, entry, betPrice(b))) : Number(b.payout);
+    if(isOpen) openValue += value;
+    const pnl = round2(value - stake);
+    const under = b.direction === 'down';
+    return '<tr'+(isOpen ? '' : ' class="bet-done"')+'>'+
+      '<td><div class="team-name">'+escapeHtml(betClub(b))+'</div><div class="team-tier"><span class="bet-dir '+(under?'down':'up')+'">'+(under?'Under':'Over')+'</span></div></td>'+
+      '<td class="num mono" data-label="Stake">'+coin(stake)+'</td>'+
+      '<td class="num mono" data-label="Entry">'+coin(entry)+'</td>'+
+      '<td class="num mono" data-label="Target / stop">'+(b.target != null ? Number(b.target).toFixed(2)+' / '+Number(b.stop).toFixed(2) : '—')+'</td>'+
+      '<td class="num mono">'+coin(value)+'</td>'+
+      '<td class="num"><span class="chip '+(pnl>=0?'up':'down')+'">'+(pnl>=0?'+':'−')+Math.abs(pnl).toFixed(2)+'</span></td>'+
+      (isOpen
+        ? '<td><button class="sell-btn bet-cashout" data-bet="'+escapeHtml(b.id)+'">Cash out</button></td>'
+        : '<td><span class="bet-how">'+escapeHtml(BET_CLOSED_HOW[b.closed_how] || 'Closed')+'</span></td>')+
+    '</tr>';
+  }).join('');
+  return openValue;
+}
+
+// Cash out: ask with what the database will pay, then show what it paid.
+document.getElementById('betsBody').addEventListener('click', async (e)=>{
+  const btn = e.target.closest('.bet-cashout');
+  const b = btn && betRows.get(btn.dataset.bet);
+  if(!b) return;
+  const { payout, fee } = betCashOut(b, betPrice(b));
+  if(!confirm('Cash out your '+(b.direction === 'down' ? 'Under' : 'Over')+' bet on '+betClub(b)+"? You'll get "+payout.toFixed(2)+' coins'+
+    (b.stop != null ? ' (includes a '+fee.toFixed(2)+' early-exit fee)' : '')+'.')) return;
+  const msg = document.getElementById('betsMsg');
+  msg.className = 'm-msg';
+  btn.disabled = true;
+  const { data, error } = await sb.rpc('cash_out_bet', { p_bet_id: Number(b.id) });
+  if(error){ btn.disabled = false; msg.textContent = error.message; msg.className = 'm-msg err'; return; }
+  msg.textContent = 'Cashed out: +' + Number(data).toFixed(2) + ' coins.'; msg.className = 'm-msg ok';
+  refreshWallet();
+});
 
 // Sell straight from the portfolio — reuses the same trade modal, opened
 // on the sell tab so the flow is identical to selling from the market.
@@ -3260,7 +3364,18 @@ function payoutText(n){
   return n.kind === 'cashout' ? 'Champions League winners! ' + paid : "Not in this season's Champions League: " + paid;
 }
 
-async function loadNotifications(){
+// A bet that closed by itself: threshold is the level hit, price the payout.
+function betNoteText(n){
+  const payout = Number(n.price).toLocaleString(undefined, { minimumFractionDigits:2, maximumFractionDigits:2 });
+  const club = escapeHtml(n.team_name), level = Number(n.threshold).toFixed(2);
+  return n.kind === 'bet_target'
+    ? club + ' hit your target ' + level + ': <span class="up">+' + payout + '</span> coins back'
+    : club + ' hit your stop ' + level + ': ' + payout + ' coins back';
+}
+const isBetNote = (n)=> n.kind === 'bet_target' || n.kind === 'bet_stop';
+
+// walletFresh: refreshWallet is loading the wallet and portfolio alongside.
+async function loadNotifications(walletFresh){
   if(!sb || !currentSession) return;
   document.getElementById('notifWrap').style.display = '';
 
@@ -3270,6 +3385,13 @@ async function loadNotifications(){
     .limit(30);
   if(error) return;
   notifRows = data || [];
+
+  // A bet closed by itself since the last look: coins came back, so reload
+  // the wallet and Your bets.
+  const betIds = notifRows.filter(isBetNote).map(n=>n.id);
+  const newBet = seenBetNotes && betIds.some(id=>!seenBetNotes.has(id));
+  seenBetNotes = new Set([...(seenBetNotes || []), ...betIds]);
+  if(newBet && !walletFresh) refreshWallet();
 
   const unread = notifRows.filter(n=>!n.read).length;
   const badge = document.getElementById('notifBadge');
@@ -3287,10 +3409,11 @@ async function loadNotifications(){
   }
 
   list.innerHTML = notifRows.map(n=>
-    '<div class="notif-item'+(n.read?'':' unread')+'" data-id="'+n.id+'" data-team="'+(n.team_id||'')+'">'+
+    '<div class="notif-item'+(n.read?'':' unread')+'" data-id="'+n.id+'" data-team="'+(n.team_id||'')+'"'+(isBetNote(n)?' data-bet="1"':'')+'>'+
       '<div class="notif-team">'+escapeHtml(n.team_name)+'</div>'+
       '<div class="notif-detail">'+
-        (n.kind === 'cashout' || n.kind === 'refund' ? payoutText(n)
+        (isBetNote(n) ? betNoteText(n)
+          : n.kind === 'cashout' || n.kind === 'refund' ? payoutText(n)
           : n.kind === 'below'
           ? 'Fell below your level — now <span class="dn">'+Number(n.price).toFixed(2)+'</span>, alert at '+Number(n.threshold).toFixed(2)
           : 'Rose above your level — now <span class="up">'+Number(n.price).toFixed(2)+'</span>, alert at '+Number(n.threshold).toFixed(2))+
@@ -3324,6 +3447,7 @@ document.getElementById('notifList').addEventListener('click', (e)=>{
   const item = e.target.closest('.notif-item');
   if(!item) return;
   document.getElementById('notifPanel').classList.remove('open');
+  if(item.dataset.bet){ document.getElementById('portfolio').scrollIntoView({ behavior:'smooth' }); return; }
   const card = document.querySelector('.wl-card[data-team="'+item.dataset.team+'"]');
   if(card) card.scrollIntoView({ behavior:'smooth', block:'center' });
   else document.getElementById('watchlist').scrollIntoView({ behavior:'smooth' });
@@ -4577,11 +4701,13 @@ document.getElementById('resetSubmit').addEventListener('click', async ()=>{
 // ----- Trade modal wiring -----
 const tradeOverlay = document.getElementById('tradeOverlay');
 let tradeHeldShares = 0;
+let betPlaced = false;   // a bet went through: Confirm stays off until the box opens again
 
 async function openTrade(id, name, price){
   if(closedLabel(teamFor(id))) return;   // trading on this club has closed
   if(!currentSession){ openAuth(); return; }
   tradeTeam = { id, name, price: parseFloat(price) };
+  betPlaced = false;
   document.getElementById('tradeTeamName').textContent = name;
   document.getElementById('tradeTeamPrice').innerHTML = 'Current price: ' + coin(tradeTeam.price);
   document.getElementById('tabBet').hidden = !canBet(id);
@@ -4674,6 +4800,7 @@ function betProblem(f, price){
 }
 
 function setTradeSubmit(enabled){
+  enabled = enabled && !betPlaced;
   const submit = document.getElementById('tradeSubmit');
   submit.disabled = !enabled; submit.style.opacity = enabled ? '' : '0.5'; submit.style.cursor = enabled ? '' : 'default';
 }
@@ -4699,7 +4826,7 @@ function resetBetForm(){
 }
 
 function updateBetPreview(){
-  if(!tradeTeam) return;
+  if(!tradeTeam || betPlaced) return;   // keep "Bet placed" showing until the box closes
   const msg = document.getElementById('tradeMsg');
   const box = document.getElementById('betPreview');
   const f = readBetForm();
@@ -4731,9 +4858,10 @@ async function placeBet(){
   const msg = document.getElementById('tradeMsg');
   const f = readBetForm();
   if(betProblem(f, tradeTeam.price)){ updateBetPreview(); return; }
-  setTradeSubmit(false);   // stays off after success, until the box opens again
+  setTradeSubmit(false);
   const { error } = await sb.rpc('place_bet', { p_team_id: tradeTeam.id, p_direction: f.direction, p_stake: f.stake, p_target: f.target, p_stop: f.stop });
   if(error){ setTradeSubmit(true); msg.textContent = error.message; msg.className = 'm-msg err'; return; }
+  betPlaced = true;   // even switching tabs won't turn Confirm back on now
   msg.textContent = 'Bet placed ✓'; msg.className = 'm-msg ok';
   refreshWallet();
   setTimeout(closeTrade, 900);
@@ -4748,7 +4876,7 @@ function maxTradeQty(){
 }
 
 function updateTradeCost(){
-  if(!tradeTeam) return;
+  if(!tradeTeam || betPlaced) return;
   if(tradeSide === 'bet') return updateBetPreview();
   const input = document.getElementById('tradeQty');
   const qty = parseFloat(input.value) || 0;
@@ -4809,6 +4937,7 @@ tableBody.addEventListener('click', (e)=>{
 });
 
 document.getElementById('tradeSubmit').addEventListener('click', async ()=>{
+  if(betPlaced) return;
   if(tradeSide === 'bet') return placeBet();
   const qty = parseFloat(document.getElementById('tradeQty').value);
   const msg = document.getElementById('tradeMsg');

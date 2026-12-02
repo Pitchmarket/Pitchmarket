@@ -119,6 +119,11 @@ await run('betPreview', { routes: routes() }, async (page) => {
     await page.click('#tradeSubmit');
     await page.waitForFunction(() => /Bet placed/.test(document.getElementById('tradeMsg').textContent), null, { timeout: 8000 });
     assert.deepEqual(sent, [{ p_team_id: BRENTFORD, p_direction: 'down', p_stake: 100, p_target: 60, p_stop: 85 }]);
+    // Before the box closes, switching tabs doesn't turn Confirm back on.
+    await page.click('#tabBuy');
+    assert.ok(await page.isDisabled('#tradeSubmit'), 'Buy stays off after a bet');
+    await page.click('#tabBet');
+    assert.ok(await page.isDisabled('#tradeSubmit'), 'bet stays off after a bet');
     await page.waitForFunction(() => !document.querySelector('#tradeOverlay.open'), null, { timeout: 8000 });
     assert.ok(calls.filter((c) => c === 'profiles').length > before, 'wallet refreshed');
 
@@ -127,6 +132,7 @@ await run('betPreview', { routes: routes() }, async (page) => {
     assert.equal(await page.isVisible('#betPanel'), false);
     assert.equal(await page.isVisible('#tradeQty'), true);
     assert.equal((await page.textContent('#tradeSubmit')).trim(), 'Confirm Buy');
+    await page.waitForFunction(() => !document.getElementById('tradeSubmit').disabled, null, { timeout: 8000 });
   });
 }
 
