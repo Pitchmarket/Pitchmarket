@@ -56,3 +56,13 @@ Today players can only make coins when a club goes **up**. A **down-bet** lets t
 
 ## Left to the builder
 Table and function names, the exact trade-box layout and wording, notification text, how many closed bets the portfolio shows.
+
+## Builder's calls (from the review before planning)
+1. **League clubs** = `teams.league` in `epl, laliga, seriea, bundesliga, ligue1, championship, portugal, eredivisie, brazil` (the nine domestic leagues). Everything else (`championsleague`, `national`, any other key) can't take bets.
+2. **One settlement point:** an `after update of price on teams` trigger settles bets whenever a league club's price changes, by any path (results, auto-apply, admin edits). Admin edits count the same as results.
+3. **Prices near 0:** a down-bet at price 0 is worth 2× the stake. A target must be at least 0.01; the stop must be above the entry price for down-bets and below it (and at least 0.01) for up-bets.
+4. **One shared value helper** for open bets, used by every value calculation (player value, leaderboard, snapshots, league join values, email facts), so they can't drift apart.
+5. **Rounding:** value, bonus and fee are worked out exactly and the payout is rounded to 2 decimal places once.
+6. **The few-seconds gap** covers trades and bets together (placing or cashing out a bet counts as a trade for the gap). Automatic cash-outs don't.
+7. **Notifications:** new kinds for a bet hitting its target or stop, shown in the bell with the payout.
+8. **Closed clubs** can't happen (bets are league-only; only Champions League clubs close).
