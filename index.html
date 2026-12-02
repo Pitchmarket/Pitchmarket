@@ -653,6 +653,18 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .trade-tab{ flex:1; padding:9px; text-align:center; border:1px solid var(--border); border-radius:var(--r-sm); font-size:13px; font-weight:600; cursor:pointer; color:var(--steel); background:none; }
 .trade-tab.active.buy{ border-color:var(--surge); color:var(--surge); background:color-mix(in srgb, var(--surge) 8%, transparent); }
 .trade-tab.active.sell{ border-color:var(--drop); color:var(--drop); background:color-mix(in srgb, var(--drop) 8%, transparent); }
+.trade-tab.bet-tab{ flex:1.7; }
+.trade-tab.active.bet{ border-color:var(--accent); color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, transparent); }
+.bet-dirs{ display:flex; gap:6px; margin-bottom:14px; }
+.bet-dirs .trade-tab{ padding:7px; }
+.bet-levels{ display:flex; gap:8px; }
+.bet-levels .m-field{ flex:1; min-width:0; }
+.bet-preview{ background:var(--panel2); border:1px solid var(--border-soft); border-radius:var(--r-md); padding:12px 14px; font-size:13px; color:var(--steel); line-height:1.6; margin-bottom:10px; }
+.bet-preview b{ font-family:var(--font-mono); color:var(--chalk); font-weight:600; }
+.bet-preview b, .bet-preview .nw{ white-space:nowrap; }
+.bet-preview .up{ color:var(--surge); }
+.bet-preview .down{ color:var(--drop); }
+.bet-note{ font-size:12px; color:var(--steel-dim); margin:0 0 12px; }
 .qty-step{ flex:0 0 44px; min-height:42px; background:none; border:1px solid var(--border); border-radius:var(--r-sm); color:var(--chalk); font-size:19px; cursor:pointer; }
 .qty-step:hover{ border-color:var(--accent); }
 .trade-cost{ display:flex; justify-content:space-between; font-size:13px; color:var(--steel); margin:12px 0 4px; }
@@ -863,6 +875,8 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
   .modal-overlay .modal{ max-width:none; width:100%; border-radius:16px 16px 0 0; padding:22px 16px calc(22px + env(safe-area-inset-bottom)); max-height:92vh; overflow-y:auto; }
   .modal-close{ width:44px; height:44px; top:8px; right:8px; }
   .trade-tab{ padding:13px; font-size:15px; }
+  .trade-tab.bet-tab{ padding:13px 6px; }
+  .bet-dirs .trade-tab{ padding:10px; }
   .m-btn{ padding:14px; font-size:15px; }
 }
 @media(max-width:640px) and (prefers-reduced-motion: no-preference){
@@ -1965,8 +1979,26 @@ html{ scroll-padding-top:56px; }
     <div class="trade-tabs">
       <button class="trade-tab buy active" id="tabBuy">Buy</button>
       <button class="trade-tab sell" id="tabSell">Sell</button>
+      <button class="trade-tab bet-tab" id="tabBet" hidden>Trade with levels</button>
     </div>
     <div class="m-msg" id="tradeMsg"></div>
+    <div id="betPanel" hidden>
+      <div class="bet-dirs">
+        <button type="button" class="trade-tab sell active" id="betUnder">Under</button>
+        <button type="button" class="trade-tab" id="betOver">Over</button>
+      </div>
+      <div class="m-field">
+        <label for="betStake">Stake (coins) <span id="betMaxHint" style="float:right; text-transform:none; letter-spacing:0; color:var(--steel);"></span></label>
+        <input id="betStake" type="number" min="1" step="1" inputmode="numeric" value="100">
+      </div>
+      <div class="bet-levels">
+        <div class="m-field"><label for="betTarget" id="betTargetLabel">Target (optional)</label><input id="betTarget" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
+        <div class="m-field"><label for="betStop" id="betStopLabel">Stop (optional)</label><input id="betStop" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
+      </div>
+      <div class="bet-preview" id="betPreview"></div>
+      <p class="bet-note">Prices move after matches, so a level can be passed: it pays at the new price.</p>
+    </div>
+    <div id="sharePanel">
     <div class="m-field">
       <label>Quantity <span id="tradeMaxHint" style="float:right; text-transform:none; letter-spacing:0; color:var(--steel);"></span></label>
       <div style="display:flex; gap:8px;">
@@ -1978,6 +2010,7 @@ html{ scroll-padding-top:56px; }
     </div>
     <div class="trade-cost"><span>Estimated total</span><b id="tradeCost">—</b></div>
     <div class="trade-cost" id="tradeAvailRow"><span id="tradeAvailLabel">Available</span><b id="tradeAvail">—</b></div>
+    </div>
     <button class="m-btn primary" id="tradeSubmit">Confirm Buy</button>
   </div>
 </div>
@@ -3622,7 +3655,7 @@ function applyTeams(data){
   const byId = new Map();
   data.forEach(t=>{
     if(!grouped[t.league]) grouped[t.league] = { label: t.league_label, teams: [] };
-    const team = { id:t.id, name:t.name, tier:t.tier, price:t.price, chg:t.chg, closed:!!t.closed, ucl_stage:t.ucl_stage || null };
+    const team = { id:t.id, name:t.name, tier:t.tier, price:t.price, chg:t.chg, league:t.league, closed:!!t.closed, ucl_stage:t.ucl_stage || null };
     grouped[t.league].teams.push(team);
     byId.set(String(t.id), team);
   });
@@ -4549,14 +4582,13 @@ async function openTrade(id, name, price){
   if(closedLabel(teamFor(id))) return;   // trading on this club has closed
   if(!currentSession){ openAuth(); return; }
   tradeTeam = { id, name, price: parseFloat(price) };
-  tradeSide = 'buy';
   document.getElementById('tradeTeamName').textContent = name;
   document.getElementById('tradeTeamPrice').innerHTML = 'Current price: ' + coin(tradeTeam.price);
-  document.getElementById('tabBuy').classList.add('active','buy'); document.getElementById('tabBuy').classList.remove('sell');
-  document.getElementById('tabSell').classList.remove('active','sell');
+  document.getElementById('tabBet').hidden = !canBet(id);
+  showTradeTab('buy');
   document.getElementById('tradeQty').value = 10;
+  resetBetForm();
   document.getElementById('tradeMsg').className = 'm-msg';
-  document.getElementById('tradeSubmit').textContent = 'Confirm Buy';
   tradeOverlay.classList.add('open');
 
   // Pull the freshest cash balance and this team's holding, so the caps
@@ -4574,20 +4606,138 @@ function closeTrade(){ tradeOverlay.classList.remove('open'); }
 document.getElementById('tradeClose').addEventListener('click', closeTrade);
 tradeOverlay.addEventListener('click', (e)=>{ if(e.target===tradeOverlay) closeTrade(); });
 
-document.getElementById('tabBuy').addEventListener('click', ()=>{
-  tradeSide='buy';
-  document.getElementById('tabBuy').classList.add('active','buy');
-  document.getElementById('tabSell').classList.remove('active','sell');
-  document.getElementById('tradeSubmit').textContent='Confirm Buy';
-  updateTradeCost();
-});
-document.getElementById('tabSell').addEventListener('click', ()=>{
-  tradeSide='sell';
-  document.getElementById('tabSell').classList.add('active','sell');
-  document.getElementById('tabBuy').classList.remove('active','buy');
-  document.getElementById('tradeSubmit').textContent='Confirm Sell';
-  updateTradeCost();
-});
+// Buy, Sell or Trade with levels: highlight the tab and show its form.
+const TRADE_TABS = { buy: 'tabBuy', sell: 'tabSell', bet: 'tabBet' };
+function showTradeTab(side){
+  tradeSide = side;
+  for(const [s, tabId] of Object.entries(TRADE_TABS)){
+    const tab = document.getElementById(tabId);
+    tab.classList.toggle('active', s === side);
+    tab.classList.toggle(s, s === side);
+  }
+  document.getElementById('betPanel').hidden = side !== 'bet';
+  document.getElementById('sharePanel').hidden = side === 'bet';
+  if(side !== 'bet') document.getElementById('tradeSubmit').textContent = side === 'sell' ? 'Confirm Sell' : 'Confirm Buy';
+}
+for(const [side, tabId] of Object.entries(TRADE_TABS))
+  document.getElementById(tabId).addEventListener('click', ()=>{ showTradeTab(side); updateTradeCost(); });
+
+// ----- Trade with levels: Under (down) and Over (up) bets -----
+// The database (place_bet) checks every rule again and has the last word.
+const BET_LEAGUES = ['epl','laliga','seriea','bundesliga','ligue1','championship','portugal','eredivisie','brazil'];
+let betDir = 'down';
+
+// League clubs that can be traded right now.
+function canBet(id){
+  const t = teamFor(id);
+  return !!t && BET_LEAGUES.includes(t.league) && !closedLabel(t) && ![...lockedTeams].some(x => String(x) === String(id));
+}
+
+// Same formulas as the database: Under is worth S × (2 − P/P0) (never below 0),
+// Over S × P/P0. Target hit pays the value plus a bonus of S × |T/P0 − 1|
+// (at most a quarter of the stake); stop hit pays the value; cashing out early
+// with levels costs 0.5 × S × |X/P0 − 1|. `price` (default: the entry price)
+// is the price valueNow is worked out at.
+function betValueAt(direction, stake, entry, price){
+  return direction === 'down' ? Math.max(0, stake * (2 - price / entry)) : stake * price / entry;
+}
+const round2 = (x)=> Math.round(x * 100 + 1e-7) / 100;
+function betPreview({ direction, stake, entry, target, stop, price }){
+  const levels = target != null && stop != null;
+  const bonus = levels ? Math.min(stake * Math.abs(target / entry - 1), 0.25 * stake) : 0;
+  return {
+    targetPayout: levels ? round2(betValueAt(direction, stake, entry, target) + bonus) : null,
+    bonus: round2(bonus),
+    stopPayout: levels ? round2(betValueAt(direction, stake, entry, stop)) : null,
+    fee: levels ? round2(0.5 * stake * Math.abs(stop / entry - 1)) : 0,
+    valueNow: round2(betValueAt(direction, stake, entry, price ?? entry)),
+  };
+}
+
+const OVER_NEEDS_LEVELS = 'Over bets need a target and a stop.';
+function readBetForm(){
+  const num = (id)=>{ const v = document.getElementById(id).value.trim(); return v === '' ? null : Number(v); };
+  return { direction: betDir, stake: num('betStake'), target: num('betTarget'), stop: num('betStop') };
+}
+// What's wrong with the bet, in the database's words, or '' if nothing.
+function betProblem(f, price){
+  if(!(price > 0)) return "This club can't take bets at a price of 0.";
+  if(f.stake == null || !Number.isInteger(f.stake) || f.stake < 1) return 'Enter a whole number of coins, at least 1.';
+  if(f.stake > currentCash) return 'Not enough Fan Coins for this bet.';
+  if(f.direction === 'up' && (f.target == null || f.stop == null)) return OVER_NEEDS_LEVELS;
+  if((f.target == null) !== (f.stop == null)) return 'Set both a target and a stop, or neither.';
+  if(f.target == null) return '';
+  if(!(f.target >= 0.01 && f.stop >= 0.01)) return 'Target and stop must be at least 0.01.';
+  if(f.direction === 'down' && !(f.target < price && price < f.stop)) return 'For an Under bet the target must be below the price and the stop above it.';
+  if(f.direction === 'up' && !(f.stop < price && price < f.target)) return 'For an Over bet the target must be above the price and the stop below it.';
+  return '';
+}
+
+function setTradeSubmit(enabled){
+  const submit = document.getElementById('tradeSubmit');
+  submit.disabled = !enabled; submit.style.opacity = enabled ? '' : '0.5'; submit.style.cursor = enabled ? '' : 'default';
+}
+
+function setBetDir(dir){
+  betDir = dir;
+  const under = dir === 'down';
+  document.getElementById('betUnder').classList.toggle('active', under);
+  document.getElementById('betUnder').classList.toggle('sell', under);
+  document.getElementById('betOver').classList.toggle('active', !under);
+  document.getElementById('betOver').classList.toggle('buy', !under);
+  document.getElementById('betTargetLabel').textContent = under ? 'Target (optional)' : 'Target';
+  document.getElementById('betStopLabel').textContent = under ? 'Stop (optional)' : 'Stop';
+  const p = tradeTeam ? tradeTeam.price.toFixed(2) : '';
+  document.getElementById('betTarget').placeholder = (under ? 'below ' : 'above ') + p;
+  document.getElementById('betStop').placeholder = (under ? 'above ' : 'below ') + p;
+}
+function resetBetForm(){
+  document.getElementById('betStake').value = 100;
+  document.getElementById('betTarget').value = '';
+  document.getElementById('betStop').value = '';
+  setBetDir('down');
+}
+
+function updateBetPreview(){
+  if(!tradeTeam) return;
+  const msg = document.getElementById('tradeMsg');
+  const box = document.getElementById('betPreview');
+  const f = readBetForm();
+  const price = tradeTeam.price;
+  document.getElementById('tradeSubmit').textContent = 'Confirm ' + (f.direction === 'down' ? 'Under' : 'Over') + ' bet';
+  document.getElementById('betMaxHint').textContent = 'max ' + Math.floor(currentCash).toLocaleString();
+
+  const problem = betProblem(f, price);
+  setTradeSubmit(!problem);
+  // A missing level on an Over bet is a hint, not a mistake.
+  if(problem && problem !== OVER_NEEDS_LEVELS){ msg.textContent = problem; msg.className = 'm-msg err'; }
+  else msg.className = 'm-msg';
+  if(problem){ box.textContent = problem === OVER_NEEDS_LEVELS ? problem : ''; box.hidden = !box.textContent; return; }
+
+  box.hidden = false;
+  if(f.target == null){ box.innerHTML = '<div>Each 1% the price falls adds 1% to your bet.</div>'; return; }
+  const pv = betPreview({ direction: f.direction, stake: f.stake, entry: price, target: f.target, stop: f.stop });
+  const signed = (n)=> '<b class="'+(n >= 0 ? 'up' : 'down')+'">'+(n >= 0 ? '+' : '−')+coin(Math.abs(n))+'</b>';
+  box.innerHTML =
+    '<div>If '+escapeHtml(tradeTeam.name)+' reach <b>'+coin(f.target)+'</b>: '+signed(round2(pv.targetPayout - f.stake))+' (incl. <span class="nw">+'+coin(pv.bonus)+'</span> bonus)</div>'+
+    '<div>If they reach <b>'+coin(f.stop)+'</b>: '+signed(round2(pv.stopPayout - f.stake))+'</div>'+
+    '<div>Cash out early: current value − <b>'+coin(pv.fee)+'</b> fee</div>';
+}
+document.getElementById('betUnder').addEventListener('click', ()=>{ setBetDir('down'); updateBetPreview(); });
+document.getElementById('betOver').addEventListener('click', ()=>{ setBetDir('up'); updateBetPreview(); });
+['betStake','betTarget','betStop'].forEach(id => document.getElementById(id).addEventListener('input', updateBetPreview));
+
+async function placeBet(){
+  const msg = document.getElementById('tradeMsg');
+  const f = readBetForm();
+  if(betProblem(f, tradeTeam.price)){ updateBetPreview(); return; }
+  setTradeSubmit(false);   // stays off after success, until the box opens again
+  const { error } = await sb.rpc('place_bet', { p_team_id: tradeTeam.id, p_direction: f.direction, p_stake: f.stake, p_target: f.target, p_stop: f.stop });
+  if(error){ setTradeSubmit(true); msg.textContent = error.message; msg.className = 'm-msg err'; return; }
+  msg.textContent = 'Bet placed ✓'; msg.className = 'm-msg ok';
+  refreshWallet();
+  setTimeout(closeTrade, 900);
+}
 
 // The most you can trade right now: on buy, whatever your cash affords;
 // on sell, whatever you actually hold.
@@ -4599,11 +4749,11 @@ function maxTradeQty(){
 
 function updateTradeCost(){
   if(!tradeTeam) return;
+  if(tradeSide === 'bet') return updateBetPreview();
   const input = document.getElementById('tradeQty');
   const qty = parseFloat(input.value) || 0;
   const max = maxTradeQty();
   const cost = qty * tradeTeam.price;
-  const submit = document.getElementById('tradeSubmit');
   const msg = document.getElementById('tradeMsg');
 
   input.max = max;
@@ -4625,13 +4775,9 @@ function updateTradeCost(){
   else if(tradeSide === 'buy' && cost > currentCash) problem = 'That costs more Fan Coins than you have.';
   else if(tradeSide === 'sell' && qty > tradeHeldShares) problem = 'You do not own that many shares.';
 
-  if(problem){
-    submit.disabled = true; submit.style.opacity = '0.5'; submit.style.cursor = 'default';
-    msg.textContent = problem; msg.className = 'm-msg err';
-  } else {
-    submit.disabled = false; submit.style.opacity = ''; submit.style.cursor = '';
-    msg.className = 'm-msg';
-  }
+  setTradeSubmit(!problem);
+  if(problem){ msg.textContent = problem; msg.className = 'm-msg err'; }
+  else msg.className = 'm-msg';
 }
 document.getElementById('tradeQty').addEventListener('input', updateTradeCost);
 // − and + next to the share count.
@@ -4663,6 +4809,7 @@ tableBody.addEventListener('click', (e)=>{
 });
 
 document.getElementById('tradeSubmit').addEventListener('click', async ()=>{
+  if(tradeSide === 'bet') return placeBet();
   const qty = parseFloat(document.getElementById('tradeQty').value);
   const msg = document.getElementById('tradeMsg');
   if(!qty || qty <= 0){ msg.textContent='Enter a quantity greater than zero.'; msg.className='m-msg err'; return; }
