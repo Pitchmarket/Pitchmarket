@@ -1,6 +1,6 @@
 # Down-bets and levels: design
 
-_2 Dec 2026. Agreed with the organiser in conversation (idea from a friend who day-trades); calls the builder made are marked "(builder's call)"._
+_2 Dec 2026. Approved by the organiser in conversation (idea from a friend who day-trades); calls the builder made are marked "(builder's call)"._
 
 ## Why
 Today players can only make coins when a club goes **up**. A **down-bet** lets them back a club to fall, the way a trader "shorts" a stock. **Levels** (a target and a stop, set as prices) let a bet cash out by itself while the player is away, and reward calling the move in advance.
@@ -49,7 +49,7 @@ Today players can only make coins when a club goes **up**. A **down-bet** lets t
 - SQL in `supabase-bets-1.sql`, safe to run twice, folded into `supabase-schema.sql`; the site keeps working before it's run.
 
 ## The page
-- **Trade box** (league clubs): Buy / Sell as now, plus **Bet down** and **Bet up with levels**. Placing a bet: stake in coins, and optional target and stop prices, with the payouts shown before confirming ("If Brentford reach 60: +28.6. If they reach 85: −21.4. Cash out early: current value − 10.7 fee.").
+- **Trade box** (league clubs) has three options: **Buy**, **Sell** (both as now) and **Trade with levels** (agreed with the organiser). Trade with levels: pick **Under** (a down-bet) or **Over** (an up-bet), a stake in coins, and optional target and stop prices; a live preview shows where you'd land before confirming ("If Brentford reach 60: +28.6 (incl. +14.3 bonus). If they reach 85: −21.4. Cash out early: current value − 10.7 fee."). Under without levels is the plain down-bet; Over needs both levels (without levels it would just be a buy) (builder's call). Champions League clubs and national teams show only Buy and Sell.
 - **Portfolio:** a **Your bets** list (club, up/down, stake, entry price, levels, current value, profit or loss) with **Cash out** (showing the fee, if any, and asking to confirm). Closed bets show briefly with how they closed.
 - **Rules of trading** page and the help box: a short plain explanation (the organiser updates the Rules text in admin; the builder supplies suggested wording in the PR).
 - Works on phones; all text escaped.
