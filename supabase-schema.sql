@@ -6,7 +6,7 @@
 -- supabase-daily-kickabout.sql, supabase-kickabout-2.sql and
 -- supabase-squads.sql applied, and later changes (supabase-error-log.sql,
 -- supabase-pro-1.sql, supabase-leagues-1.sql, supabase-ucl-stages.sql,
--- supabase-emails-1.sql) folded in.
+-- supabase-emails-1.sql, supabase-bets-1.sql) folded in.
 -- Running this on an empty Supabase project rebuilds the backend:
 -- tables, access rules (RLS), functions and triggers. It creates no
 -- data (no teams or players) except the starting payments and emails
@@ -147,9 +147,10 @@ create table public.notifications (
   user_id     uuid not null references auth.users(id) on delete cascade,
   team_id     uuid references public.teams(id) on delete cascade,
   -- For cashout and refund, threshold is the shares paid out and price
-  -- the price per share.
+  -- the price per share. For bet_target and bet_stop, threshold is the
+  -- level hit and price the payout.
   kind        text not null constraint notifications_kind_check
-              check (kind in ('below', 'above', 'cashout', 'refund')),
+              check (kind in ('below', 'above', 'cashout', 'refund', 'bet_target', 'bet_stop')),
   threshold   numeric not null,
   price       numeric not null,
   team_name   text not null,
@@ -175,6 +176,25 @@ create table public.fixtures (
 create index fixtures_home_kickoff on public.fixtures (home_team_id, kickoff);
 create index fixtures_away_kickoff on public.fixtures (away_team_id, kickoff);
 
+-- Bets on league clubs: Under ('down') or Over ('up'), with an optional
+-- target and stop (both or neither, never changed). See place_bet.
+create table public.bets (
+  id           bigserial primary key,
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  team_id      uuid not null references public.teams(id) on delete cascade,
+  direction    text not null check (direction in ('up', 'down')),
+  stake        numeric not null,
+  entry_price  numeric not null,
+  target       numeric,
+  stop         numeric,
+  opened_at    timestamptz not null default now(),
+  closed_at    timestamptz,
+  payout       numeric,
+  closed_how   text check (closed_how in ('cashed_out', 'target', 'stop'))
+);
+create index bets_user_opened on public.bets (user_id, opened_at);
+create index bets_team_open on public.bets (team_id) where closed_at is null;
+
 -- =====================================================================
 -- Access rules (row level security)
 -- Players never write profiles, holdings or trades directly: every
@@ -191,6 +211,7 @@ alter table public.price_history  enable row level security;
 alter table public.watchlist      enable row level security;
 alter table public.notifications  enable row level security;
 alter table public.fixtures       enable row level security;  -- no policies: service role only
+alter table public.bets           enable row level security;
 
 create policy "teams are publicly readable" on public.teams
   for select using (true);
@@ -240,6 +261,12 @@ create policy "users update own notifications" on public.notifications
   for update using (auth.uid() = user_id);
 create policy "users delete own notifications" on public.notifications
   for delete using (auth.uid() = user_id);
+
+-- Bets change only through place_bet, cash_out_bet and settle_bets.
+create policy "users see own bets" on public.bets
+  for select using (auth.uid() = user_id);
+revoke insert, update, delete on public.bets from anon, authenticated;
+revoke all on sequence public.bets_id_seq from anon, authenticated;
 
 -- =====================================================================
 -- Functions
@@ -297,6 +324,26 @@ as $function$
     );
 $function$;
 
+-- Whether the player traded, placed a bet or cashed one out in the last 3
+-- seconds. Bets paid out by a price change don't count.
+create or replace function public.trade_gap_active(p_user uuid)
+ returns boolean
+ language sql
+ stable
+ security definer
+ set search_path = public
+as $function$
+  select exists (
+           select 1 from trades
+           where user_id = p_user and created_at > now() - interval '3 seconds')
+      or exists (
+           select 1 from bets
+           where user_id = p_user
+             and (opened_at > now() - interval '3 seconds'
+                  or (closed_how = 'cashed_out' and closed_at > now() - interval '3 seconds')));
+$function$;
+revoke execute on function public.trade_gap_active(uuid) from public, anon, authenticated;
+
 -- Buy or sell whole shares at the price stored in the database. Refuses
 -- closed clubs, and while the club is locked for a match (see
 -- team_lock_reason).
@@ -323,25 +370,25 @@ begin
     raise exception 'Quantity must be a whole number greater than zero';
   end if;
 
+  -- Shared lock: an approval committing a new price (or closing the club)
+  -- waits for this trade, and this trade waits for it, so a trade never
+  -- goes through at a price that is being replaced. Taken before the
+  -- player's lock, the same order as a price change paying out bets.
+  select price, closed, ucl_stage into v_price, v_closed, v_stage from teams where id = p_team_id for share;
+
   -- Every trade by this player waits here until their previous one finishes.
   select coin_balance into v_balance from profiles where id = auth.uid() for update;
   if v_balance is null then
     raise exception 'Sign in required';
   end if;
 
-  -- One trade every 3 seconds per player, so a script can't fire hundreds
-  -- of trades. Checked after the lock above, so two at once can't both pass.
-  if exists (
-    select 1 from trades
-    where user_id = auth.uid() and created_at > now() - interval '3 seconds'
-  ) then
+  -- One trade (or bet placed or cashed out) every 3 seconds per player, so
+  -- a script can't fire hundreds of trades. Checked after the lock above,
+  -- so two at once can't both pass.
+  if trade_gap_active(auth.uid()) then
     raise exception 'Please wait a few seconds between trades';
   end if;
 
-  -- Shared lock: an approval committing a new price (or closing the club)
-  -- waits for this trade, and this trade waits for it, so a trade never
-  -- goes through at a price that is being replaced.
-  select price, closed, ucl_stage into v_price, v_closed, v_stage from teams where id = p_team_id for share;
   if v_price is null then
     raise exception 'Team not found';
   end if;
@@ -395,6 +442,207 @@ begin
     values (auth.uid(), p_team_id, p_side, p_qty, v_price);
 end;
 $function$;
+
+-- What a bet of p_stake coins placed at p_entry is worth at p_price, before
+-- any bonus or fee. Under (down): stake x (2 - price/entry), never below 0.
+-- Over (up): stake x price/entry.
+create or replace function public.bet_value(p_direction text, p_stake numeric, p_entry numeric, p_price numeric)
+ returns numeric
+ language sql
+ immutable
+ set search_path = public
+as $function$
+  select case p_direction
+           when 'down' then greatest(0, p_stake * (2 - p_price / p_entry))
+           when 'up' then p_stake * p_price / p_entry
+         end;
+$function$;
+
+-- The bonus for hitting the target: the stake times the predicted move,
+-- capped at a quarter of the stake. 0 with no target.
+create or replace function public.bet_bonus(p_stake numeric, p_entry numeric, p_target numeric)
+ returns numeric
+ language sql
+ immutable
+ set search_path = public
+as $function$
+  select case when p_target is null then 0
+              else least(p_stake * abs(p_target / p_entry - 1), 0.25 * p_stake) end;
+$function$;
+
+-- The fee for cashing out a bet with levels before either is hit: half the
+-- loss the bet would make at its stop. 0 with no stop.
+create or replace function public.bet_fee(p_stake numeric, p_entry numeric, p_stop numeric)
+ returns numeric
+ language sql
+ immutable
+ set search_path = public
+as $function$
+  select coalesce(0.5 * p_stake * abs(p_stop / p_entry - 1), 0);
+$function$;
+
+revoke execute on function public.bet_value(text, numeric, numeric, numeric) from public;
+revoke execute on function public.bet_bonus(numeric, numeric, numeric) from public;
+revoke execute on function public.bet_fee(numeric, numeric, numeric) from public;
+grant execute on function public.bet_value(text, numeric, numeric, numeric) to anon, authenticated;
+grant execute on function public.bet_bonus(numeric, numeric, numeric) to anon, authenticated;
+grant execute on function public.bet_fee(numeric, numeric, numeric) to anon, authenticated;
+
+-- A player's open bets at current prices (no bonus, no fee); 0 with none.
+create or replace function public.open_bets_value(p_user uuid)
+ returns numeric
+ language sql
+ stable
+ security definer
+ set search_path = public
+as $function$
+  select coalesce(sum(bet_value(b.direction, b.stake, b.entry_price, t.price)), 0)
+  from bets b
+  join teams t on t.id = b.team_id
+  where b.user_id = p_user and b.closed_at is null;
+$function$;
+revoke execute on function public.open_bets_value(uuid) from public, anon, authenticated;
+
+-- Bet p_stake whole coins on a league club going down ('down', Under) or
+-- up ('up', Over) from its current price, with an optional target and stop
+-- (both or neither; Over needs both). The stake leaves the balance now.
+-- Returns the new bet's id.
+create or replace function public.place_bet(p_team_id uuid, p_direction text, p_stake numeric,
+                                            p_target numeric default null, p_stop numeric default null)
+ returns bigint
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_price numeric;
+  v_league text;
+  v_balance numeric;
+  v_lock text;
+  v_id bigint;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in required';
+  end if;
+  if p_direction is null or p_direction not in ('up', 'down') then
+    raise exception 'Invalid bet direction';
+  end if;
+
+  -- Same lock order as trade(): the club (shared, so a new price waits for
+  -- this bet and this bet waits for it), then the player.
+  select price, league into v_price, v_league from teams where id = p_team_id for share;
+  select coin_balance into v_balance from profiles where id = auth.uid() for update;
+  if v_balance is null then
+    raise exception 'Sign in required';
+  end if;
+  if v_price is null then
+    raise exception 'Team not found';
+  end if;
+
+  if v_league not in ('epl', 'laliga', 'seriea', 'bundesliga', 'ligue1', 'championship',
+                      'portugal', 'eredivisie', 'brazil') then
+    raise exception 'Bets are only for league clubs';
+  end if;
+  -- NaN sorts above every number, so the balance check below can't catch it.
+  if p_stake is null or p_stake = 'NaN' or p_stake < 1 or p_stake <> trunc(p_stake) then
+    raise exception 'Stake must be a whole number of coins, at least 1';
+  end if;
+  if p_stake > v_balance then
+    raise exception 'Not enough Fan Coins for this bet';
+  end if;
+  if (p_target is null) <> (p_stop is null) then
+    raise exception 'Set both a target and a stop, or neither';
+  end if;
+  if p_direction = 'up' and p_target is null then
+    raise exception 'Over bets need a target and a stop';
+  end if;
+  -- The upper bounds keep out Infinity and NaN (which sorts above it).
+  if p_target is not null then
+    if p_direction = 'down' and not (p_target < v_price and v_price < p_stop and p_stop < 'Infinity') then
+      raise exception 'For an Under bet the target must be below the price and the stop above it';
+    end if;
+    if p_direction = 'up' and not (p_stop < v_price and v_price < p_target and p_target < 'Infinity') then
+      raise exception 'For an Over bet the target must be above the price and the stop below it';
+    end if;
+    if p_target < 0.01 or p_stop < 0.01 then
+      raise exception 'Target and stop must be at least 0.01';
+    end if;
+  end if;
+  -- A bet's value is measured against its entry price.
+  if v_price <= 0 then
+    raise exception 'This club can''t take bets at a price of 0';
+  end if;
+
+  v_lock := team_lock_reason(p_team_id);
+  if v_lock is not null then
+    raise exception '%', v_lock;
+  end if;
+  if trade_gap_active(auth.uid()) then
+    raise exception 'Please wait a few seconds between trades';
+  end if;
+
+  update profiles set coin_balance = coin_balance - p_stake where id = auth.uid();
+  insert into bets (user_id, team_id, direction, stake, entry_price, target, stop)
+  values (auth.uid(), p_team_id, p_direction, p_stake, v_price, p_target, p_stop)
+  returning id into v_id;
+  return v_id;
+end;
+$function$;
+revoke execute on function public.place_bet(uuid, text, numeric, numeric, numeric) from public, anon;
+grant execute on function public.place_bet(uuid, text, numeric, numeric, numeric) to authenticated;
+
+-- Close one of your open bets at the club's current price: its value, less
+-- the early-exit fee if it has levels, never below 0, to 2 decimal places.
+-- Returns the payout.
+create or replace function public.cash_out_bet(p_bet_id bigint)
+ returns numeric
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_team uuid;
+  v_price numeric;
+  v_lock text;
+  b bets%rowtype;
+  v_payout numeric;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in required';
+  end if;
+
+  select team_id into v_team from bets where id = p_bet_id and user_id = auth.uid() and closed_at is null;
+  if v_team is null then
+    raise exception 'Bet not found or already closed';
+  end if;
+
+  -- Same lock order as trade() and a price change: the club (shared), the
+  -- player, then the bet. A price change settling this bet finishes first,
+  -- and the bet is then found closed below.
+  select price into v_price from teams where id = v_team for share;
+  perform 1 from profiles where id = auth.uid() for update;
+  select * into b from bets where id = p_bet_id and user_id = auth.uid() and closed_at is null for update;
+  if b.id is null then
+    raise exception 'Bet not found or already closed';
+  end if;
+
+  v_lock := team_lock_reason(v_team);
+  if v_lock is not null then
+    raise exception '%', v_lock;
+  end if;
+  if trade_gap_active(auth.uid()) then
+    raise exception 'Please wait a few seconds between trades';
+  end if;
+
+  v_payout := round(greatest(0, bet_value(b.direction, b.stake, b.entry_price, v_price)
+                                - bet_fee(b.stake, b.entry_price, b.stop)), 2);
+  update bets set closed_at = now(), payout = v_payout, closed_how = 'cashed_out' where id = b.id;
+  update profiles set coin_balance = coin_balance + v_payout where id = auth.uid();
+  return v_payout;
+end;
+$function$;
+revoke execute on function public.cash_out_bet(bigint) from public, anon;
+grant execute on function public.cash_out_bet(bigint) to authenticated;
 
 -- get_leaderboard is in the Plans section at the end (it needs user_tier).
 
@@ -955,6 +1203,53 @@ $function$;
 create trigger price_alert_trigger
   after update on public.teams
   for each row execute function public.fire_price_alerts();
+
+-- When a club's price changes, pay out every open bet on it whose target or
+-- stop the new price reaches or passes, at the new price: target = value +
+-- bonus, stop = value, rounded to 2 decimal places. Players are paid in a
+-- fixed order (by player, then bet), so two price changes at once can't
+-- deadlock; each bet row is locked first, so a cash out can't also pay it.
+create or replace function public.settle_bets()
+ returns trigger
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+declare
+  b record;
+  v_how text;
+  v_payout numeric;
+begin
+  for b in
+    select * from bets
+    where team_id = new.id
+      and closed_at is null
+      and target is not null
+      and ((direction = 'down' and (new.price <= target or new.price >= stop))
+        or (direction = 'up' and (new.price >= target or new.price <= stop)))
+    order by user_id, id
+    for update
+  loop
+    v_how := case when (b.direction = 'down' and new.price <= b.target)
+                    or (b.direction = 'up' and new.price >= b.target)
+                  then 'target' else 'stop' end;
+    v_payout := round(bet_value(b.direction, b.stake, b.entry_price, new.price)
+                      + case when v_how = 'target' then bet_bonus(b.stake, b.entry_price, b.target) else 0 end, 2);
+
+    update bets set closed_at = now(), payout = v_payout, closed_how = v_how where id = b.id;
+    update profiles set coin_balance = coin_balance + v_payout where id = b.user_id;
+    insert into notifications (user_id, team_id, kind, threshold, price, team_name)
+    values (b.user_id, new.id, 'bet_' || v_how,
+            case when v_how = 'target' then b.target else b.stop end, v_payout, new.name);
+  end loop;
+  return new;
+end;
+$function$;
+
+create trigger settle_bets
+  after update of price on public.teams
+  for each row when (new.price is distinct from old.price)
+  execute function public.settle_bets();
 
 -- =====================================================================
 -- Daily Kickabout games (Scouted, Journeyman, Link-Up, Ball Knowledge)
