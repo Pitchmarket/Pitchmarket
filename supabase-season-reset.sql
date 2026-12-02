@@ -7,7 +7,7 @@
 -- goes back to 2,000 Fan Coins. It also records the season start
 -- (site_settings key "season"): portfolio snapshots and season stats
 -- count from then.
--- Needs supabase-pro-1.sql and supabase-bets-1.sql to have been run first.
+-- Needs supabase-pro-1.sql to have been run first.
 --
 -- Kept as they are: club prices, price history (so every chart keeps
 -- its data), match events, site content, accounts, display names,
@@ -18,22 +18,23 @@
 -- export the holdings, trades and profiles tables as CSV from the Table
 -- Editor before running it.
 
--- Stops here, changing nothing, if supabase-pro-1.sql or
--- supabase-bets-1.sql hasn't been run.
+-- Stops here, changing nothing, if supabase-pro-1.sql hasn't been run.
 do $$
 begin
   if to_regclass('public.portfolio_snapshots') is null then
     raise exception 'Run supabase-pro-1.sql first.';
   end if;
-  if to_regclass('public.bets') is null then
-    raise exception 'Run supabase-bets-1.sql first.';
-  end if;
 end $$;
 
 begin;
 
--- Bets go with holdings: open stakes are not refunded (balances reset below).
-delete from public.bets;
+-- Bets go with holdings: open stakes are not refunded (balances reset
+-- below). Skipped if supabase-bets-1.sql hasn't been run.
+do $$ begin
+  if to_regclass('public.bets') is not null then
+    delete from public.bets;
+  end if;
+end $$;
 delete from public.holdings;
 delete from public.trades;
 delete from public.portfolio_snapshots;
@@ -45,9 +46,8 @@ on conflict (key) do update set value = excluded.value, updated_at = excluded.up
 
 commit;
 
--- Check: should return 0, 0, 0, 0, 0 and the time you ran it.
+-- Check: should return 0, 0, 0, 0 and the time you ran it.
 select
-  (select count(*) from public.bets) as bets_left,
   (select count(*) from public.holdings) as holdings_left,
   (select count(*) from public.trades) as trades_left,
   (select count(*) from public.portfolio_snapshots) as snapshots_left,
