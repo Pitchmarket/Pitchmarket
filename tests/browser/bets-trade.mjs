@@ -168,4 +168,109 @@ await run('phone 390', { session: USER, viewport: { width: 390, height: 844 }, r
   assert.ok(fits, 'everything fits the screen');
 });
 
+// 6. No hedging (place_bet and trade() refuse the same). The box asks the
+// database for the player's open bet on this club and their shares.
+const openBetOn = (direction) => (req) => (/team_id=eq\.aaaaaaaa-0000-0000-0000-000000000001/.test(req.url())
+  && /closed_at=is\.null/.test(req.url()) ? [{ direction }] : []);
+const shown = (page, sel) => page.isVisible(sel);
+const held = () => [{ shares: 4, team_id: BRENTFORD, teams: { name: 'Brentford', tier: 'EPL', league_label: 'Premier League', price: 70 } }];
+const settled = (page) => page.waitForFunction(() => tradeLoaded, null, { timeout: 8000 });
+
+// An open Under bet: Trade with levels shows the message instead of the form,
+// Buy shows its message instead of the share form, Sell still works.
+await run('open Under bet', { session: USER, routes: routes({
+  bets: openBetOn('down'),
+  holdings: held,
+}) }, async (page) => {
+  await page.waitForFunction(() => teamFor('aaaaaaaa-0000-0000-0000-000000000001'), null, { timeout: 8000 });
+  await openBox(page, 'Brentford', BRENTFORD);
+  await settled(page);
+  assert.match(await flat(page, '#tradeMsg'), /You can't buy shares in a club you have an Under bet on/);
+  assert.equal(await shown(page, '#tradeQty'), false, 'Buy form hidden');
+  assert.ok(await page.isDisabled('#tradeSubmit'), 'Buy off');
+  await page.click('#tabSell');
+  assert.equal(await shown(page, '#tradeQty'), true, 'Sell form shown');
+  await page.fill('#tradeQty', '4');
+  assert.equal(await page.isDisabled('#tradeSubmit'), false, 'selling is always allowed');
+  assert.equal(await page.isVisible('#tradeMsg'), false, 'no message on Sell');
+  await page.click('#tabBet');
+  assert.match(await flat(page, '#tradeMsg'), /You already have a bet on this club/);
+  for (const sel of ['#betUnder', '#betOver', '#betStake', '#betTarget', '#betStop', '#betPreview'])
+    assert.equal(await shown(page, sel), false, sel + ' hidden');
+  assert.ok(await page.isDisabled('#tradeSubmit'), 'bet off');
+  await page.click('#tabBuy');
+  assert.match(await flat(page, '#tradeMsg'), /You can't buy shares in a club you have an Under bet on/);
+  assert.ok(await page.isDisabled('#tradeSubmit'), 'Buy still off');
+});
+
+// An open Over bet: no second bet, but buying shares is fine.
+await run('open Over bet', { session: USER, routes: routes({ bets: openBetOn('up') }) }, async (page) => {
+  await page.waitForFunction(() => teamFor('aaaaaaaa-0000-0000-0000-000000000001'), null, { timeout: 8000 });
+  await openBox(page, 'Brentford', BRENTFORD);
+  await settled(page);
+  assert.equal(await shown(page, '#tradeQty'), true, 'Buy form shown');
+  assert.equal(await page.isDisabled('#tradeSubmit'), false, 'can buy beside an Over bet');
+  await page.click('#tabBet');
+  assert.match(await flat(page, '#tradeMsg'), /You already have a bet on this club/);
+  assert.equal(await shown(page, '#betStake'), false, 'bet form hidden');
+  assert.ok(await page.isDisabled('#tradeSubmit'), 'bet off');
+});
+
+// Shares held, no bet: Under shows the message instead of the form; Over is fine.
+{
+  const sent = [];
+  await run('shares held', { session: USER, routes: routes({
+    holdings: held,
+    'rpc/place_bet': async (req) => { sent.push(JSON.parse(req.postData())); return 43; },
+  }) }, async (page) => {
+    await page.waitForFunction(() => teamFor('aaaaaaaa-0000-0000-0000-000000000001'), null, { timeout: 8000 });
+    await openBox(page, 'Brentford', BRENTFORD);
+    await settled(page);
+    assert.equal(await page.isDisabled('#tradeSubmit'), false, 'can buy more');
+    await page.click('#tabBet');
+    assert.match(await flat(page, '#tradeMsg'), /You can't bet Under on a club you own shares in/);
+    assert.equal(await shown(page, '#betOver'), true, 'Over still offered');
+    for (const sel of ['#betStake', '#betTarget', '#betStop', '#betPreview'])
+      assert.equal(await shown(page, sel), false, sel + ' hidden');
+    assert.ok(await page.isDisabled('#tradeSubmit'), 'Under off');
+    await page.click('#betOver');
+    assert.equal(await shown(page, '#betStake'), true, 'Over form shown');
+    await page.fill('#betTarget', '84');
+    await page.fill('#betStop', '63');
+    assert.equal(await page.isDisabled('#tradeSubmit'), false, 'Over on');
+    assert.equal(await page.isVisible('#tradeMsg'), false, 'no message for Over');
+    await page.click('#betUnder');
+    assert.ok(await page.isDisabled('#tradeSubmit'), 'Under off again');
+    await page.click('#betOver');
+    await page.click('#tradeSubmit');
+    await page.waitForFunction(() => /Bet placed/.test(document.getElementById('tradeMsg').textContent), null, { timeout: 8000 });
+    assert.equal(sent[0].p_direction, 'up');
+  });
+}
+
+// Before supabase-bets-1.sql has run, the bets query fails: nothing is blocked.
+await run('no bets table', { session: USER, routes: routes({
+  bets: () => withStatus(404, { code: '42P01', message: 'relation "public.bets" does not exist' }),
+}) }, async (page) => {
+  await page.waitForFunction(() => teamFor('aaaaaaaa-0000-0000-0000-000000000001'), null, { timeout: 8000 });
+  await openBox(page, 'Brentford', BRENTFORD);
+  await settled(page);
+  assert.equal(await page.isDisabled('#tradeSubmit'), false, 'Buy on');
+  await fillBet(page, { dir: 'down', stake: '100' });
+  assert.equal(await page.isDisabled('#tradeSubmit'), false, 'Under on');
+}, /status of 404/);
+
+// Phones: the messages fit at 390 px.
+await run('blocked phone 390', { session: USER, viewport: { width: 390, height: 844 }, routes: routes({
+  bets: openBetOn('down'),
+}) }, async (page) => {
+  await page.waitForFunction(() => teamFor('aaaaaaaa-0000-0000-0000-000000000001'), null, { timeout: 8000 });
+  await openBox(page, 'Brentford', BRENTFORD);
+  await settled(page);
+  await page.click('#tabBet');
+  const over = await page.evaluate(() => [document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ...[...document.querySelectorAll('#tradeOverlay .modal')].map((m) => m.scrollWidth - m.clientWidth)]);
+  assert.deepEqual(over, [0, 0], 'no sideways scroll');
+});
+
 console.log('ok');

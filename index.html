@@ -2007,10 +2007,11 @@ html{ scroll-padding-top:56px; }
     </div>
     <div class="m-msg" id="tradeMsg"></div>
     <div id="betPanel" hidden>
-      <div class="bet-dirs">
+      <div class="bet-dirs" id="betDirs">
         <button type="button" class="trade-tab sell active" id="betUnder">Under</button>
         <button type="button" class="trade-tab" id="betOver">Over</button>
       </div>
+      <div id="betFields">
       <div class="m-field">
         <label for="betStake">Stake (coins) <span id="betMaxHint" style="float:right; text-transform:none; letter-spacing:0; color:var(--steel);"></span></label>
         <input id="betStake" type="number" min="1" step="1" inputmode="numeric" value="100">
@@ -2021,6 +2022,7 @@ html{ scroll-padding-top:56px; }
       </div>
       <div class="bet-preview" id="betPreview"></div>
       <p class="bet-note">Prices move after matches, so a level can be passed: it pays at the new price.</p>
+      </div>
     </div>
     <div id="sharePanel">
     <div class="m-field">
@@ -3015,7 +3017,8 @@ async function loadPortfolio(){
   const section = document.getElementById('portfolio');
   section.style.display = 'block';
   document.getElementById('navPortfolio').style.display = '';
-  const betsLoad = loadBets();
+  // A failed bets load never breaks the total: it just counts no bets.
+  const betsLoad = loadBets().catch(()=>0);
 
   // Holdings joined to their team so we get live prices in one round trip.
   const { data: holdings, error } = await sb
@@ -4701,6 +4704,8 @@ document.getElementById('resetSubmit').addEventListener('click', async ()=>{
 // ----- Trade modal wiring -----
 const tradeOverlay = document.getElementById('tradeOverlay');
 let tradeHeldShares = 0;
+let tradeOpenBet = null;   // 'down' or 'up': the player's open bet on this club
+let tradeLoaded = false;   // the balance, shares and open bet above have arrived
 let betPlaced = false;   // a bet went through: Confirm stays off until the box opens again
 
 async function openTrade(id, name, price){
@@ -4720,12 +4725,18 @@ async function openTrade(id, name, price){
   // Pull the freshest cash balance and this team's holding, so the caps
   // reflect reality rather than whatever was cached from an earlier trade.
   tradeHeldShares = 0;
-  const [{ data: prof }, { data: hold }] = await Promise.all([
+  tradeOpenBet = null;
+  tradeLoaded = false;
+  const [{ data: prof }, { data: hold }, { data: bets }] = await Promise.all([
     sb.from('profiles').select('coin_balance').eq('id', currentSession.user.id).single(),
     sb.from('holdings').select('shares').eq('user_id', currentSession.user.id).eq('team_id', id).maybeSingle(),
+    // Fails before supabase-bets-1.sql has run: no bets, nothing blocked.
+    sb.from('bets').select('direction').eq('user_id', currentSession.user.id).eq('team_id', id).is('closed_at', null).limit(1),
   ]);
   if(prof) currentCash = Number(prof.coin_balance) || 0;
   if(hold) tradeHeldShares = Number(hold.shares) || 0;
+  if(bets && bets.length) tradeOpenBet = bets[0].direction;
+  tradeLoaded = true;
   updateTradeCost();
 }
 function closeTrade(){ tradeOverlay.classList.remove('open'); }
@@ -4781,6 +4792,16 @@ function betPreview({ direction, stake, entry, target, stop, price }){
 }
 
 const OVER_NEEDS_LEVELS = 'Over bets need a target and a stop.';
+// No hedging, as place_bet and trade() enforce: one open bet per club, no
+// Under on a club you own shares in, no buying shares beside an Under bet.
+// Selling is always allowed. '' when the action is fine.
+function hedgeProblem(side, direction){
+  if(side === 'buy') return tradeOpenBet === 'down' ? "You can't buy shares in a club you have an Under bet on." : '';
+  if(side !== 'bet') return '';
+  if(tradeOpenBet) return 'You already have a bet on this club.';
+  if(direction === 'down' && tradeHeldShares > 0) return "You can't bet Under on a club you own shares in.";
+  return '';
+}
 function readBetForm(){
   const num = (id)=>{ const v = document.getElementById(id).value.trim(); return v === '' ? null : Number(v); };
   return { direction: betDir, stake: num('betStake'), target: num('betTarget'), stop: num('betStop') };
@@ -4834,6 +4855,13 @@ function updateBetPreview(){
   document.getElementById('tradeSubmit').textContent = 'Confirm ' + (f.direction === 'down' ? 'Under' : 'Over') + ' bet';
   document.getElementById('betMaxHint').textContent = 'max ' + Math.floor(currentCash).toLocaleString();
 
+  // The message instead of the form: all of it with a bet already open, the
+  // stake and levels (Over stays offered) for Under beside shares.
+  const blocked = hedgeProblem('bet', f.direction);
+  document.getElementById('betDirs').hidden = !!tradeOpenBet;
+  document.getElementById('betFields').hidden = !!blocked;
+  if(blocked){ setTradeSubmit(false); msg.textContent = blocked; msg.className = 'm-msg err'; return; }
+
   const problem = betProblem(f, price);
   setTradeSubmit(!problem);
   // A missing level on an Over bet is a hint, not a mistake.
@@ -4857,7 +4885,7 @@ document.getElementById('betOver').addEventListener('click', ()=>{ setBetDir('up
 async function placeBet(){
   const msg = document.getElementById('tradeMsg');
   const f = readBetForm();
-  if(betProblem(f, tradeTeam.price)){ updateBetPreview(); return; }
+  if(hedgeProblem('bet', f.direction) || betProblem(f, tradeTeam.price)){ updateBetPreview(); return; }
   setTradeSubmit(false);
   const { error } = await sb.rpc('place_bet', { p_team_id: tradeTeam.id, p_direction: f.direction, p_stake: f.stake, p_target: f.target, p_stop: f.stop });
   if(error){ setTradeSubmit(true); msg.textContent = error.message; msg.className = 'm-msg err'; return; }
@@ -4878,11 +4906,15 @@ function maxTradeQty(){
 function updateTradeCost(){
   if(!tradeTeam || betPlaced) return;
   if(tradeSide === 'bet') return updateBetPreview();
+  const msg = document.getElementById('tradeMsg');
+  // Buying beside an Under bet: the message instead of the share form.
+  const blocked = hedgeProblem(tradeSide);
+  document.getElementById('sharePanel').hidden = !!blocked;
+  if(blocked){ setTradeSubmit(false); msg.textContent = blocked; msg.className = 'm-msg err'; return; }
   const input = document.getElementById('tradeQty');
   const qty = parseFloat(input.value) || 0;
   const max = maxTradeQty();
   const cost = qty * tradeTeam.price;
-  const msg = document.getElementById('tradeMsg');
 
   input.max = max;
   document.getElementById('tradeCost').innerHTML = '<span class="coin-ic"></span>' + cost.toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});

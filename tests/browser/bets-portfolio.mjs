@@ -161,6 +161,12 @@ await run('no bets table', { session: USER, routes: routes({
   assert.equal(await page.isVisible('#betsWrap'), false);
 }, /status of 404/);
 
+// 5b. A bets load that fails outright (here a reply that isn't a list) never
+// breaks the portfolio total.
+await run('bets load throws', { session: USER, routes: routes({ bets: () => ({}) }) }, async (page) => {
+  await page.waitForFunction(() => /2000\.00/.test(document.getElementById('pfTotal').textContent), null, { timeout: 8000 });
+});
+
 // 6. Phones: the bets are cards, nothing scrolls sideways.
 await run('phone 390', { session: USER, viewport: { width: 390, height: 844 }, routes: routes() }, async (page) => {
   await waitBets(page);
