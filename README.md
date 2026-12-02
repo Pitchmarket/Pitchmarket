@@ -40,6 +40,8 @@ The site uses [Supabase](https://supabase.com) for auth and data. The browser us
 
 **Schema:** [`supabase-schema.sql`](supabase-schema.sql) has every table, RLS policy, function and trigger. Browser errors players hit are reported to `client_errors` (at most 5 per visit, repeats counted) and listed in admin under **Errors**. Text edited in admin may use simple formatting (bold, italics, line breaks, links); anything else, including scripts and `javascript:` links, is stripped before it reaches the page. Run it in the SQL Editor of an empty Supabase project to set up your own copy of the backend. When you change the live database, update this file in the same pull request.
 
+**Older migration files:** each `supabase-*.sql` file was run once on the live database when its feature shipped. Once `supabase-bets-1.sql` has run, don't re-run `supabase-ucl-stages.sql`, `supabase-pro-1.sql`, `supabase-names-and-leaderboard.sql`, `supabase-trade-cooldown.sql`, `supabase-price-lag-lock.sql`, `supabase-security-fixes.sql` or `supabase-leagues-1.sql`, even though they say they're safe to run again: each would put back an older version of something a later file changed (notification kinds, `trade()` rules, the leaderboard). `supabase-schema.sql` always has the current version.
+
 ## Running locally
 
 Open `index.html` (or `admin.html`) in a browser, or serve the folder:
@@ -184,6 +186,30 @@ Admin → **Stats** shows how many people visit, where they come from and how of
 - A visit is one browser tab in a 30-minute window. The country is worked out in the visitor's browser from its time zone. No IP address, cookie or identifier is stored, and signed-out visitors are only counted, never identified.
 - Admin accounts and accounts hidden from the leaderboard aren't counted.
 - **Setting it up:** run `supabase-stats-1.sql` in the SQL Editor. Safe to run twice.
+
+## Down-bets and levels
+
+Players can bet on a league club going **down** as well as up. In a league club's trade box, **Trade with levels** sits next to Buy and Sell (Champions League clubs and national teams have Buy and Sell only):
+
+- **Under** backs the club to fall. A stake of S coins at price P0 is worth `S × (2 − P/P0)` at price P, never below 0: each 1% the price falls adds 1% to the bet, each 1% it rises takes 1% off.
+- **Over** backs the club to rise: worth `S × P/P0`. It always needs levels (without them it would just be a buy).
+- **Levels** are an optional target and stop, set as prices when the bet is placed and never changed (both or neither). Under: target below the price, stop above. Over: the other way round.
+- **Target hit:** when a price change reaches or passes the target, the bet pays out by itself at the new price plus a bonus of `S × |T/P0 − 1|` (at most a quarter of the stake). **Stop hit:** it pays out at the new price, no bonus. Prices move after matches, so a level can be passed: it pays at the new price, not at the level. The player gets a bell notification either way.
+- **Cash out** any time trading on the club is open. Without levels the bet pays its value; with levels it pays its value minus an early-exit fee of half the stop loss (`0.5 × S × |X/P0 − 1|`), never below 0. Payouts are rounded to 2 decimal places.
+- **One bet per club, no hedging:** a player can have only one open bet on a club (Under or Over, not both). No Under bet on a club the player owns shares in, and no buying shares in a club the player has an open Under bet on. Selling shares is always allowed, and an Over bet can sit beside shares (both gain together). Otherwise shares plus an Under bet, or an Under plus an Over, would earn a target bonus with no risk. The database refuses each of these; the trade box shows the same message in place of the form.
+- Stakes are whole coins, at least 1 and no more than the player's balance. Like trades, bets can't be placed on a closed club, can't be placed or cashed out from kickoff until the match's price change is applied, and share the few-seconds gap between trades.
+- **Every price change settles bets**, not just results: a price edited in admin, or a backup's `restore.sql` putting old prices back, pays out every open bet whose target or stop that price reaches, at that price, exactly as a match result would. Check open bets before editing a price or restoring a backup.
+- Open bets count at their current value (no bonus, no fee) everywhere a portfolio is valued: the leaderboard, private leagues, snapshots, emails and the site's **Total value**. The portfolio's **Your bets** list shows open bets and the last 5 closed ones. The season reset clears all bets.
+
+**Setting it up:** run `supabase-bets-1.sql` in the SQL Editor after `supabase-stats-1.sql`. Safe to run twice. The site still loads before it has run: Your bets stays hidden, and placing a bet shows the database's error until it has.
+
+**Rules of trading:** the page's text is edited in admin (**About, Rules of trading & Risk disclosure pages**). Suggested wording to add before the sentence about the leaderboard:
+
+> Clubs in the nine leagues can also be traded with levels. An Under bet backs a club to fall: each 1% its price falls adds 1% to the bet, and each 1% it rises takes 1% off, down to 0. An Over bet backs a club to rise in the same way. A bet can have a target and a stop, set as prices when it is placed and not changed afterwards; an Over bet must have both. When a price change reaches the target, the bet is paid out automatically at the new price plus a bonus of the target move, up to a quarter of the stake; when it reaches the stop, the bet is paid out at the new price. Prices move after matches, so a price can pass a level, and the bet then pays at the new price. A player can have only one open bet on a club, cannot place an Under bet on a club they own shares in, and cannot buy shares in a club they have an Under bet on. A bet can be cashed out at any time trading on the club is open; a bet with levels then pays its current value less an early-exit fee of half the loss it would make at its stop. Bets cannot be placed or cashed out while trading on the club is paused, and they count towards the wait between trades. Open bets count towards portfolio value at their current value.
+
+And change "which is their Fan Coins plus the current value of all shares they hold" to "which is their Fan Coins plus the current value of all shares and open bets they hold".
+
+Tests: the database side in `tests/sql/bets*.test.sql`, the trade box in `tests/browser/bets-trade.mjs`, and Your bets, Cash out, the bell and the total in `tests/browser/bets-portfolio.mjs`.
 
 ## Backups
 

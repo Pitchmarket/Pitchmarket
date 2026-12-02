@@ -2,10 +2,11 @@
 -- Run in the Supabase SQL Editor when a new competition starts
 -- (paste all of it, click Run).
 --
--- Resets player data only: everyone's holdings, trade history and
--- portfolio snapshots are deleted and every balance goes back to 2,000
--- Fan Coins. It also records the season start (site_settings key
--- "season"): portfolio snapshots and season stats count from then.
+-- Resets player data only: everyone's bets (open and closed), holdings,
+-- trade history and portfolio snapshots are deleted and every balance
+-- goes back to 2,000 Fan Coins. It also records the season start
+-- (site_settings key "season"): portfolio snapshots and season stats
+-- count from then.
 -- Needs supabase-pro-1.sql to have been run first.
 --
 -- Kept as they are: club prices, price history (so every chart keeps
@@ -27,6 +28,13 @@ end $$;
 
 begin;
 
+-- Bets go with holdings: open stakes are not refunded (balances reset
+-- below). Skipped if supabase-bets-1.sql hasn't been run.
+do $$ begin
+  if to_regclass('public.bets') is not null then
+    delete from public.bets;
+  end if;
+end $$;
 delete from public.holdings;
 delete from public.trades;
 delete from public.portfolio_snapshots;
