@@ -18,6 +18,8 @@
 --     the stop). Anyone can call them (the site uses them for previews).
 --   * open_bets_value(player): the player's open bets at current prices
 --     (no bonus, no fee). Not callable by players.
+--   * get_leaderboard, player_value (so league join values and emails)
+--     and take_portfolio_snapshots now include open bets.
 --   * place_bet and cash_out_bet, for signed-in players, with the same
 --     checks as trade(): locks, the few-seconds gap, enough coins.
 --   * trade(), place_bet and cash_out_bet share the few-seconds gap: any
@@ -436,5 +438,80 @@ create trigger settle_bets
   after update of price on public.teams
   for each row when (new.price is distinct from old.price)
   execute function public.settle_bets();
+
+-- ---------- Open bets count in every portfolio value ----------
+
+-- Leaderboard: coins plus holdings plus open bets at current prices.
+create or replace function public.get_leaderboard(p_limit integer default 20)
+ returns table(display_name text, portfolio_value numeric, tier text)
+ language sql
+ stable
+ security definer
+ set search_path = public
+as $function$
+  select top.display_name, top.portfolio_value, user_tier(top.id) as tier
+  from (
+    select
+      p.id,
+      coalesce(p.display_name, 'Trader') as display_name,
+      p.coin_balance + coalesce(sum(h.shares * t.price), 0) + open_bets_value(p.id) as portfolio_value
+    from profiles p
+    left join holdings h on h.user_id = p.id
+    left join teams t on t.id = h.team_id
+    where not p.hidden_from_leaderboard
+    group by p.id, p.display_name, p.coin_balance
+    order by portfolio_value desc
+    limit p_limit
+  ) top
+  order by top.portfolio_value desc;
+$function$;
+
+-- A player's value (also used by leagues and emails).
+create or replace function public.player_value(p_user uuid)
+ returns numeric
+ language sql
+ stable
+ security definer
+ set search_path = public
+as $function$
+  select p.coin_balance + coalesce(sum(h.shares * t.price), 0) + open_bets_value(p.id)
+  from profiles p
+  left join holdings h on h.user_id = p.id
+  left join teams t on t.id = h.team_id
+  where p.id = p_user
+  group by p.id, p.coin_balance;
+$function$;
+
+-- Records each player's portfolio value (coins plus holdings and open bets at current
+-- prices) for the trading day that just ended. Does nothing until a season start is
+-- recorded. Run again on the same day, it updates the day's values.
+-- Returns the number of rows written.
+create or replace function public.take_portfolio_snapshots()
+ returns integer
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_rows integer;
+begin
+  if season_start() is null then
+    return 0;
+  end if;
+  insert into portfolio_snapshots (user_id, day, value)
+  -- The nightly backup runs at 03:23 UTC (3-4am UK time), after the UK date
+  -- has turned over, so stamp it with the UK date 6 hours earlier: the
+  -- trading day that just ended. A run after 6am UK time stamps that day.
+  select p.id, ((now() at time zone 'Europe/London') - interval '6 hours')::date,
+         p.coin_balance + coalesce(sum(h.shares * t.price), 0) + open_bets_value(p.id)
+  from profiles p
+  left join holdings h on h.user_id = p.id
+  left join teams t on t.id = h.team_id
+  group by p.id, p.coin_balance
+  on conflict (user_id, day) do update set value = excluded.value;
+  get diagnostics v_rows = row_count;
+  return v_rows;
+end;
+$function$;
 
 commit;

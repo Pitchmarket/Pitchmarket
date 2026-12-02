@@ -2324,7 +2324,7 @@ $function$;
 -- file works whichever is run first.
 alter table public.profiles add column if not exists hidden_from_leaderboard boolean not null default false;
 
--- Top players by coins plus holdings at current prices, with their tier
+-- Top players by coins plus holdings and open bets at current prices, with their tier
 -- for badges. Hidden accounts (the organiser's) are left out.
 create function public.get_leaderboard(p_limit integer default 20)
  returns table(display_name text, portfolio_value numeric, tier text)
@@ -2338,7 +2338,7 @@ as $function$
     select
       p.id,
       coalesce(p.display_name, 'Trader') as display_name,
-      p.coin_balance + coalesce(sum(h.shares * t.price), 0) as portfolio_value
+      p.coin_balance + coalesce(sum(h.shares * t.price), 0) + open_bets_value(p.id) as portfolio_value
     from profiles p
     left join holdings h on h.user_id = p.id
     left join teams t on t.id = h.team_id
@@ -2434,7 +2434,7 @@ $function$;
 
 -- ---------- Portfolio snapshots ----------
 
--- Records each player's portfolio value (coins plus holdings at current
+-- Records each player's portfolio value (coins plus holdings and open bets at current
 -- prices) for the trading day that just ended. Does nothing until a season start is
 -- recorded. Run again on the same day, it updates the day's values.
 -- Returns the number of rows written.
@@ -2455,7 +2455,7 @@ begin
   -- has turned over, so stamp it with the UK date 6 hours earlier: the
   -- trading day that just ended. A run after 6am UK time stamps that day.
   select p.id, ((now() at time zone 'Europe/London') - interval '6 hours')::date,
-         p.coin_balance + coalesce(sum(h.shares * t.price), 0)
+         p.coin_balance + coalesce(sum(h.shares * t.price), 0) + open_bets_value(p.id)
   from profiles p
   left join holdings h on h.user_id = p.id
   left join teams t on t.id = h.team_id
@@ -2559,8 +2559,8 @@ revoke all on sequence public.leagues_id_seq, public.league_members_id_seq from 
 
 -- ---------- Helpers (not callable by players) ----------
 
--- A player's value: coins plus holdings at current prices, as on the
--- leaderboard.
+-- A player's value: coins plus holdings plus open bets at current prices,
+-- as on the leaderboard.
 create or replace function public.player_value(p_user uuid)
  returns numeric
  language sql
@@ -2568,7 +2568,7 @@ create or replace function public.player_value(p_user uuid)
  security definer
  set search_path = public
 as $function$
-  select p.coin_balance + coalesce(sum(h.shares * t.price), 0)
+  select p.coin_balance + coalesce(sum(h.shares * t.price), 0) + open_bets_value(p.id)
   from profiles p
   left join holdings h on h.user_id = p.id
   left join teams t on t.id = h.team_id
