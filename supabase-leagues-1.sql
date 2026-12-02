@@ -1,3 +1,4 @@
+-- Don't re-run this after supabase-bets-1.sql: it would undo later changes (notification kinds, trade() rules, the leaderboard). supabase-schema.sql always has the current version.
 -- PitchMarket private leagues, part 2a: tables and membership, 27 Nov 2026.
 -- Run once in the Supabase SQL Editor (paste all of it, click Run), after
 -- supabase-pro-1.sql. Safe to run more than once. supabase-schema.sql
