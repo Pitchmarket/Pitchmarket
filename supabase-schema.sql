@@ -265,7 +265,8 @@ create policy "users delete own notifications" on public.notifications
 -- Bets change only through place_bet, cash_out_bet and settle_bets.
 create policy "users see own bets" on public.bets
   for select using (auth.uid() = user_id);
-revoke insert, update, delete on public.bets from anon, authenticated;
+revoke all on public.bets from anon, authenticated;
+grant select on public.bets to authenticated;
 revoke all on sequence public.bets_id_seq from anon, authenticated;
 
 -- =====================================================================
@@ -345,8 +346,9 @@ $function$;
 revoke execute on function public.trade_gap_active(uuid) from public, anon, authenticated;
 
 -- Buy or sell whole shares at the price stored in the database. Refuses
--- closed clubs, and while the club is locked for a match (see
--- team_lock_reason).
+-- closed clubs, while the club is locked for a match (see
+-- team_lock_reason), and buying in a club the player has an open Under bet
+-- on.
 create or replace function public.trade(p_team_id uuid, p_side text, p_qty numeric)
  returns void
  language plpgsql
@@ -411,6 +413,12 @@ begin
   v_cost := v_price * p_qty;
 
   if p_side = 'buy' then
+    -- Shares beside an Under bet would hedge it: whichever way the price
+    -- moves, one side gains. Selling is always allowed.
+    if exists (select 1 from bets where user_id = auth.uid() and team_id = p_team_id
+               and direction = 'down' and closed_at is null) then
+      raise exception 'You can''t buy shares in a club you have an Under bet on';
+    end if;
     if v_balance < v_cost then
       raise exception 'Not enough Fan Coins for this trade';
     end if;
@@ -506,7 +514,8 @@ revoke execute on function public.open_bets_value(uuid) from public, anon, authe
 -- Bet p_stake whole coins on a league club going down ('down', Under) or
 -- up ('up', Over) from its current price, with an optional target and stop
 -- (both or neither; Over needs both). The stake leaves the balance now.
--- Returns the new bet's id.
+-- One open bet per player per club, and no Under on a club the player owns
+-- shares in, so a bet can't be hedged. Returns the new bet's id.
 create or replace function public.place_bet(p_team_id uuid, p_direction text, p_stake numeric,
                                             p_target numeric default null, p_stop numeric default null)
  returns bigint
@@ -517,6 +526,8 @@ as $function$
 declare
   v_price numeric;
   v_league text;
+  v_closed boolean;
+  v_stage text;
   v_balance numeric;
   v_lock text;
   v_id bigint;
@@ -530,13 +541,24 @@ begin
 
   -- Same lock order as trade(): the club (shared, so a new price waits for
   -- this bet and this bet waits for it), then the player.
-  select price, league into v_price, v_league from teams where id = p_team_id for share;
+  select price, league, closed, ucl_stage into v_price, v_league, v_closed, v_stage
+    from teams where id = p_team_id for share;
   select coin_balance into v_balance from profiles where id = auth.uid() for update;
   if v_balance is null then
     raise exception 'Sign in required';
   end if;
   if v_price is null then
     raise exception 'Team not found';
+  end if;
+  -- The same messages as trade().
+  if v_closed then
+    if v_stage = 'out' then
+      raise exception 'This club is out of the Champions League. Trading has closed.';
+    elsif v_stage = 'winners' then
+      raise exception 'The Champions League is over for this season. Trading has closed.';
+    else
+      raise exception 'Trading on this club has closed.';
+    end if;
   end if;
 
   if v_league not in ('epl', 'laliga', 'seriea', 'bundesliga', 'ligue1', 'championship',
@@ -571,6 +593,17 @@ begin
   -- A bet's value is measured against its entry price.
   if v_price <= 0 then
     raise exception 'This club can''t take bets at a price of 0';
+  end if;
+  -- No hedging: one bet per club (never Under and Over together), and no
+  -- Under beside shares. Checked under the player's lock above, which every
+  -- trade and bet by this player also takes, so two calls at once can't
+  -- both pass.
+  if exists (select 1 from bets where user_id = auth.uid() and team_id = p_team_id and closed_at is null) then
+    raise exception 'You already have a bet on this club';
+  end if;
+  if p_direction = 'down' and exists (select 1 from holdings where user_id = auth.uid()
+                                      and team_id = p_team_id and shares > 0) then
+    raise exception 'You can''t bet Under on a club you own shares in';
   end if;
 
   v_lock := team_lock_reason(p_team_id);

@@ -193,17 +193,19 @@ end $$;
 
 -- ---------- Several bets, several players, one price change ----------
 
+-- One bet per player per club, so four players.
 do $$ declare a bigint; b bigint; c bigint; d bigint; begin
   perform pg_temp.age();
   perform pg_temp.as_user(6);
   a := public.place_bet(pg_temp.club(7), 'down', 100, 60, 85);
-  perform pg_temp.age();
+  perform pg_temp.as_user(5);
   b := public.place_bet(pg_temp.club(7), 'down', 50, 65, 90);
-  perform pg_temp.age();
+  perform pg_temp.as_user(3);
   d := public.place_bet(pg_temp.club(7), 'down', 10);            -- no levels: stays open
   perform pg_temp.as_user(7);
   c := public.place_bet(pg_temp.club(7), 'up', 100, 90, 62);
-  assert pg_temp.balance(6) = 840 and pg_temp.balance(7) = 900, 'stakes deducted';
+  assert pg_temp.balance(6) = 900 and pg_temp.balance(5) = 839.29 and pg_temp.balance(3) = 958.57
+         and pg_temp.balance(7) = 900, 'stakes deducted';
 
   perform pg_temp.price(7, 58);
   -- a: 100 x (2 - 58/70) + 100 x 10/70 = 131.43; b: 50 x (2 - 58/70) + 50 x 5/70 = 62.14
@@ -212,11 +214,13 @@ do $$ declare a bigint; b bigint; c bigint; d bigint; begin
   assert (select closed_how = 'target' and payout = 62.14 from public.bets where id = b), 'b target';
   assert (select closed_how = 'stop' and payout = 82.86 from public.bets where id = c), 'c stop';
   assert (select closed_at is null from public.bets where id = d), 'd open';
-  assert pg_temp.balance(6) = 840 + 131.43 + 62.14, 'player 6 paid both: ' || pg_temp.balance(6);
+  assert pg_temp.balance(6) = 900 + 131.43, 'player 6 paid: ' || pg_temp.balance(6);
+  assert pg_temp.balance(5) = 839.29 + 62.14, 'player 5 paid: ' || pg_temp.balance(5);
   assert pg_temp.balance(7) = 900 + 82.86, 'player 7 paid';
-  assert (select count(*) from public.notifications where user_id = pg_temp.u(6) and kind = 'bet_target') = 2,
+  assert pg_temp.balance(3) = 958.57, 'player 3 not paid';
+  assert (select count(*) from public.notifications where user_id in (pg_temp.u(5), pg_temp.u(6)) and kind = 'bet_target') = 2,
     'two notifications';
-  assert public.open_bets_value(pg_temp.u(6)) = public.bet_value('down', 10, 70, 58),
+  assert public.open_bets_value(pg_temp.u(3)) = public.bet_value('down', 10, 70, 58),
     'open value counts only the open bet';
 end $$;
 
@@ -288,9 +292,11 @@ do $$ declare e text; v_id bigint; begin
   insert into public.fixtures (source_match_id, home_team_id, away_team_id, home_team_name, away_team_name, kickoff)
   values ('bets-lock', pg_temp.club(8), null, 'Club 8', 'Visitors', now() - interval '1 hour');
   perform pg_temp.age();
+  perform pg_temp.as_user(9);   -- player 8 already has a bet on this club
   e := pg_temp.err(format('select public.place_bet(%L, %L, 100)', pg_temp.club(8), 'down'));
   assert e = 'Trading on this team is paused until its match result (Club 8 v Visitors) has been priced.',
     'locked place: ' || e;
+  perform pg_temp.as_user(8);
   e := pg_temp.err(format('select public.cash_out_bet(%s)', v_id));
   assert e = 'Trading on this team is paused until its match result (Club 8 v Visitors) has been priced.',
     'locked cash out: ' || e;
@@ -305,13 +311,13 @@ end $$;
 do $$ declare e text; v_id bigint; begin
   perform pg_temp.age();
   perform pg_temp.as_user(9);
-  perform public.trade(pg_temp.club(1), 'buy', 1);
+  perform public.trade(pg_temp.club(3), 'buy', 1);
   e := pg_temp.err(format('select public.place_bet(%L, %L, 100)', pg_temp.club(1), 'down'));
   assert e = 'Please wait a few seconds between trades', 'bet straight after a trade: ' || e;
 
   perform pg_temp.age();
   v_id := public.place_bet(pg_temp.club(1), 'down', 100);
-  e := pg_temp.err(format('select public.trade(%L, %L, 1)', pg_temp.club(1), 'buy'));
+  e := pg_temp.err(format('select public.trade(%L, %L, 1)', pg_temp.club(3), 'buy'));
   assert e = 'Please wait a few seconds between trades', 'trade straight after placing: ' || e;
   e := pg_temp.err(format('select public.place_bet(%L, %L, 100)', pg_temp.club(2), 'down'));
   assert e = 'Please wait a few seconds between trades', 'bet straight after placing: ' || e;
@@ -319,13 +325,13 @@ do $$ declare e text; v_id bigint; begin
   assert e = 'Please wait a few seconds between trades', 'cash out straight after placing: ' || e;
 
   perform pg_temp.age();
-  perform public.trade(pg_temp.club(1), 'buy', 1);
+  perform public.trade(pg_temp.club(3), 'buy', 1);
   e := pg_temp.err(format('select public.cash_out_bet(%s)', v_id));
   assert e = 'Please wait a few seconds between trades', 'cash out straight after a trade: ' || e;
 
   perform pg_temp.age();
   perform public.cash_out_bet(v_id);
-  e := pg_temp.err(format('select public.trade(%L, %L, 1)', pg_temp.club(1), 'buy'));
+  e := pg_temp.err(format('select public.trade(%L, %L, 1)', pg_temp.club(3), 'buy'));
   assert e = 'Please wait a few seconds between trades', 'trade straight after cashing out: ' || e;
   e := pg_temp.err(format('select public.place_bet(%L, %L, 100)', pg_temp.club(1), 'down'));
   assert e = 'Please wait a few seconds between trades', 'bet straight after cashing out: ' || e;
@@ -335,12 +341,109 @@ do $$ declare e text; v_id bigint; begin
   perform public.place_bet(pg_temp.club(1), 'down', 1);
 end $$;
 
+-- ---------- One bet per club, and no hedging ----------
+-- A player can hold at most one open bet on a club, can't bet Under on a club
+-- they own shares in, and can't buy shares in a club they have an Under bet
+-- on, whatever order they try it in. Over with shares is fine (both gain
+-- together), and selling is always allowed.
+
+insert into auth.users (id, email) values (pg_temp.u(10), 'b10@example.com'), (pg_temp.u(11), 'b11@example.com');
+update public.profiles set coin_balance = 1000 where id in (pg_temp.u(10), pg_temp.u(11));
+insert into public.teams (id, name, league, league_label, tier, price)
+select pg_temp.club(n), 'Club ' || n, 'epl', 'Premier League', 'B', 70 from generate_series(11, 15) n;
+
+do $$ declare e text; v_under bigint; begin
+  perform pg_temp.age();
+  perform pg_temp.as_user(10);
+
+  -- Under first: no second bet either way, no buying; Under then Over refused.
+  v_under := public.place_bet(pg_temp.club(11), 'down', 100);
+  perform pg_temp.age();
+  e := pg_temp.err(format('select public.place_bet(%L, %L, 50)', pg_temp.club(11), 'down'));
+  assert e = 'You already have a bet on this club', 'second Under: ' || e;
+  e := pg_temp.err(format('select public.place_bet(%L, %L, 50, 90, 60)', pg_temp.club(11), 'up'));
+  assert e = 'You already have a bet on this club', 'Over after Under: ' || e;
+  e := pg_temp.err(format('select public.trade(%L, %L, 1)', pg_temp.club(11), 'buy'));
+  assert e = 'You can''t buy shares in a club you have an Under bet on', 'buy after Under: ' || e;
+
+  -- Over first: no Under after it; buying shares alongside it is allowed.
+  perform public.place_bet(pg_temp.club(12), 'up', 100, 90, 60);
+  perform pg_temp.age();
+  e := pg_temp.err(format('select public.place_bet(%L, %L, 50)', pg_temp.club(12), 'down'));
+  assert e = 'You already have a bet on this club', 'Under after Over: ' || e;
+  e := pg_temp.err(format('select public.place_bet(%L, %L, 50, 95, 65)', pg_temp.club(12), 'up'));
+  assert e = 'You already have a bet on this club', 'second Over: ' || e;
+  perform public.trade(pg_temp.club(12), 'buy', 1);
+  perform pg_temp.age();
+
+  -- Shares first: no Under, but Over is fine.
+  perform public.trade(pg_temp.club(13), 'buy', 2);
+  perform pg_temp.age();
+  e := pg_temp.err(format('select public.place_bet(%L, %L, 50)', pg_temp.club(13), 'down'));
+  assert e = 'You can''t bet Under on a club you own shares in', 'Under with shares: ' || e;
+  e := pg_temp.err(format('select public.place_bet(%L, %L, 50, 60, 85)', pg_temp.club(13), 'down'));
+  assert e = 'You can''t bet Under on a club you own shares in', 'Under with levels with shares: ' || e;
+  perform public.place_bet(pg_temp.club(13), 'up', 50, 90, 60);
+  perform pg_temp.age();
+
+  -- Shares sold down to none: Under is allowed again.
+  perform public.trade(pg_temp.club(14), 'buy', 2);
+  perform pg_temp.age();
+  perform public.trade(pg_temp.club(14), 'sell', 2);
+  perform pg_temp.age();
+  perform public.place_bet(pg_temp.club(14), 'down', 50);
+  perform pg_temp.age();
+
+  -- Once the Under bet closes, the club is free again.
+  perform public.cash_out_bet(v_under);
+  perform pg_temp.age();
+  perform public.trade(pg_temp.club(11), 'buy', 1);
+  perform pg_temp.age();
+  e := pg_temp.err(format('select public.place_bet(%L, %L, 50)', pg_temp.club(11), 'down'));
+  assert e = 'You can''t bet Under on a club you own shares in', 'Under after buying once the bet closed: ' || e;
+
+  -- The end state: never two open bets on a club, never shares beside an open Under.
+  assert not exists (select 1 from public.bets where user_id = pg_temp.u(10) and closed_at is null
+                     group by team_id having count(*) > 1), 'two open bets on one club';
+  assert not exists (select 1 from public.bets b join public.holdings h on h.user_id = b.user_id and h.team_id = b.team_id
+                     where b.user_id = pg_temp.u(10) and b.closed_at is null and b.direction = 'down' and h.shares > 0),
+    'shares beside an open Under bet';
+  -- Spent: Under 100 (back 100), Over 100, 1 share at 70, 2 at 70, Over 50,
+  -- 2 bought and sold at 70, Under 50, 1 share at 70. Refusals took nothing.
+  assert pg_temp.balance(10) = 1000 - 100 + 100 - 100 - 70 - 140 - 50 - 50 - 70, 'refusals took nothing: ' || pg_temp.balance(10);
+end $$;
+
+-- Selling is always allowed, even beside an Under bet (shares bought before
+-- these rules existed).
+do $$ begin
+  perform pg_temp.age();
+  perform pg_temp.as_user(11);
+  perform public.place_bet(pg_temp.club(11), 'down', 100);
+  insert into public.holdings (user_id, team_id, shares) values (pg_temp.u(11), pg_temp.club(11), 3);
+  perform pg_temp.age();
+  perform public.trade(pg_temp.club(11), 'sell', 3);
+  assert (select shares from public.holdings where user_id = pg_temp.u(11) and team_id = pg_temp.club(11)) = 0, 'sold';
+  assert pg_temp.balance(11) = 1000 - 100 + 210, 'paid for the shares: ' || pg_temp.balance(11);
+end $$;
+
+-- ---------- Closed clubs ----------
+
+do $$ declare e text; begin
+  perform pg_temp.age();
+  perform pg_temp.as_user(11);
+  update public.teams set closed = true where id = pg_temp.club(15);
+  e := pg_temp.err(format('select public.place_bet(%L, %L, 100)', pg_temp.club(15), 'down'));
+  assert e = 'Trading on this club has closed.', 'closed club: ' || e;
+  assert e = pg_temp.err(format('select public.trade(%L, %L, 1)', pg_temp.club(15), 'buy')), 'same message as trade()';
+  assert not exists (select 1 from public.bets where team_id = pg_temp.club(15)), 'no bet on a closed club';
+end $$;
+
 -- ---------- Other players, and who can call what ----------
 
 do $$ declare e text; v_id bigint; begin
   perform pg_temp.age();
   perform pg_temp.as_user(1);
-  v_id := public.place_bet(pg_temp.club(1), 'down', 100);
+  v_id := public.place_bet(pg_temp.club(2), 'down', 100);
   insert into ids values ('mine', v_id);
   perform pg_temp.age();
   perform pg_temp.as_user(2);
@@ -389,6 +492,13 @@ do $$ declare f text; begin
   assert not has_function_privilege('anon', 'public.open_bets_value(uuid)', 'execute'), 'anon open_bets_value';
   assert not has_function_privilege('authenticated', 'public.open_bets_value(uuid)', 'execute'), 'players open_bets_value';
   assert not has_table_privilege('anon', 'public.bets', 'insert'), 'anon insert';
+  -- Players can only read the table (row security limits it to their own bets).
+  assert not has_table_privilege('anon', 'public.bets', 'select'), 'anon select';
+  assert has_table_privilege('authenticated', 'public.bets', 'select'), 'players select';
+  assert not has_table_privilege('authenticated', 'public.bets', 'insert, update, delete, truncate, references, trigger'),
+    'players have only select';
+  assert not has_table_privilege('anon', 'public.bets', 'insert, update, delete, truncate, references, trigger'),
+    'anon has nothing';
   assert not has_table_privilege('authenticated', 'public.bets', 'update'), 'players update';
   assert not has_sequence_privilege('authenticated', 'public.bets_id_seq', 'usage'), 'players use the sequence';
 end $$;
