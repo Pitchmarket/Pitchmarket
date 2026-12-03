@@ -5277,9 +5277,12 @@ function practiceNotice(kind, data){
     html = '<p>Sign up to practise more.</p><p class="pv-sub">You\'ve had your free practice game. With a free account you get one every week, and you can start trading for real.</p>'+
       '<div class="pv-actions"><button type="button" class="m-btn primary" id="pvSignup">Create a free account</button></div>';
   } else if(kind === 'none'){
-    const limit = (pvAllowance && pvAllowance.limit) || PRACTICE_LIMITS[planTier()] || 1;
-    html = '<p>You\'ve used your practice game'+(limit === 1 ? '' : 's')+' this week (resets '+escapeHtml(practiceResetDay(data && data.resets))+'). Pro gets 5 a week, Ultimate 10.</p>'+
-      '<div class="pv-actions"><a href="#pro" class="m-btn primary pv-gopro">Go Pro</a></div>';
+    // The upsell names only plans above the player's own.
+    const tier = planTier();
+    const limit = (pvAllowance && pvAllowance.limit) || PRACTICE_LIMITS[tier];
+    const more = { free:' Pro gets 5 a week, Ultimate 10.', pro:' Ultimate gets 10 a week.', ultimate:'' }[tier];
+    html = '<p>You\'ve used your practice game'+(limit === 1 ? '' : 's')+' this week (resets '+escapeHtml(practiceResetDay(data && data.resets))+').'+more+'</p>'+
+      (more ? '<div class="pv-actions"><a href="#pro" class="m-btn primary pv-gopro">Go Pro</a></div>' : '');
   } else if(kind === 'broken'){
     html = '<p>Your saved practice game couldn\'t be opened.</p>'+
       '<div class="pv-actions"><button type="button" class="m-btn primary" id="pvNew">Practise</button></div>';
@@ -5425,6 +5428,12 @@ function pvResultsHtml(md){
   return '<section class="pv-card" id="pvResults" style="margin-bottom:16px;"><h3>Matchday '+md.day+' results</h3><ul class="pv-list">'+res+'</ul>'+settled+'</section>';
 }
 
+// Play again starts another game, which uses one of this week's: say how
+// many are left. Signed out there's no second game, so it offers sign-up.
+function pvAgainLabel(){
+  if(!currentSession) return 'Sign up to practise more';
+  return pvAllowance && Number.isFinite(pvAllowance.left) ? 'Play again · ' + pvAllowance.left + ' left' : 'Play again';
+}
 function pvSummaryHtml(){
   const sum = PitchPractice.summary(pvGame.state, pvGame.scenario);
   const kind = { over:'Over on ', under:'Under on ', shares:'Shares in ' };
@@ -5435,7 +5444,7 @@ function pvSummaryHtml(){
   return '<section class="pv-card" id="pvSummary" style="margin-bottom:16px;"><h3>Season over</h3>'+
     '<div class="pv-summary-grid">'+item('Final value', coin(sum.finalValue))+item('Change', pvPct(sum.pct))+
       item('Best call', best, 'pv-wrap')+item('Targets hit', String(sum.targetsHit))+'</div>'+
-    '<div class="pv-actions"><button type="button" class="m-btn primary" id="pvAgain">Play again</button>'+
+    '<div class="pv-actions"><button type="button" class="m-btn primary" id="pvAgain">'+escapeHtml(pvAgainLabel())+'</button>'+
     '<button type="button" class="m-btn ghost" id="pvStart">Start playing</button></div></section>';
 }
 
@@ -5470,12 +5479,17 @@ function pvPlay(){
   document.getElementById('practiceView').scrollTop = 0;
 }
 
+function pvOpenSignUp(){ openAuth(); if(authMode === 'signin') document.getElementById('authToggle').click(); }
 document.getElementById('pvBody').addEventListener('click', (e)=>{
   const t = e.target.closest('button, a');
   if(!t) return;
-  if(t.id === 'pvSignup'){ closePracticeView(); openAuth(); if(authMode === 'signin') document.getElementById('authToggle').click(); return; }
+  if(t.id === 'pvSignup'){ closePracticeView(); pvOpenSignUp(); return; }
   if(t.classList.contains('pv-gopro')){ closePracticeView(); return; }   // the link scrolls to Go Pro
-  if(t.id === 'pvAgain'){ clearPractice(); openPractice(); return; }
+  if(t.id === 'pvAgain'){
+    clearPractice();
+    if(currentSession){ openPractice(); return; }
+    closePracticeView(); pvOpenSignUp(); return;
+  }
   if(t.id === 'pvNew'){ openPractice(); return; }
   if(t.id === 'pvStart'){
     clearPractice(); closePracticeView();

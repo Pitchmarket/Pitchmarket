@@ -87,15 +87,16 @@ await run('taster', { routes: base(), storage: { 'pm-help': 'on' } }, async (pag
   assert.match(sum, /Best call/);
   assert.match(sum, /Targets hit/);
   assert.match(await text(page, '#pvResults'), /\d+–\d+/);
-  assert.equal(await text(page, '#pvAgain'), 'Play again');
+  // Signed out, there's no second game: the button says so and opens sign-up.
+  assert.equal(await text(page, '#pvAgain'), 'Sign up to practise more');
   assert.equal(await text(page, '#pvStart'), 'Start playing');
 
   await page.click('#pvAgain');
-  await page.waitForSelector('#pvNotice', { timeout: 5000 });
-  assert.match(await text(page, '#pvNotice'), /Sign up to practise more/);
+  await page.waitForSelector('#authOverlay.open', { timeout: 5000 });
+  assert.equal(await text(page, '#authTitle'), 'Create account');
   assert.equal(await saved(page), null, 'finished game cleared');
-  await page.click('#pvExit');
   assert.ok(!(await page.isVisible('#practiceView')));
+  await page.click('#authClose');
   // The entry points now go straight to the sign-up message.
   await page.click('#proPractise');
   await page.waitForSelector('#pvNotice', { timeout: 5000 });
@@ -180,19 +181,30 @@ await run('taster', { routes: base(), storage: { 'pm-help': 'on' } }, async (pag
   });
 }
 
-// 3. None left this week.
-await run('none left', {
-  session: USER,
-  routes: base({ 'rpc/start_practice': () => ({ ok: false, left: 0, resets: '2026-12-07' }) }),
-}, async (page) => {
-  await page.waitForFunction(() => /2,310/.test(document.getElementById('walletAmt').textContent), null, { timeout: 8000 });
-  await page.click('#proPractise');
-  await page.waitForSelector('#pvNotice', { timeout: 8000 });
-  assert.equal(await text(page, '#pvNotice p'),
-    "You've used your practice game this week (resets Monday 7 December). Pro gets 5 a week, Ultimate 10.");
-  assert.equal(await page.$eval('#pvNotice a[href="#pro"]', (a) => a.textContent.trim()), 'Go Pro');
-  assert.equal(await saved(page), null);
-});
+// 3. None left this week: the message depends on the plan.
+const NONE_LEFT = {
+  free: ["You've used your practice game this week (resets Monday 7 December). Pro gets 5 a week, Ultimate 10.", true],
+  pro: ["You've used your practice games this week (resets Monday 7 December). Ultimate gets 10 a week.", true],
+  ultimate: ["You've used your practice games this week (resets Monday 7 December).", false],
+};
+for (const [tier, [message, goPro]] of Object.entries(NONE_LEFT)) {
+  await run('none left ' + tier, {
+    session: USER,
+    routes: base({
+      'rpc/my_plan': () => ({ tier, source: tier === 'free' ? null : 'stripe', has_subscription: tier !== 'free' }),
+      'rpc/start_practice': () => ({ ok: false, left: 0, resets: '2026-12-07' }),
+    }),
+  }, async (page) => {
+    await page.waitForFunction(() => planStatus === 'ok', null, { timeout: 8000 });
+    await page.click('#proPractise');
+    await page.waitForSelector('#pvNotice', { timeout: 8000 });
+    assert.equal(await text(page, '#pvNotice p'), message);
+    const link = await page.$('#pvNotice a[href="#pro"]');
+    assert.equal(!!link, goPro, 'Go Pro link');
+    if (link) assert.equal((await link.textContent()).trim(), 'Go Pro');
+    assert.equal(await saved(page), null);
+  });
+}
 
 // 4. start_practice not in the database yet.
 await run('rpc missing', {
@@ -279,6 +291,27 @@ await run('phone', { viewport: PHONE, routes: base() }, async (page) => {
       assert.equal(g.state.day, 0);
     });
   }
+}
+
+// 8. Signed in, Play again says how many games are left this week.
+{
+  let left = 3;
+  const routes = base({
+    'rpc/my_practice': () => ({ limit: 5, used: 5 - left, left, resets: '2026-12-07' }),
+    'rpc/start_practice': () => { left--; return { ok: true, left }; },
+  });
+  await run('play again left', { routes, session: USER }, async (page) => {
+    await page.waitForFunction(() => /left this week/.test(document.getElementById('proPractiseNote').textContent), null, { timeout: 8000 });
+    assert.equal(await text(page, '#proPractiseNote'), '3 practice games left this week.');
+    await page.click('#proPractise');
+    await waitOpen(page);
+    await playAll(page);
+    assert.equal(await text(page, '#pvAgain'), 'Play again · 2 left');
+    await page.click('#pvAgain');
+    await waitOpen(page);
+    assert.equal(left, 1, 'Play again used a game');
+    assert.equal((await saved(page)).state.day, 0, 'a new game');
+  });
 }
 
 // 10. practice.js doesn't load: the market and the real trade box still
