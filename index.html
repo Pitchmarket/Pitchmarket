@@ -5128,6 +5128,7 @@ function validPracticeGame(g){
   const obj = (o)=> !!o && typeof o === 'object' && !Array.isArray(o);
   const num = (n)=> typeof n === 'number' && Number.isFinite(n);
   if(!obj(g) || g.v !== PRACTICE_SAVE_VERSION || !obj(g.scenario) || !obj(g.state)) return false;
+  if(g.uid !== null && typeof g.uid !== 'string') return false;
   const { scenario: sc, state: st } = g;
   if(!Array.isArray(sc.clubs) || sc.clubs.length < 2 || !Array.isArray(sc.matchdays) || !sc.matchdays.length) return false;
   if(st.scenarioId !== sc.id || !num(st.coins) || !Number.isInteger(st.day) || st.day < 0 || st.day > sc.matchdays.length) return false;
@@ -5154,16 +5155,25 @@ function validPracticeGame(g){
   }
   return true;
 }
-// The saved game: { game } when it can be resumed, { bad: true } when
-// something is saved but can't be, null when nothing is saved.
-function readSavedPractice(){
+// Who is playing: the signed-in player's id, null when signed out. A saved
+// game belongs to whoever played it.
+const practiceUid = ()=> currentSession ? currentSession.user.id : null;
+// The saved game: { game } when this player can resume it, { bad: true }
+// when something is saved but can't be opened, null when nothing is saved
+// or the save is another player's (left as it is).
+function readSavedPractice(uid = practiceUid()){
   const raw = lsGet(PRACTICE_KEY);
   if(raw == null) return null;
-  try { const g = JSON.parse(raw); if(validPracticeGame(g)) return { game: g }; } catch(e){}
-  return { bad: true };
+  let g = null;
+  try { g = JSON.parse(raw); } catch(e){}
+  if(!validPracticeGame(g)) return { bad: true };
+  return g.uid === uid ? { game: g } : null;
 }
 function savedPractice(){ const r = readSavedPractice(); return r && r.game ? r.game : null; }
-function savePractice(){ lsSet(PRACTICE_KEY, JSON.stringify({ v: PRACTICE_SAVE_VERSION, scenario: pvGame.scenario, state: pvGame.state })); practiceButtons(); }
+function savePractice(){
+  lsSet(PRACTICE_KEY, JSON.stringify({ v: PRACTICE_SAVE_VERSION, uid: pvGame.uid, scenario: pvGame.scenario, state: pvGame.state }));
+  practiceButtons();
+}
 function clearPractice(){ pvGame = null; lsSet(PRACTICE_KEY, null); practiceButtons(); }
 const practiceOver = (g)=> g.state.day >= g.scenario.matchdays.length;
 
@@ -5215,17 +5225,18 @@ async function practiceClubPool(){
 // before start_practice, so a failed load never uses up a game.
 async function openPractice(){
   if(pvStarting || !PRACTICE_READY) return;
-  const saved = readSavedPractice();
-  if(saved && saved.game){
-    pvGame = saved.game;
-    try { showPracticeView(); renderPractice(); return; }
-    catch(e){ clearPractice(); return practiceNotice('broken'); }
-  }
-  if(saved && saved.bad){ clearPractice(); return practiceNotice('broken'); }
   pvStarting = true;
   try {
     let session = currentSession;
     if(sb){ try { session = (await sb.auth.getSession()).data.session || null; } catch(e){} }
+    const uid = session ? session.user.id : null;
+    const saved = readSavedPractice(uid);
+    if(saved && saved.game){
+      pvGame = saved.game;
+      try { showPracticeView(); renderPractice(); return; }
+      catch(e){ clearPractice(); return practiceNotice('broken'); }
+    }
+    if(saved && saved.bad){ clearPractice(); return practiceNotice('broken'); }
     if(!session && lsGet(TASTER_KEY) === 'used') return practiceNotice('signup');
     showPracticeView();
     document.getElementById('pvBody').innerHTML = '<div class="pv-notice"><p>Drawing up a new season…</p></div>';
@@ -5241,7 +5252,7 @@ async function openPractice(){
       lsSet(TASTER_KEY, 'used');
     }
     const scenario = PitchPractice.generateSeason(pool, Math.random);
-    pvGame = { scenario, state: PitchPractice.newGame(scenario) };
+    pvGame = { uid, scenario, state: PitchPractice.newGame(scenario) };
     pvClub = null; pvFlash = null;
     savePractice();
     renderPractice();

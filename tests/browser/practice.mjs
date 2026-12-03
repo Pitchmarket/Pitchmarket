@@ -314,6 +314,33 @@ await run('phone', { viewport: PHONE, routes: base() }, async (page) => {
   });
 }
 
+// 9. The saved game belongs to whoever played it: another player (or a
+//    signed-out visitor) gets Practise, and the save isn't deleted.
+{
+  const { scenario, state } = await (async () => {
+    globalThis.PitchPractice || await import('../../practice.js');
+    const sc = PitchPractice.generateSeason(Array.from({ length: 8 }, (_, i) => 'Club ' + i), PitchPractice.seededRandom(9));
+    return { scenario: sc, state: PitchPractice.newGame(sc) };
+  })();
+  const save = (uid) => JSON.stringify({ v: 1, uid, scenario, state });
+  const cases = [
+    ['other player', USER, save('someone-else'), 'Practise'],
+    ['same player', USER, save(USER.id), 'Continue practice'],
+    ['signed-out save, signed in', USER, save(null), 'Practise'],
+    ['signed-out save, signed out', null, save(null), 'Continue practice'],
+    ['player save, signed out', null, save(USER.id), 'Practise'],
+  ];
+  for (const [label, session, value, button] of cases) {
+    await run('saved game for ' + label, { routes: base(), session, storage: { 'pm-practice': value } }, async (page) => {
+      if (session) await page.waitForFunction(() => /2,310/.test(document.getElementById('walletAmt').textContent), null, { timeout: 8000 });
+      else await page.waitForSelector('#proPractise', { state: 'attached', timeout: 8000 });
+      await page.waitForFunction((b) => document.getElementById('proPractise').textContent === b, button, { timeout: 5000 });
+      assert.equal(await text(page, '#helpPractise'), button === 'Practise' ? 'Practise first' : button);
+      assert.equal(await page.evaluate(() => localStorage.getItem('pm-practice')), value, 'save kept');
+    });
+  }
+}
+
 // 10. practice.js doesn't load: the market and the real trade box still
 //     work (same bet maths), and every Practise entry is hidden.
 {
