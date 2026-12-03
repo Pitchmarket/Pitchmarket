@@ -23,7 +23,9 @@ const base = (over = {}) => ({
   ...over,
 });
 
+// ONLY=<text> runs just the cases whose name contains it.
 async function run(name, opts, fn, allow = /^$/) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
   const { page, errors, browser, calls } = await openPage(URL_, opts);
   try {
     await fn(page, calls);
@@ -277,6 +279,39 @@ await run('phone', { viewport: PHONE, routes: base() }, async (page) => {
       assert.equal(g.state.day, 0);
     });
   }
+}
+
+// 10. practice.js doesn't load: the market and the real trade box still
+//     work (same bet maths), and every Practise entry is hidden.
+{
+  const BRENTFORD = 'aaaaaaaa-0000-0000-0000-000000000001';
+  const routes = base({
+    teams: () => [{ id: BRENTFORD, name: 'Brentford', league: 'epl', league_label: 'Premier League', tier: 'EPL', price: 70, chg: 0, league_order: 1, closed: false, ucl_stage: null }],
+    holdings: () => [], trades: () => [], watchlist: () => [], notifications: () => [],
+  });
+  await run('practice.js missing', {
+    routes, session: USER, storage: { 'pm-help': 'on' },
+    setup: (page) => page.route('**/practice.js', (r) => r.abort()),
+  }, async (page) => {
+    await page.waitForFunction(() => document.querySelectorAll('#tableBody tr:not(.sk-row)').length >= 1, null, { timeout: 8000 });
+    assert.equal(await page.evaluate(() => typeof globalThis.PitchPractice), 'undefined');
+    await page.waitForSelector('#helpOverlay.open', { timeout: 8000 });
+    assert.equal(await page.isVisible('#helpPractise'), false, 'no Practise first');
+    assert.equal(await page.isVisible('#helpDone'), true);
+    await page.click('#helpDone');
+    assert.equal(await page.isVisible('#proPractise'), false, 'no Practise in Go Pro');
+    assert.equal(await page.isVisible('#namePractise'), false, 'no Practise in the account box');
+    assert.deepEqual(await page.evaluate(() => betPreview({ direction: 'down', stake: 100, entry: 70, target: 60, stop: 85 })),
+      { targetPayout: 128.57, bonus: 14.29, stopPayout: 78.57, fee: 10.71, valueNow: 100 });
+    await page.evaluate((id) => openTrade(id, 'Brentford', '70'), BRENTFORD);
+    await page.waitForSelector('#tradeOverlay.open', { timeout: 8000 });
+    await page.click('#tabBet');
+    await page.fill('#betStake', '100');
+    await page.fill('#betTarget', '60');
+    await page.fill('#betStop', '85');
+    const preview = await text(page, '#betPreview');
+    for (const n of ['+28.57', '+14.29', '−21.43', '10.71']) assert.ok(preview.replace(/\s/g, '').includes(n), n + ' in ' + preview);
+  }, /practice\.js|ERR_FAILED/);
 }
 
 console.log('ok');

@@ -1,6 +1,7 @@
 // Browser test harness: opens a page in headless Chromium with CDN scripts and
 // Supabase calls stubbed. Usage: const { page, errors, calls, browser } = await openPage(url, { routes, session, viewport, storage })
 // storage: localStorage items set before the page's own scripts run.
+// setup: async (page, context) => {} run before the page is opened (e.g. extra routes).
 // A route handler may return withStatus(code, body) to reply with another HTTP status.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,7 +38,7 @@ export function makeSession(s) {
   };
 }
 
-export async function openPage(url, { routes = {}, session = null, viewport = { width: 1280, height: 900 }, storage = {}, timezoneId } = {}) {
+export async function openPage(url, { routes = {}, session = null, viewport = { width: 1280, height: 900 }, storage = {}, timezoneId, setup } = {}) {
   const { chromium } = await loadPlaywright();
   const browser = await chromium.launch();
   const context = await browser.newContext(timezoneId ? { viewport, timezoneId } : { viewport });
@@ -82,6 +83,7 @@ export async function openPage(url, { routes = {}, session = null, viewport = { 
     return json(route, []);
   });
 
+  if (setup) await setup(page, context);
   await page.goto(url);
   page.close_ = () => browser.close();
   return { page, errors, calls, browser };
