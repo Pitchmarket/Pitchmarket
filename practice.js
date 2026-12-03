@@ -199,8 +199,148 @@
     };
   }
 
+  // ---------- A random season ----------
+
+  // A small deterministic random source (mulberry32), for tests and replays.
+  function seededRandom(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const CLUBS = 8, MATCHDAYS = 5;
+  const HOME_EDGE = 0.08;   // in strength units (strength runs 0–1)
+
+  // Picks from `weights` (an array of relative weights) and returns the index.
+  function pickWeighted(rand, weights) {
+    let r = rand() * weights.reduce((t, w) => t + w, 0);
+    for (let i = 0; i < weights.length; i++) { r -= weights[i]; if (r < 0) return i; }
+    return weights.length - 1;
+  }
+
+  // A club key from its name: its letters, lowercased and without accents,
+  // made unique with a letter suffix when needed.
+  function clubKey(name, taken) {
+    const base = name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '') || 'club';
+    let key = base;
+    for (let i = 0; taken.has(key); i++) key = base + String.fromCharCode(97 + (i % 26)).repeat(Math.floor(i / 26) + 1);
+    taken.add(key);
+    return key;
+  }
+
+  // The first MATCHDAYS rounds of a round-robin (circle method) over the clubs
+  // in the order given: no pairing repeats and every club plays once a round.
+  // Each fixture's home side is the club with fewer home games so far (a coin
+  // toss on a tie), so home and away stay mixed.
+  function drawFixtures(keys, rand) {
+    const ring = keys.slice(1), homeGames = Object.fromEntries(keys.map((k) => [k, 0]));
+    const rounds = [];
+    for (let r = 0; r < MATCHDAYS; r++) {
+      const order = [keys[0], ...ring];
+      const pairs = [];
+      for (let i = 0; i < CLUBS / 2; i++) pairs.push([order[i], order[CLUBS - 1 - i]]);
+      rounds.push(pairs.map(([x, y]) => {
+        const xHome = homeGames[x] < homeGames[y] || (homeGames[x] === homeGames[y] && rand() < 0.5);
+        const [home, away] = xHome ? [x, y] : [y, x];
+        homeGames[home]++;
+        return { home, away };
+      }));
+      ring.unshift(ring.pop());
+    }
+    return rounds;
+  }
+
+  // A result from the strength gap plus a small home edge: draws about a
+  // quarter of the time, fewer when the sides are far apart; the stronger side
+  // wins more often but not always. Scores 0–5 per side.
+  function playResult(rand, homeStrength, awayStrength) {
+    const gap = homeStrength - awayStrength + HOME_EDGE;
+    const pDraw = 0.3 * (1 - 0.4 * Math.min(1, Math.abs(gap)));
+    const pHome = (1 - pDraw) / (1 + Math.exp(-3 * gap));
+    const r = rand();
+    if (r >= pHome && r < pHome + pDraw) {
+      const g = pickWeighted(rand, [30, 40, 22, 8]);
+      return [g, g];
+    }
+    const loser = pickWeighted(rand, [45, 35, 15, 5]);
+    const winner = Math.min(5, loser + 1 + pickWeighted(rand, [50, 30, 15, 5]));
+    return r < pHome ? [winner, loser] : [loser, winner];
+  }
+
+  // Price moves in the real game's style: judged by whether the result was
+  // expected from the current prices, amplified a little by the margin, never
+  // mirror images, with a little randomness. Winners gain at least 0.5%,
+  // losers lose at least 0.5%, draws stay within ±2%.
+  function priceMoves(rand, score, homePrice, awayPrice) {
+    const [h, a] = score;
+    const noise = () => 0.85 + 0.3 * rand();
+    if (h === a) {
+      // The cheaper side gains a little, the dearer side loses a little.
+      const gap = Math.min(1, Math.abs(Math.log(homePrice / awayPrice)) / Math.log(4));
+      const tilt = homePrice === awayPrice ? 0 : 0.2 + 1.2 * gap;
+      const jitter = () => (rand() - 0.5) * 0.6;
+      const homeSign = homePrice < awayPrice ? 1 : -1;
+      const clampDraw = (x) => round2(Math.max(-2, Math.min(2, x))) || 0;   // never -0, which JSON loses
+      return [clampDraw(homeSign * tilt + jitter()), clampDraw(-homeSign * tilt + jitter())];
+    }
+    const homeWon = h > a;
+    const [winnerPrice, loserPrice] = homeWon ? [homePrice, awayPrice] : [awayPrice, homePrice];
+    const gap = Math.min(1, Math.abs(Math.log(winnerPrice / loserPrice)) / Math.log(4));
+    const upset = winnerPrice < loserPrice;
+    const margin = 1 + 0.12 * (Math.abs(h - a) - 1);
+    const up = upset ? 4 + 8 * gap : 1 + 3 * (1 - gap);
+    const down = upset ? 3 + 5 * gap : 1.5 + 2 * (1 - gap);
+    const winner = round2(Math.min(20, Math.max(0.5, up * margin * noise())));
+    const loser = round2(-Math.min(20, Math.max(0.5, down * margin * noise())));
+    return homeWon ? [winner, loser] : [loser, winner];
+  }
+
+  // A brand-new season of CLUBS clubs drawn from `clubPool` and MATCHDAYS
+  // matchdays, using only `rand` for randomness. Each club has a hidden
+  // strength that sets both its starting price and its odds; the strength is
+  // not in the result, which is plain JSON in the shape playMatchday plays.
+  function generateSeason(clubPool, rand = Math.random) {
+    const pool = [...new Set(clubPool)];
+    if (pool.length < CLUBS) throw new Error('A season needs at least ' + CLUBS + ' different club names');
+    for (let i = 0; i < CLUBS; i++) {
+      const j = i + Math.floor(rand() * (pool.length - i));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const taken = new Set(), strength = {}, prices = {};
+    const clubs = pool.slice(0, CLUBS).map((name) => {
+      const key = clubKey(name, taken);
+      strength[key] = rand();
+      const price = round2(Math.max(10, Math.min(120, 10 + 110 * strength[key] + (rand() - 0.5) * 16)));
+      prices[key] = price;
+      return { key, name, price };
+    });
+
+    const matchdays = drawFixtures(clubs.map((c) => c.key), rand).map((pairs) => {
+      const fixtures = pairs.map(({ home, away }) => {
+        const score = playResult(rand, strength[home], strength[away]);
+        const [hm, am] = priceMoves(rand, score, prices[home], prices[away]);
+        return { home, away, score, moves: { [home]: hm, [away]: am } };
+      });
+      // Move prices as playMatchday will, so the next matchday judges upsets
+      // by the prices players will see.
+      for (const f of fixtures) {
+        for (const [club, pct] of Object.entries(f.moves)) prices[club] = Math.max(0.01, round2(prices[club] * (1 + pct / 100)));
+      }
+      return { fixtures };
+    });
+
+    const id = Array.from({ length: 8 }, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(rand() * 36)]).join('');
+    return { id, clubs, matchdays };
+  }
+
   globalThis.PitchPractice = {
     round2, betValue, betBonus, betFee, levelHit,
     newGame, buy, sell, placeBet, cashOut, playMatchday, value, summary,
+    seededRandom, generateSeason,
   };
 })();
