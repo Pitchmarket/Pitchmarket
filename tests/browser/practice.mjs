@@ -248,4 +248,35 @@ await run('phone', { viewport: PHONE, routes: base() }, async (page) => {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('pm-practice')).state.bets[0].open === false);
 });
 
+// 7. A saved game that can't be resumed (partial, an old save without a
+//    version, not JSON): cleared, a message, and Practise starts a new game.
+{
+  const good = await (async () => {
+    globalThis.PitchPractice || await import('../../practice.js');
+    const pool = Array.from({ length: 8 }, (_, i) => 'Club ' + i);
+    const scenario = PitchPractice.generateSeason(pool, PitchPractice.seededRandom(7));
+    return { scenario, state: PitchPractice.newGame(scenario) };
+  })();
+  const bad = {
+    partial: JSON.stringify({ scenario: { clubs: [{ key: 'a', name: 'A', price: 5 }], matchdays: [{ fixtures: [] }] }, state: { prices: { a: 5 } } }),
+    'no version': JSON.stringify(good),
+    'not JSON': '{oops',
+  };
+  for (const [label, value] of Object.entries(bad)) {
+    await run('saved game ' + label, { routes: base(), storage: { 'pm-practice': value } }, async (page) => {
+      await page.waitForSelector('#proPractise', { state: 'attached', timeout: 8000 });
+      assert.equal(await text(page, '#proPractise'), 'Practise', 'not offered as Continue practice');
+      await page.evaluate(() => document.getElementById('proPractise').click());
+      await page.waitForSelector('#pvNotice', { timeout: 5000 });
+      assert.equal(await text(page, '#pvNotice p'), "Your saved practice game couldn't be opened.");
+      assert.equal(await page.evaluate(() => localStorage.getItem('pm-practice')), null, 'cleared');
+      await page.click('#pvNew');
+      await waitOpen(page);
+      const g = await page.evaluate(() => JSON.parse(localStorage.getItem('pm-practice')));
+      assert.equal(g.v, 1);
+      assert.equal(g.state.day, 0);
+    });
+  }
+}
+
 console.log('ok');

@@ -5107,14 +5107,49 @@ let pvAllowance = null;     // my_practice(): { left, limit }, or { missing:true
 function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
 function lsSet(k, v){ try { if(v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){} }
 
-function savedPractice(){
-  try {
-    const g = JSON.parse(lsGet(PRACTICE_KEY));
-    if(g && g.scenario && Array.isArray(g.scenario.clubs) && Array.isArray(g.scenario.matchdays) && g.state && g.state.prices) return g;
-  } catch(e){}
-  return null;
+const PRACTICE_SAVE_VERSION = 1;
+// Whether a saved game has the full shape this page plays: anything else
+// (an older save, a partial or edited one) is not resumed.
+function validPracticeGame(g){
+  const obj = (o)=> !!o && typeof o === 'object' && !Array.isArray(o);
+  const num = (n)=> typeof n === 'number' && Number.isFinite(n);
+  if(!obj(g) || g.v !== PRACTICE_SAVE_VERSION || !obj(g.scenario) || !obj(g.state)) return false;
+  const { scenario: sc, state: st } = g;
+  if(!Array.isArray(sc.clubs) || sc.clubs.length < 2 || !Array.isArray(sc.matchdays) || !sc.matchdays.length) return false;
+  if(st.scenarioId !== sc.id || !num(st.coins) || !Number.isInteger(st.day) || st.day < 0 || st.day > sc.matchdays.length) return false;
+  if(!obj(st.prices) || !obj(st.shares) || !Array.isArray(st.bets) || !Array.isArray(st.log) || !Number.isInteger(st.nextBetId)) return false;
+  const keys = new Set();
+  for(const c of sc.clubs){
+    if(!obj(c) || typeof c.key !== 'string' || typeof c.name !== 'string' || !num(st.prices[c.key]) || !Number.isInteger(st.shares[c.key])) return false;
+    keys.add(c.key);
+  }
+  for(const md of sc.matchdays){
+    if(!obj(md) || !Array.isArray(md.fixtures)) return false;
+    for(const f of md.fixtures){
+      if(!obj(f) || !keys.has(f.home) || !keys.has(f.away) || !Array.isArray(f.score) || f.score.length !== 2 || !f.score.every(Number.isInteger) || !obj(f.moves)) return false;
+      if(!num(f.moves[f.home]) || !num(f.moves[f.away])) return false;
+    }
+  }
+  for(const b of st.bets){
+    if(!obj(b) || !Number.isInteger(b.id) || !keys.has(b.club) || (b.direction !== 'up' && b.direction !== 'down') || !num(b.stake) || !num(b.entry) || typeof b.open !== 'boolean') return false;
+    if((b.target != null && !num(b.target)) || (b.stop != null && !num(b.stop))) return false;
+  }
+  for(const e of st.log){
+    if(!obj(e)) return false;
+    if(e.type === 'matchday' && (!Number.isInteger(e.day) || !Array.isArray(e.results) || !Array.isArray(e.settled))) return false;
+  }
+  return true;
 }
-function savePractice(){ lsSet(PRACTICE_KEY, JSON.stringify(pvGame)); practiceButtons(); }
+// The saved game: { game } when it can be resumed, { bad: true } when
+// something is saved but can't be, null when nothing is saved.
+function readSavedPractice(){
+  const raw = lsGet(PRACTICE_KEY);
+  if(raw == null) return null;
+  try { const g = JSON.parse(raw); if(validPracticeGame(g)) return { game: g }; } catch(e){}
+  return { bad: true };
+}
+function savedPractice(){ const r = readSavedPractice(); return r && r.game ? r.game : null; }
+function savePractice(){ lsSet(PRACTICE_KEY, JSON.stringify({ v: PRACTICE_SAVE_VERSION, scenario: pvGame.scenario, state: pvGame.state })); practiceButtons(); }
 function clearPractice(){ pvGame = null; lsSet(PRACTICE_KEY, null); practiceButtons(); }
 const practiceOver = (g)=> g.state.day >= g.scenario.matchdays.length;
 
@@ -5161,8 +5196,13 @@ async function practiceClubPool(){
 // before start_practice, so a failed load never uses up a game.
 async function openPractice(){
   if(pvStarting) return;
-  const saved = savedPractice();
-  if(saved){ pvGame = saved; showPracticeView(); renderPractice(); return; }
+  const saved = readSavedPractice();
+  if(saved && saved.game){
+    pvGame = saved.game;
+    try { showPracticeView(); renderPractice(); return; }
+    catch(e){ clearPractice(); return practiceNotice('broken'); }
+  }
+  if(saved && saved.bad){ clearPractice(); return practiceNotice('broken'); }
   pvStarting = true;
   try {
     let session = currentSession;
@@ -5221,6 +5261,9 @@ function practiceNotice(kind, data){
     const limit = (pvAllowance && pvAllowance.limit) || PRACTICE_LIMITS[planTier()] || 1;
     html = '<p>You\'ve used your practice game'+(limit === 1 ? '' : 's')+' this week (resets '+escapeHtml(practiceResetDay(data && data.resets))+'). Pro gets 5 a week, Ultimate 10.</p>'+
       '<div class="pv-actions"><a href="#pro" class="m-btn primary pv-gopro">Go Pro</a></div>';
+  } else if(kind === 'broken'){
+    html = '<p>Your saved practice game couldn\'t be opened.</p>'+
+      '<div class="pv-actions"><button type="button" class="m-btn primary" id="pvNew">Practise</button></div>';
   } else if(kind === 'missing'){
     html = '<p>Practice isn\'t available yet.</p>';
   } else {
@@ -5343,7 +5386,7 @@ function pvPositionsHtml(){
     const price = s.prices[b.club];
     const levels = b.target != null ? ' · target '+coin(b.target)+', stop '+coin(b.stop) : '';
     rows.push('<li><div class="pv-pos">'+pvNameHtml(b.club)+'<small>'+pvDirName(b.direction)+' · stake '+coin(b.stake, 0)+' · now '+coin(PitchPractice.betValue(b.direction, b.stake, b.entry, price))+levels+'</small></div>'+
-      '<button type="button" class="pv-cashout" data-bet="'+b.id+'">Cash out '+coin(pvCashOutValue(b, price))+'</button></li>');
+      '<button type="button" class="pv-cashout" data-bet="'+escapeHtml(Number(b.id))+'">Cash out '+coin(pvCashOutValue(b, price))+'</button></li>');
   }
   return '<section class="pv-card" id="pvPositions"><h3>Your shares and bets</h3><div class="m-msg" id="pvPosMsg" role="status"></div>'+
     (rows.length ? '<ul class="pv-list">'+rows.join('')+'</ul>' : '<p class="pv-sub">No shares or bets yet.</p>')+'</section>';
@@ -5353,7 +5396,7 @@ function pvResultsHtml(md){
   const s = pvGame.state;
   const res = md.results.map(r => {
     const team = (k)=> '<span class="pv-team">'+pvNameHtml(k)+'<span class="pv-mv">'+pvPct(r.moves[k])+'</span></span>';
-    return '<li class="pv-res">'+team(r.home)+'<b class="pv-score">'+r.score[0]+'–'+r.score[1]+'</b>'+team(r.away)+'</li>';
+    return '<li class="pv-res">'+team(r.home)+'<b class="pv-score">'+escapeHtml(Number(r.score[0]))+'–'+escapeHtml(Number(r.score[1]))+'</b>'+team(r.away)+'</li>';
   }).join('');
   const settled = md.settled.map(x => {
     const b = s.bets.find(b => b.id === x.betId);
@@ -5414,6 +5457,7 @@ document.getElementById('pvBody').addEventListener('click', (e)=>{
   if(t.id === 'pvSignup'){ closePracticeView(); openAuth(); if(authMode === 'signin') document.getElementById('authToggle').click(); return; }
   if(t.classList.contains('pv-gopro')){ closePracticeView(); return; }   // the link scrolls to Go Pro
   if(t.id === 'pvAgain'){ clearPractice(); openPractice(); return; }
+  if(t.id === 'pvNew'){ openPractice(); return; }
   if(t.id === 'pvStart'){
     clearPractice(); closePracticeView();
     document.getElementById('explorer').scrollIntoView();
