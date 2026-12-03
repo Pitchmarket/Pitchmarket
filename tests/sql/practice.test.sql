@@ -78,6 +78,42 @@ do $$ declare r jsonb; begin
 end $$;
 reset role;
 
+-- The week boundary: a calendar UK week, not a rolling 7 days. The week
+-- start is computed the same way as in the functions, so this holds on any
+-- weekday. One minute before it is (almost always) well within the last 7
+-- days, yet must not count; one minute after it (or now, if that is
+-- earlier) must.
+insert into auth.users (id, email) values ('c4000000-0000-0000-0000-000000000004', 'pweek@example.com');
+do $$ declare
+  ws timestamptz := date_trunc('week', now() at time zone 'Europe/London') at time zone 'Europe/London';
+begin
+  insert into public.practice_games (user_id, started_at)
+  values ('c4000000-0000-0000-0000-000000000004', ws - interval '1 minute');
+  assert ws - interval '1 minute' > now() - interval '7 days'
+    or extract(isodow from now() at time zone 'Europe/London') = 7, 'boundary game is inside a rolling 7 days';
+end $$;
+set role authenticated;
+do $$ declare r jsonb; begin
+  perform pg_temp.as_user(4);
+  r := public.my_practice();
+  assert (r ->> 'used')::int = 0 and (r ->> 'left')::int = 1, 'game just before Monday 00:00 does not count: ' || r;
+end $$;
+reset role;
+do $$ declare
+  ws timestamptz := date_trunc('week', now() at time zone 'Europe/London') at time zone 'Europe/London';
+begin
+  insert into public.practice_games (user_id, started_at)
+  values ('c4000000-0000-0000-0000-000000000004', least(ws + interval '1 minute', now()));
+end $$;
+set role authenticated;
+do $$ declare r jsonb; begin
+  perform pg_temp.as_user(4);
+  r := public.my_practice();
+  assert (r ->> 'used')::int = 1 and (r ->> 'left')::int = 0, 'game just after Monday 00:00 counts: ' || r;
+  assert not (public.start_practice() ->> 'ok')::boolean, 'and blocks a free player';
+end $$;
+reset role;
+
 -- Signed out, anon, and direct table access.
 set role authenticated;
 do $$ declare e text; begin
