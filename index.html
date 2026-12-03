@@ -391,6 +391,7 @@ button.mc-item:focus-visible{ outline:2px solid var(--accent); outline-offset:-2
 .help-item p{ font-size:13px; color:var(--steel); line-height:1.5; }
 .help-item b{ color:var(--chalk); }
 .help-foot{ display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+.help-btns{ display:flex; gap:10px; flex-wrap:wrap; }
 .help-toggle{ display:flex; align-items:center; gap:8px; font-size:13px; color:var(--steel); cursor:pointer; }
 .help-toggle input{ width:16px; height:16px; accent-color:var(--accent); }
 .ka-signin{ background:var(--accent-fill); color:var(--on-accent); border:none; border-radius:var(--r-sm); padding:10px 18px; font-weight:700; font-size:13.5px; cursor:pointer; }
@@ -669,6 +670,81 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .qty-step:hover{ border-color:var(--accent); }
 .trade-cost{ display:flex; justify-content:space-between; font-size:13px; color:var(--steel); margin:12px 0 4px; }
 .trade-cost b{ color:var(--chalk); font-family:var(--font-mono); }
+
+/* ===== Practice games: a full-screen view over the site ===== */
+.practice-view{ position:fixed; inset:0; z-index:110; display:none; background:var(--page-bg); color:var(--chalk); overflow-y:auto; overflow-x:hidden; }
+.practice-view.open{ display:block; }
+body.pv-lock{ overflow:hidden; }
+.pv-bar{ position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 20px; background:var(--gilt-fill); color:var(--on-gilt); }
+.pv-tag{ font-family:var(--font-mono); font-size:13px; font-weight:700; letter-spacing:.08em; }
+.pv-exit{ background:none; border:1px solid currentColor; color:inherit; border-radius:var(--r-sm); padding:8px 16px; min-height:40px; font:inherit; font-weight:700; font-size:13.5px; cursor:pointer; }
+.pv-body{ max-width:1000px; margin:0 auto; padding:20px 20px calc(40px + env(safe-area-inset-bottom)); }
+.pv-stats{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-bottom:16px; }
+.pv-stat{ background:var(--panel); border:1px solid var(--border); border-radius:var(--r-md); padding:10px 12px; min-width:0; overflow:hidden; }
+.pv-stat > span{ display:block; font-size:11px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px; }
+.pv-stat b{ font-family:var(--font-mono); font-size:17px; font-weight:700; white-space:nowrap; }
+.pv-stat b.pv-wrap{ white-space:normal; overflow-wrap:anywhere; font-family:var(--font-body); font-size:14px; }
+.pv-amt{ white-space:nowrap; font-family:var(--font-mono); }
+.pv-stat small{ font-family:var(--font-mono); font-size:12px; margin-left:4px; }
+.pv-grid{ display:grid; grid-template-columns:minmax(0, 1.5fr) minmax(0, 1fr); gap:16px; align-items:start; }
+.pv-col{ display:grid; gap:16px; min-width:0; }
+.pv-card{ background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:14px 16px; min-width:0; box-shadow:var(--shadow); }
+.pv-card h3{ font-family:var(--font-body); font-size:15px; font-weight:700; text-transform:none; letter-spacing:0; margin:0 0 8px; }
+.pv-sub{ font-size:12.5px; color:var(--steel); margin:0 0 8px; }
+.pv-club{ border-top:1px solid var(--border-soft); }
+.pv-club:first-of-type{ border-top:none; }
+.pv-club-head{ display:grid; grid-template-columns:minmax(0, 1fr) auto 68px; align-items:center; gap:10px; width:100%; min-height:44px; padding:8px 2px; background:none; border:none; color:inherit; font:inherit; font-size:14px; text-align:left; cursor:pointer; }
+.pv-club-head:hover .pv-name, .pv-club.open .pv-name{ color:var(--accent); }
+.pv-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pv-price{ font-family:var(--font-mono); font-size:13.5px; white-space:nowrap; }
+.pv-chg{ font-family:var(--font-mono); font-size:12.5px; text-align:right; white-space:nowrap; color:var(--steel); }
+.practice-view .up{ color:var(--surge); }
+.practice-view .down{ color:var(--drop); }
+.pv-panel{ background:var(--bg); border:1px solid var(--border-soft); border-radius:var(--r-md); padding:12px; margin:0 0 10px; }
+.pv-panel .trade-tabs{ margin-bottom:12px; }
+.pv-held{ font-size:12px; color:var(--steel); margin:0 0 10px; }
+.pv-list{ list-style:none; margin:0; padding:0; }
+.pv-list li{ display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border-soft); font-size:13.5px; min-width:0; }
+.pv-list li:first-child{ border-top:none; }
+.pv-pos{ flex:1; min-width:0; }
+.pv-pos .pv-name{ display:block; }
+.pv-pos small{ display:block; font-size:12px; color:var(--steel); overflow-wrap:anywhere; }
+.pv-cashout{ flex:none; background:none; border:1px solid var(--border); border-radius:var(--r-sm); color:var(--chalk); padding:7px 10px; min-height:38px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.pv-cashout:hover{ border-color:var(--accent); }
+.pv-fixture{ display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); gap:8px; padding:7px 0; border-top:1px solid var(--border-soft); font-size:13.5px; }
+.pv-fixture:first-child{ border-top:none; }
+.pv-fixture .pv-name:last-child, .pv-res .pv-team:last-child{ text-align:right; }
+.pv-vs{ color:var(--steel-dim); font-size:12px; }
+.pv-list li.pv-res{ display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--border-soft); font-size:13.5px; }
+.pv-list li.pv-res:first-child{ border-top:none; }
+.pv-team{ min-width:0; }
+.pv-team .pv-name{ display:block; }
+.pv-mv{ font-family:var(--font-mono); font-size:12px; }
+.pv-score{ font-family:var(--font-mono); font-size:16px; font-weight:700; }
+.pv-settled{ font-size:13px; color:var(--chalk); margin:10px 0 0; padding:8px 10px; border-radius:var(--r-sm); background:var(--panel2); overflow-wrap:anywhere; }
+.pv-summary-grid{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin:8px 0 14px; }
+.pv-actions{ display:flex; gap:10px; flex-wrap:wrap; }
+.pv-actions .m-btn{ width:auto; flex:1 1 160px; margin:0; }
+.pv-notice{ max-width:520px; margin:40px auto; text-align:center; }
+.pv-notice p{ font-size:16px; line-height:1.5; margin:0 0 10px; }
+.pv-notice a{ color:var(--accent); font-weight:700; }
+.pv-notice .pv-actions{ justify-content:center; margin-top:16px; }
+.pv-play{ margin-top:12px; }
+@media(max-width:760px){
+  .pv-grid{ grid-template-columns:minmax(0, 1fr); }
+  .pv-body{ padding:16px 16px calc(32px + env(safe-area-inset-bottom)); }
+  .pv-bar{ padding:8px 16px; }
+  .pv-stats{ gap:6px; }
+  .pv-stat{ padding:8px; }
+  .pv-stat b{ font-size:14px; }
+  .pv-club-head{ grid-template-columns:minmax(0, 1fr) auto 58px; gap:8px; }
+}
+/* The Practise entry point under the Go Pro cards. */
+.pro-practice{ display:flex; align-items:center; justify-content:space-between; gap:12px 20px; flex-wrap:wrap; margin-top:20px; padding:16px 20px; border:1px dashed var(--border); border-radius:var(--r-md); }
+.pro-practice p{ font-size:13.5px; color:var(--steel); margin:0; flex:1 1 260px; }
+.pro-practice b{ color:var(--chalk); }
+.pro-practice small{ display:block; margin-top:4px; font-size:12px; color:var(--steel-dim); }
+.pro-practice button.pro-btn{ width:auto; padding:11px 22px; }
 .config-banner{ background:color-mix(in srgb, var(--gilt) 10%, transparent); border-bottom:1px solid var(--gilt); color:var(--gilt); font-size:12.5px; padding:10px 44px; text-align:center; display:none; }
 
 /* ===== Portfolio ===== */
@@ -1852,6 +1928,10 @@ html{ scroll-padding-top:56px; }
     <div class="sec-desc" id="proDesc">Pro never touches your buying power or your leaderboard standing — it's ad-free browsing and sharper data, nothing else.</div>
   </div>
   <div class="pro-grid" id="proGrid"></div>
+  <div class="pro-practice">
+    <p><b>Practice games.</b> Try Buy, Sell, Under and Over in a made-up mini-season with pretend coins.<small id="proPractiseNote"></small></p>
+    <button type="button" class="pro-btn ghost" id="proPractise">Practise</button>
+  </div>
   <p class="plan-test-note mono" id="planTestNote" style="display:none;"></p>
   <p class="plan-manage"><a class="manage-sub" id="proManageLink" href="#" target="_blank" rel="noopener" style="display:none;">Manage subscription</a></p>
 </section>
@@ -1932,7 +2012,10 @@ html{ scroll-padding-top:56px; }
     </div>
     <div class="help-foot">
       <label class="help-toggle"><input type="checkbox" id="helpShowAgain" checked> Show this every time I open PitchMarket</label>
-      <button class="m-btn primary" id="helpDone" style="width:auto; margin:0; padding:10px 22px;">Let's play</button>
+      <span class="help-btns">
+        <button class="m-btn ghost" id="helpPractise" type="button" style="width:auto; margin:0; padding:10px 22px;">Practise first</button>
+        <button class="m-btn primary" id="helpDone" style="width:auto; margin:0; padding:10px 22px;">Start playing</button>
+      </span>
     </div>
   </div>
 </div>
@@ -1975,6 +2058,7 @@ html{ scroll-padding-top:56px; }
       <label class="em-toggle"><span>Thursday preview<small>Around 18:00 UK time</small></span><input type="checkbox" id="emailPreview"></label>
       <div class="m-msg" id="emailMsg" role="status"></div>
     </div>
+    <button class="m-btn ghost" id="namePractise" type="button" style="margin-top:16px;">Practise</button>
     <button class="m-btn" id="nameSignOut" type="button" style="margin-top:16px;">Sign out</button>
   </div>
 </div>
@@ -2041,6 +2125,15 @@ html{ scroll-padding-top:56px; }
   </div>
 </div>
 
+
+<!-- Practice games: a pretend-coin mini-season, drawn by renderPractice() -->
+<div class="practice-view" id="practiceView" role="dialog" aria-modal="true" aria-label="Practice game">
+  <div class="pv-bar">
+    <span class="pv-tag">PRACTICE · pretend coins</span>
+    <button type="button" class="pv-exit" id="pvExit">Exit</button>
+  </div>
+  <div class="pv-body" id="pvBody"></div>
+</div>
 
 <!-- Libraries load at the end of the page, so it draws before they arrive. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
@@ -2508,18 +2601,18 @@ let siteContent = {
 // What each plan includes. Fixed here (not in admin) so the cards only
 // list things that exist; soon:true marks a feature from a later release.
 const PRO_FEATS = [
-  {t:'No ads'}, {t:'5 watchlist slots'}, {t:'Price alerts'},
+  {t:'No ads'}, {t:'5 watchlist slots'}, {t:'Price alerts'}, {t:'5 practice games a week'},
   {t:'Private leagues: create one and invite your mates'},
   {t:'Portfolio history', soon:true}, {t:'Pro skins'}, {t:'Pro badge'},
 ];
 const ULTIMATE_FEATS = [
-  {t:'Everything in Pro'}, {t:'15 watchlist slots'}, {t:'Kickabout archive', soon:true},
+  {t:'Everything in Pro'}, {t:'15 watchlist slots'}, {t:'10 practice games a week'}, {t:'Kickabout archive', soon:true},
   {t:'Weekly AI recap', soon:true}, {t:'Compare charts', soon:true},
   {t:'League branding'}, {t:'Ultimate badge'},
 ];
 const PLAN_CARDS = [
   { key:'free', tier:'free', name:'Free', admin:['free'], price:'$0', period:'/mo',
-    feats:[{t:'Trading, leaderboard, Daily Kickabout and every chart'}, {t:'Season Wrapped', soon:true}, {t:'2 watchlist slots'}, {t:'Ads'}] },
+    feats:[{t:'Trading, leaderboard, Daily Kickabout and every chart'}, {t:'Season Wrapped', soon:true}, {t:'2 watchlist slots'}, {t:'1 practice game a week'}, {t:'Ads'}] },
   { key:'pro_monthly', tier:'pro', name:'Pro', admin:['pro','pro monthly'], price:'$1.99', period:'/mo', feats:PRO_FEATS },
   { key:'pro_yearly', tier:'pro', name:'Pro yearly', admin:['pro annual','pro yearly'], price:'$20', period:'/yr', feats:PRO_FEATS },
   { key:'ultimate_monthly', tier:'ultimate', name:'Ultimate', admin:['ultimate','ultimate monthly'], price:'$4.99', period:'/mo', feats:ULTIMATE_FEATS, featured:true, badge:'Most popular' },
@@ -2887,6 +2980,7 @@ function initSupabase(){
     updateAuthUI();
     lgAuthChanged();
     emailsAuthChanged();
+    practiceAuthChanged();
     noteVisit(uid);
     if(session) refreshWallet();
     if(typeof loadKickabout === 'function'){
@@ -4872,11 +4966,15 @@ function updateBetPreview(){
   if(problem){ box.textContent = problem === OVER_NEEDS_LEVELS ? problem : ''; box.hidden = !box.textContent; return; }
 
   box.hidden = false;
-  if(f.target == null){ box.innerHTML = '<div>Each 1% the price falls adds 1% to your bet.</div>'; return; }
-  const pv = betPreview({ direction: f.direction, stake: f.stake, entry: price, target: f.target, stop: f.stop });
+  box.innerHTML = betPreviewHtml(tradeTeam.name, f, price);
+}
+// The preview of a valid bet (f: direction, stake, target, stop) on club
+// `name` at price `entry`, shown in the trade box and in practice games.
+function betPreviewHtml(name, f, entry){
+  if(f.target == null) return '<div>Each 1% the price falls adds 1% to your bet.</div>';
+  const pv = betPreview({ direction: f.direction, stake: f.stake, entry, target: f.target, stop: f.stop });
   const signed = (n)=> '<b class="'+(n >= 0 ? 'up' : 'down')+'">'+(n >= 0 ? '+' : '−')+coin(Math.abs(n))+'</b>';
-  box.innerHTML =
-    '<div>If '+escapeHtml(tradeTeam.name)+' reach <b>'+coin(f.target)+'</b>: '+signed(round2(pv.targetPayout - f.stake))+' (incl. <span class="nw">+'+coin(pv.bonus)+'</span> bonus)</div>'+
+  return '<div>If '+escapeHtml(name)+' reach <b>'+coin(f.target)+'</b>: '+signed(round2(pv.targetPayout - f.stake))+' (incl. <span class="nw">+'+coin(pv.bonus)+'</span> bonus)</div>'+
     '<div>If they reach <b>'+coin(f.stop)+'</b>: '+signed(round2(pv.stopPayout - f.stake))+'</div>'+
     '<div>Cash out early: current value − <b>'+coin(pv.fee)+'</b> fee</div>';
 }
@@ -4983,6 +5081,382 @@ document.getElementById('tradeSubmit').addEventListener('click', async ()=>{
   loadLeaderboard();
   setTimeout(closeTrade, 900);
 });
+
+// ============================================================
+// PRACTICE GAMES
+// ============================================================
+// A pretend-coin mini-season generated in the browser (practice.js) and
+// played at the player's own pace. Nothing here calls a real-money RPC or
+// touches the wallet: the database only counts games started (start_practice)
+// for the weekly limit. The game in progress is saved in the browser after
+// every action, so Continue practice resumes it without using another game.
+const PRACTICE_KEY = 'pm-practice';          // { scenario, state } of the game in progress
+const TASTER_KEY = 'pm-practice-taster';     // 'used' once a signed-out player has had their game
+const PRACTICE_START_COINS = 2000;           // as newGame() in practice.js
+const PRACTICE_LIMITS = { free:1, pro:5, ultimate:10 };
+const PRACTICE_LOAD_FAILED = "Practice couldn't load. Check your connection and try again.";
+let pvGame = null;          // the game on screen
+let pvClub = null;          // the club whose trade panel is open
+let pvTab = 'buy';          // 'buy' | 'sell' | 'bet'
+let pvDir = 'down';         // the bet direction in the panel
+let pvForm = { qty:'10', stake:'100', target:'', stop:'' };
+let pvFlash = null;         // { text, ok } shown in the panel after an action
+let pvStarting = false;
+let pvAllowance = null;     // my_practice(): { left, limit }, or { missing:true }
+
+function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function lsSet(k, v){ try { if(v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){} }
+
+function savedPractice(){
+  try {
+    const g = JSON.parse(lsGet(PRACTICE_KEY));
+    if(g && g.scenario && Array.isArray(g.scenario.clubs) && Array.isArray(g.scenario.matchdays) && g.state && g.state.prices) return g;
+  } catch(e){}
+  return null;
+}
+function savePractice(){ lsSet(PRACTICE_KEY, JSON.stringify(pvGame)); practiceButtons(); }
+function clearPractice(){ pvGame = null; lsSet(PRACTICE_KEY, null); practiceButtons(); }
+const practiceOver = (g)=> g.state.day >= g.scenario.matchdays.length;
+
+// The entry points say Continue practice while a game is saved.
+function practiceButtons(){
+  const cont = !!savedPractice();
+  document.getElementById('helpPractise').textContent = cont ? 'Continue practice' : 'Practise first';
+  for(const id of ['namePractise', 'proPractise']) document.getElementById(id).textContent = cont ? 'Continue practice' : 'Practise';
+  let note = '';
+  if(cont) note = 'Your practice game is saved: pick up where you left off.';
+  else if(!currentSession) note = lsGet(TASTER_KEY) === 'used' ? 'Sign up to practise more.' : 'One practice game free, no account needed.';
+  else if(pvAllowance && pvAllowance.missing) note = "Practice isn't available yet.";
+  else if(pvAllowance) note = pvAllowance.left + ' practice game' + (pvAllowance.left === 1 ? '' : 's') + ' left this week.';
+  document.getElementById('proPractiseNote').textContent = note;
+}
+// start_practice / my_practice not in the database yet.
+function practiceMissing(error){
+  return !!error && (error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message || ''));
+}
+async function practiceAuthChanged(){
+  pvAllowance = null;
+  practiceButtons();
+  if(!sb || !currentSession) return;
+  const uid = currentSession.user.id;
+  let data = null, error = null;
+  try { ({ data, error } = await sb.rpc('my_practice')); } catch(e){ error = e; }
+  if(!currentSession || currentSession.user.id !== uid) return;
+  if(error) pvAllowance = practiceMissing(error) ? { missing:true } : null;
+  else if(data && typeof data === 'object' && Number.isFinite(Number(data.left))) pvAllowance = { left:Number(data.left), limit:Number(data.limit) };
+  practiceButtons();
+}
+
+// The made-up club names a season is drawn from.
+async function practiceClubPool(){
+  const r = await fetch('practice/clubs.json', { cache:'no-cache' });
+  if(!r.ok) throw new Error('clubs.json: ' + r.status);
+  const pool = [...new Set((await r.json()).filter(n => typeof n === 'string' && n.trim()))];
+  if(pool.length < 8) throw new Error('clubs.json: too few clubs');
+  return pool;
+}
+
+// Continue the saved game, or start one: signed out, the taster (once per
+// browser); signed in, start_practice() counts it first. The club names load
+// before start_practice, so a failed load never uses up a game.
+async function openPractice(){
+  if(pvStarting) return;
+  const saved = savedPractice();
+  if(saved){ pvGame = saved; showPracticeView(); renderPractice(); return; }
+  pvStarting = true;
+  try {
+    let session = currentSession;
+    if(sb){ try { session = (await sb.auth.getSession()).data.session || null; } catch(e){} }
+    if(!session && lsGet(TASTER_KEY) === 'used') return practiceNotice('signup');
+    showPracticeView();
+    document.getElementById('pvBody').innerHTML = '<div class="pv-notice"><p>Drawing up a new season…</p></div>';
+    let pool;
+    try { pool = await practiceClubPool(); } catch(e){ return practiceNotice('load'); }
+    if(session){
+      let data = null, error = null;
+      try { ({ data, error } = await sb.rpc('start_practice')); } catch(e){ error = e; }
+      if(error) return practiceNotice(practiceMissing(error) ? 'missing' : 'load');
+      if(!data || data.ok !== true) return practiceNotice(data && data.ok === false ? 'none' : 'load', data);
+      if(Number.isFinite(Number(data.left))) pvAllowance = { ...(pvAllowance || {}), missing:false, left:Number(data.left) };
+    } else {
+      lsSet(TASTER_KEY, 'used');
+    }
+    const scenario = PitchPractice.generateSeason(pool, Math.random);
+    pvGame = { scenario, state: PitchPractice.newGame(scenario) };
+    pvClub = null; pvFlash = null;
+    savePractice();
+    renderPractice();
+  } finally { pvStarting = false; }
+}
+
+function showPracticeView(){
+  document.getElementById('practiceView').classList.add('open');
+  document.body.classList.add('pv-lock');
+  document.getElementById('practiceView').scrollTop = 0;
+  document.getElementById('pvExit').focus();
+}
+// Exit keeps a game in progress (Continue practice); a finished game is cleared.
+function closePracticeView(){
+  const view = document.getElementById('practiceView');
+  if(!view.classList.contains('open')) return;
+  view.classList.remove('open');
+  document.body.classList.remove('pv-lock');
+  if(pvGame && practiceOver(pvGame)) clearPractice();
+  pvGame = null;
+  practiceButtons();
+}
+
+// "Monday 7 December" from '2026-12-07'.
+function practiceResetDay(d){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || ''));
+  if(!m) return 'next Monday';
+  return new Date(Date.UTC(+m[1], m[2] - 1, +m[3])).toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long', timeZone:'UTC' });
+}
+function practiceNotice(kind, data){
+  let html;
+  if(kind === 'signup'){
+    html = '<p>Sign up to practise more.</p><p class="pv-sub">You\'ve had your free practice game. With a free account you get one every week, and you can start trading for real.</p>'+
+      '<div class="pv-actions"><button type="button" class="m-btn primary" id="pvSignup">Create a free account</button></div>';
+  } else if(kind === 'none'){
+    const limit = (pvAllowance && pvAllowance.limit) || PRACTICE_LIMITS[planTier()] || 1;
+    html = '<p>You\'ve used your practice game'+(limit === 1 ? '' : 's')+' this week (resets '+escapeHtml(practiceResetDay(data && data.resets))+'). Pro gets 5 a week, Ultimate 10.</p>'+
+      '<div class="pv-actions"><a href="#pro" class="m-btn primary pv-gopro">Go Pro</a></div>';
+  } else if(kind === 'missing'){
+    html = '<p>Practice isn\'t available yet.</p>';
+  } else {
+    html = '<p>'+escapeHtml(PRACTICE_LOAD_FAILED)+'</p>';
+  }
+  pvGame = null;
+  document.getElementById('pvBody').innerHTML = '<div class="pv-notice" id="pvNotice">'+html+'</div>';
+  showPracticeView();
+}
+
+// ----- Drawing the game -----
+const pvName = (key)=>{ const c = pvGame.scenario.clubs.find(c => c.key === key); return c ? c.name : key; };
+const pvNameHtml = (key)=> '<span class="pv-name" title="'+escapeHtml(pvName(key))+'">'+escapeHtml(pvName(key))+'</span>';
+const pvPct = (n)=> '<span class="'+(n > 0 ? 'up' : n < 0 ? 'down' : '')+'">'+(n > 0 ? '+' : n < 0 ? '−' : '')+Math.abs(n).toFixed(2)+'%</span>';
+const pvDirName = (d)=> d === 'down' ? 'Under' : 'Over';
+function pvLastMatchday(state){
+  for(let i = state.log.length - 1; i >= 0; i--) if(state.log[i].type === 'matchday') return state.log[i];
+  return null;
+}
+// What an open bet pays if cashed out now: its value less the early-exit fee.
+function pvCashOutValue(b, price){
+  return round2(Math.max(0, PitchPractice.betValue(b.direction, b.stake, b.entry, price) - PitchPractice.betFee(b.stake, b.entry, b.stop)));
+}
+
+function renderPractice(){
+  if(!pvGame) return;
+  const { scenario, state } = pvGame;
+  const days = scenario.matchdays.length, over = practiceOver(pvGame);
+  const last = pvLastMatchday(state);
+  const moves = {};
+  if(last) for(const r of last.results) Object.assign(moves, r.moves);
+  const value = PitchPractice.value(state);
+  const stats = '<div class="pv-stats">'+
+    '<div class="pv-stat"><span>Matchday</span><b id="pvDay">'+(over ? days : state.day + 1)+' of '+days+'</b></div>'+
+    '<div class="pv-stat"><span>Coins</span><b id="pvCoins">'+coin(state.coins)+'</b></div>'+
+    '<div class="pv-stat"><span>Total value</span><b id="pvValue">'+coin(value)+'</b> <small>'+pvPct(round2((value / PRACTICE_START_COINS - 1) * 100))+'</small></div>'+
+  '</div>';
+  const results = last ? pvResultsHtml(last) : '';
+  if(over){
+    document.getElementById('pvBody').innerHTML = stats + pvSummaryHtml() + results;
+    return;
+  }
+  const clubs = '<section class="pv-card"><h3>Clubs</h3><p class="pv-sub">Tap a club to trade it.</p>'+
+    scenario.clubs.map(c => {
+      const open = pvClub === c.key;
+      const chg = c.key in moves ? pvPct(moves[c.key]) : '—';
+      return '<div class="pv-club'+(open ? ' open' : '')+'" data-club="'+escapeHtml(c.key)+'">'+
+        '<button type="button" class="pv-club-head" aria-expanded="'+open+'">'+pvNameHtml(c.key)+
+        '<span class="pv-price">'+coin(state.prices[c.key])+'</span><span class="pv-chg">'+chg+'</span></button>'+
+        (open ? pvPanelHtml(c.key) : '')+
+      '</div>';
+    }).join('')+'</section>';
+  const fixtures = '<section class="pv-card" id="pvFixtures"><h3>Matchday '+(state.day + 1)+' fixtures</h3>'+
+    scenario.matchdays[state.day].fixtures.map(f => '<div class="pv-fixture">'+pvNameHtml(f.home)+'<span class="pv-vs">v</span>'+pvNameHtml(f.away)+'</div>').join('')+
+    '<button type="button" class="m-btn primary pv-play" id="pvPlay">Play matchday '+(state.day + 1)+'</button></section>';
+  document.getElementById('pvBody').innerHTML = stats + results +
+    '<div class="pv-grid"><div class="pv-col">'+clubs+'</div><div class="pv-col">'+pvPositionsHtml()+fixtures+'</div></div>';
+  pvUpdatePanel();
+}
+
+function pvPanelHtml(key){
+  const s = pvGame.state;
+  const held = s.shares[key], bet = s.bets.find(b => b.open && b.club === key);
+  const tab = (t, label, cls)=> '<button type="button" class="trade-tab pv-tab '+cls+(pvTab === t ? ' active' : '')+'" data-tab="'+t+'">'+label+'</button>';
+  const heldLine = [held ? held + ' share' + (held === 1 ? '' : 's') + ' held' : '', bet ? pvDirName(bet.direction) + ' bet open' : ''].filter(Boolean).join(' · ');
+  let form;
+  if(pvTab === 'bet' && bet){
+    // One open bet per club: say so in place of the form, as the trade box does.
+    form = '<p class="pv-sub">You already have a bet on this club. Cash it out under Your shares and bets to place another.</p>';
+  } else if(pvTab === 'bet'){
+    const under = pvDir === 'down', p = s.prices[key].toFixed(2);
+    form = '<div class="bet-dirs"><button type="button" class="trade-tab'+(under ? ' active sell' : '')+'" id="pvUnder">Under</button>'+
+      '<button type="button" class="trade-tab'+(under ? '' : ' active buy')+'" id="pvOver">Over</button></div>'+
+      '<div class="m-field"><label for="pvStake">Stake (coins)</label><input id="pvStake" type="number" min="1" step="1" inputmode="numeric" value="'+escapeHtml(pvForm.stake)+'"></div>'+
+      '<div class="bet-levels">'+
+        '<div class="m-field"><label for="pvTarget">'+(under ? 'Target (optional)' : 'Target')+'</label><input id="pvTarget" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="'+(under ? 'below ' : 'above ')+p+'" value="'+escapeHtml(pvForm.target)+'"></div>'+
+        '<div class="m-field"><label for="pvStop">'+(under ? 'Stop (optional)' : 'Stop')+'</label><input id="pvStop" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="'+(under ? 'above ' : 'below ')+p+'" value="'+escapeHtml(pvForm.stop)+'"></div>'+
+      '</div><div class="bet-preview" id="pvPreview" hidden></div>'+
+      '<p class="bet-note">Prices move after matches, so a level can be passed: it pays at the new price.</p>'+
+      '<button type="button" class="m-btn primary" id="pvDo">Confirm '+pvDirName(pvDir)+' bet</button>';
+  } else {
+    form = '<div class="m-field"><label for="pvQty">Quantity</label><input id="pvQty" type="number" min="1" step="1" inputmode="numeric" value="'+escapeHtml(pvForm.qty)+'"></div>'+
+      '<div class="trade-cost"><span>Estimated total</span><b id="pvCost"></b></div>'+
+      '<button type="button" class="m-btn primary" id="pvDo">Confirm '+(pvTab === 'buy' ? 'Buy' : 'Sell')+'</button>';
+  }
+  const flash = pvFlash ? ' '+(pvFlash.ok ? 'ok' : 'err') : '';
+  return '<div class="pv-panel">'+
+    '<div class="trade-tabs">'+tab('buy', 'Buy', 'buy')+tab('sell', 'Sell', 'sell')+tab('bet', 'Trade with levels', 'bet-tab bet')+'</div>'+
+    (heldLine ? '<p class="pv-held">'+heldLine+'</p>' : '')+
+    '<div class="m-msg'+flash+'" id="pvMsg" role="status">'+(pvFlash ? escapeHtml(pvFlash.text) : '')+'</div>'+
+    form+'</div>';
+}
+
+// The share cost or the bet preview, as the inputs change.
+function pvNum(v){ v = String(v).trim(); return v === '' ? null : Number(v); }
+function pvUpdatePanel(){
+  if(!pvGame || !pvClub) return;
+  const price = pvGame.state.prices[pvClub];
+  const cost = document.getElementById('pvCost');
+  if(cost){ const q = Number(pvForm.qty); cost.innerHTML = Number.isFinite(q) && q > 0 ? coin(q * price) : '—'; }
+  const box = document.getElementById('pvPreview');
+  if(!box) return;
+  const f = { direction: pvDir, stake: Number(pvForm.stake), target: pvNum(pvForm.target), stop: pvNum(pvForm.stop) };
+  // A dry run in the engine: the preview shows only for a bet it would take.
+  const r = PitchPractice.placeBet(pvGame.state, { club: pvClub, ...f });
+  if(r.ok) box.innerHTML = betPreviewHtml(pvName(pvClub), f, price);
+  else box.textContent = r.error === 'Over bets need a target and a stop' ? OVER_NEEDS_LEVELS : '';
+  box.hidden = !box.innerHTML;
+}
+
+function pvPositionsHtml(){
+  const s = pvGame.state;
+  const rows = [];
+  for(const c of pvGame.scenario.clubs){
+    const n = s.shares[c.key];
+    if(n > 0) rows.push('<li><div class="pv-pos">'+pvNameHtml(c.key)+'<small>'+n+' share'+(n === 1 ? '' : 's')+' · worth '+coin(n * s.prices[c.key])+'</small></div></li>');
+  }
+  for(const b of s.bets){
+    if(!b.open) continue;
+    const price = s.prices[b.club];
+    const levels = b.target != null ? ' · target '+coin(b.target)+', stop '+coin(b.stop) : '';
+    rows.push('<li><div class="pv-pos">'+pvNameHtml(b.club)+'<small>'+pvDirName(b.direction)+' · stake '+coin(b.stake, 0)+' · now '+coin(PitchPractice.betValue(b.direction, b.stake, b.entry, price))+levels+'</small></div>'+
+      '<button type="button" class="pv-cashout" data-bet="'+b.id+'">Cash out '+coin(pvCashOutValue(b, price))+'</button></li>');
+  }
+  return '<section class="pv-card" id="pvPositions"><h3>Your shares and bets</h3><div class="m-msg" id="pvPosMsg" role="status"></div>'+
+    (rows.length ? '<ul class="pv-list">'+rows.join('')+'</ul>' : '<p class="pv-sub">No shares or bets yet.</p>')+'</section>';
+}
+
+function pvResultsHtml(md){
+  const s = pvGame.state;
+  const res = md.results.map(r => {
+    const team = (k)=> '<span class="pv-team">'+pvNameHtml(k)+'<span class="pv-mv">'+pvPct(r.moves[k])+'</span></span>';
+    return '<li class="pv-res">'+team(r.home)+'<b class="pv-score">'+r.score[0]+'–'+r.score[1]+'</b>'+team(r.away)+'</li>';
+  }).join('');
+  const settled = md.settled.map(x => {
+    const b = s.bets.find(b => b.id === x.betId);
+    if(!b) return '';
+    return '<p class="pv-settled">Your '+pvDirName(b.direction)+' bet on '+escapeHtml(pvName(b.club))+' hit its '+(x.how === 'target' ? 'target' : 'stop')+': paid '+coin(x.payout)+'.</p>';
+  }).join('');
+  return '<section class="pv-card" id="pvResults" style="margin-bottom:16px;"><h3>Matchday '+md.day+' results</h3><ul class="pv-list">'+res+'</ul>'+settled+'</section>';
+}
+
+function pvSummaryHtml(){
+  const sum = PitchPractice.summary(pvGame.state, pvGame.scenario);
+  const kind = { over:'Over on ', under:'Under on ', shares:'Shares in ' };
+  const best = sum.bestCall
+    ? escapeHtml(kind[sum.bestCall.kind] + pvName(sum.bestCall.club))+': <span class="up pv-amt">+'+coin(sum.bestCall.profit)+'</span>'
+    : 'Nothing made a profit this time';
+  const item = (label, html, cls)=> '<div class="pv-stat"><span>'+label+'</span><b'+(cls ? ' class="'+cls+'"' : '')+'>'+html+'</b></div>';
+  return '<section class="pv-card" id="pvSummary" style="margin-bottom:16px;"><h3>Season over</h3>'+
+    '<div class="pv-summary-grid">'+item('Final value', coin(sum.finalValue))+item('Change', pvPct(sum.pct))+
+      item('Best call', best, 'pv-wrap')+item('Targets hit', String(sum.targetsHit))+'</div>'+
+    '<div class="pv-actions"><button type="button" class="m-btn primary" id="pvAgain">Play again</button>'+
+    '<button type="button" class="m-btn ghost" id="pvStart">Start playing</button></div></section>';
+}
+
+// ----- Actions -----
+function pvAct(result, okText){
+  if(!result.ok){
+    const msg = document.getElementById('pvMsg');
+    msg.textContent = result.error; msg.className = 'm-msg err';
+    return;
+  }
+  pvGame.state = result.state;
+  pvFlash = { text: okText, ok: true };
+  savePractice();
+  renderPractice();
+}
+function pvSubmit(){
+  const s = pvGame.state, club = pvClub;
+  if(pvTab === 'bet'){
+    const bet = { club, direction: pvDir, stake: Number(pvForm.stake), target: pvNum(pvForm.target), stop: pvNum(pvForm.stop) };
+    return pvAct(PitchPractice.placeBet(s, bet), pvDirName(pvDir)+' bet placed ✓');
+  }
+  const qty = Number(pvForm.qty);
+  if(pvTab === 'buy') return pvAct(PitchPractice.buy(s, club, qty), 'Bought ' + qty + ' ✓');
+  return pvAct(PitchPractice.sell(s, club, qty), 'Sold ' + qty + ' ✓');
+}
+function pvPlay(){
+  const r = PitchPractice.playMatchday(pvGame.state, pvGame.scenario);
+  pvGame.state = r.state;
+  pvFlash = null;
+  savePractice();
+  renderPractice();
+  document.getElementById('practiceView').scrollTop = 0;
+}
+
+document.getElementById('pvBody').addEventListener('click', (e)=>{
+  const t = e.target.closest('button, a');
+  if(!t) return;
+  if(t.id === 'pvSignup'){ closePracticeView(); openAuth(); if(authMode === 'signin') document.getElementById('authToggle').click(); return; }
+  if(t.classList.contains('pv-gopro')){ closePracticeView(); return; }   // the link scrolls to Go Pro
+  if(t.id === 'pvAgain'){ clearPractice(); openPractice(); return; }
+  if(t.id === 'pvStart'){
+    clearPractice(); closePracticeView();
+    document.getElementById('explorer').scrollIntoView();
+    return;
+  }
+  if(!pvGame) return;
+  if(t.classList.contains('pv-club-head')){
+    const key = t.closest('.pv-club').dataset.club;
+    if(pvClub !== key){ pvTab = 'buy'; pvForm = { qty:'10', stake:'100', target:'', stop:'' }; }
+    pvClub = pvClub === key ? null : key;
+    pvFlash = null;
+    renderPractice();
+    return;
+  }
+  if(t.dataset.tab){ pvTab = t.dataset.tab; pvFlash = null; renderPractice(); return; }
+  if(t.id === 'pvUnder' || t.id === 'pvOver'){ pvDir = t.id === 'pvUnder' ? 'down' : 'up'; pvFlash = null; renderPractice(); return; }
+  if(t.id === 'pvDo') return pvSubmit();
+  if(t.id === 'pvPlay') return pvPlay();
+  if(t.classList.contains('pv-cashout')){
+    const r = PitchPractice.cashOut(pvGame.state, Number(t.dataset.bet));
+    if(!r.ok){ const m = document.getElementById('pvPosMsg'); m.textContent = r.error; m.className = 'm-msg err'; return; }
+    pvGame.state = r.state;
+    savePractice();
+    renderPractice();
+  }
+});
+document.getElementById('pvBody').addEventListener('input', (e)=>{
+  const field = { pvQty:'qty', pvStake:'stake', pvTarget:'target', pvStop:'stop' }[e.target.id];
+  if(!field) return;
+  pvForm[field] = e.target.value;
+  pvUpdatePanel();
+});
+document.getElementById('pvBody').addEventListener('keydown', (e)=>{
+  if(e.key === 'Enter' && e.target.matches('#pvQty, #pvStake, #pvTarget, #pvStop')) pvSubmit();
+});
+document.getElementById('pvExit').addEventListener('click', closePracticeView);
+document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') closePracticeView(); });
+
+// Entry points: the welcome box, the account box and the Go Pro section.
+document.getElementById('helpPractise').addEventListener('click', ()=>{ closeHelp(); openPractice(); });
+document.getElementById('namePractise').addEventListener('click', ()=>{ closeNameModal(); openPractice(); });
+document.getElementById('proPractise').addEventListener('click', openPractice);
+practiceButtons();
 
 initSupabase();
 loadTeamsFromDB();
