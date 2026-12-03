@@ -31,7 +31,10 @@
       if(e.message){
         if(ours(e.filename)) add(e.message, e.filename ? e.filename.replace(location.origin, '') + ':' + e.lineno + ':' + e.colno : '');
       } else if(e.target && e.target !== window && (e.target.src || e.target.href)){
-        add('Failed to load ' + (e.target.src || e.target.href), '');
+        // Only the site's own files: browser add-ons (translators, ad
+        // blockers) add scripts that can fail to load, which isn't ours to fix.
+        var file = e.target.src || e.target.href;
+        if(ours(file)) add('Failed to load ' + file, '');
       }
     }, true);
     addEventListener('unhandledrejection', function(e){
