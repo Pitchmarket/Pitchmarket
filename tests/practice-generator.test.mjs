@@ -112,7 +112,7 @@ test('playMatchday replays every season; prices stay above 0.01', () => {
   }
 });
 
-test('results: draws about a quarter, the stronger side usually but not always wins', () => {
+test('results: draws about a quarter, the favourite wins about 60% of decisive games', () => {
   let games = 0, draws = 0, favWins = 0, favLosses = 0, homeWins = 0, awayWins = 0;
   const totals = new Map();
   for (const s of SEASONS) {
@@ -132,8 +132,9 @@ test('results: draws about a quarter, the stronger side usually but not always w
   }
   const drawRate = draws / games;
   assert.ok(drawRate >= 0.15 && drawRate <= 0.35, 'draw rate ' + drawRate);
-  assert.ok(favWins > favLosses * 1.3, `favourites won ${favWins}, lost ${favLosses}`);
-  assert.ok(favLosses > games * 0.05, 'upsets happen: ' + favLosses);
+  // Like real football: the favourite wins more often, but far from always.
+  const favShare = favWins / (favWins + favLosses);
+  assert.ok(favShare >= 0.52 && favShare <= 0.68, `favourites won ${favWins}, lost ${favLosses}`);
   assert.ok(homeWins > awayWins, `home wins ${homeWins}, away wins ${awayWins}`);
   // Mostly low-scoring, with the odd goal-fest.
   const low = [0, 1, 2, 3, 4].reduce((n, t) => n + (totals.get(t) || 0), 0);

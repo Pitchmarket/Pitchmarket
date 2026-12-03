@@ -214,7 +214,7 @@
   }
 
   const CLUBS = 8, MATCHDAYS = 5;
-  const HOME_EDGE = 0.08;   // in strength units (strength runs 0–1)
+  const HOME_EDGE = 0.2;    // in strength units (strength runs 0–1)
 
   // Picks from `weights` (an array of relative weights) and returns the index.
   function pickWeighted(rand, weights) {
@@ -226,7 +226,7 @@
   // A club key from its name: its letters, lowercased and without accents,
   // made unique with a letter suffix when needed.
   function clubKey(name, taken) {
-    const base = name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '') || 'club';
+    const base = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '') || 'club';
     let key = base;
     for (let i = 0; taken.has(key); i++) key = base + String.fromCharCode(97 + (i % 26)).repeat(Math.floor(i / 26) + 1);
     taken.add(key);
@@ -261,7 +261,7 @@
   function playResult(rand, homeStrength, awayStrength) {
     const gap = homeStrength - awayStrength + HOME_EDGE;
     const pDraw = 0.3 * (1 - 0.4 * Math.min(1, Math.abs(gap)));
-    const pHome = (1 - pDraw) / (1 + Math.exp(-3 * gap));
+    const pHome = (1 - pDraw) / (1 + Math.exp(-1.3 * gap));
     const r = rand();
     if (r >= pHome && r < pHome + pDraw) {
       const g = pickWeighted(rand, [30, 40, 22, 8]);
@@ -315,7 +315,7 @@
     const clubs = pool.slice(0, CLUBS).map((name) => {
       const key = clubKey(name, taken);
       strength[key] = rand();
-      const price = round2(Math.max(10, Math.min(120, 10 + 110 * strength[key] + (rand() - 0.5) * 16)));
+      const price = round2(Math.max(10, Math.min(120, 10 + 110 * strength[key] + (rand() - 0.5) * 40)));
       prices[key] = price;
       return { key, name, price };
     });
