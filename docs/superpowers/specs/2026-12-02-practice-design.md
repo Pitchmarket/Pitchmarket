@@ -45,3 +45,13 @@ Scenario titles and club names, exact layout of the practice view, wording, wher
 5. **Scenarios** are written with AI as part of the build and checked by the Node test plus a read-through before the pull request. They're fetched from the site like any file (not cached by the service worker's page rule).
 6. **Scenario choice:** the one this player has played least recently (never-played first, random among ties); repeats are fine once all have been seen.
 7. **Go Pro wording** follows the existing feature lines ("5 practice games a week", "10 practice games a week"); Free's card says "1 practice game a week".
+
+## Change (3 Dec 2026, organiser): random every game
+Pre-written storylines would make results guessable. Instead **every practice game is generated at random in the browser** when it starts, so nobody (not even the builder) knows what's coming and no two games are the same:
+- 8 clubs drawn at random from a pool of about 60 made-up club names (AI-written, `practice/clubs.json`), with random starting prices; a club's price reflects its strength.
+- 5 matchdays, every club once per matchday, no repeated pairing.
+- Results drawn at random from the two clubs' strengths (the stronger club and the home side are more likely to win, upsets happen, about a quarter of games are draws), with realistic scores.
+- Price moves follow the real game's style: wins up, losses down, bigger moves for upsets, draws small (within ±2%), all within ±25%, plus a little randomness.
+- The generated season is saved with the game in the browser, so **Continue practice** resumes the exact same season.
+- The database only records that a game was started (for the weekly limit); there are no scenario files to choose from.
+This replaces the "Scenarios" bullet and builder's calls 5 and 6 above.
