@@ -40,6 +40,7 @@ async function run({ startSw }) {
   await t.ctx.setOffline(true);
   await t.page.reload({ waitUntil: 'load' });
   if(!(await t.title()).includes('VERSION-B')) fail('saved copy not used offline');
+  if(!(await t.page.evaluate(() => typeof PitchPractice === 'object'))) fail('practice.js not saved for offline');
   await t.ctx.setOffline(false);
   await t.browser.close();
 }

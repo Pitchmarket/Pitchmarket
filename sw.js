@@ -1,10 +1,11 @@
 // PitchMarket service worker.
 //
-// - Pages (index.html, admin.html): always fetched fresh from the site when
-//   online, so players never get stuck on an old version after an update.
-//   The browser revalidates with GitHub (a quick "not modified" reply when
-//   nothing changed). The last good copy is saved and only used when the
-//   network fails, so the site still opens offline.
+// - Pages (index.html, admin.html) and practice.js (which index.html needs):
+//   always fetched fresh from the site when online, so players never get
+//   stuck on an old version after an update. The browser revalidates with
+//   GitHub (a quick "not modified" reply when nothing changed). The last good
+//   copy is saved and only used when the network fails, so the site still
+//   opens offline.
 // - Code libraries and fonts from the CDNs: their addresses include a fixed
 //   version, so they never change and are kept after the first visit.
 // - Everything else, including every Supabase request, goes to the network
@@ -18,6 +19,8 @@ const LIBS = `pm-libs-${VERSION}`;
 const LIB_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 // How long to wait for the site before falling back to the saved page.
 const PAGE_TIMEOUT_MS = 8000;
+// The site's own scripts that pages can't run without (saved like pages).
+const SITE_SCRIPTS = ['practice.js'];
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -44,7 +47,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  if (req.mode === 'navigate' && url.origin === self.location.origin) {
+  if (url.origin === self.location.origin
+      && (req.mode === 'navigate' || SITE_SCRIPTS.includes(url.pathname.split('/').pop()))) {
     event.respondWith(pageFromNetworkThenCache(req));
   } else if (LIB_HOSTS.includes(url.hostname)) {
     event.respondWith(libFromCache(req));
