@@ -4347,8 +4347,8 @@ function lgThisWeekHtml(m, L){
   const cur = m && m.current;
   const fx = cur && Array.isArray(cur.fixtures) ? cur.fixtures : [];
   if(!fx.length){
-    // Fixtures are made by Monday's early run (UK time); still none after
-    // Monday means that run didn't save the week.
+    // Fixtures are made by Monday's early run (UK time). None after Monday
+    // means that run didn't save the week, or the first matchweek hasn't begun.
     const ukDay = new Intl.DateTimeFormat('en-GB', { timeZone:'Europe/London', weekday:'short' }).format(new Date());
     return '<p class="lg-note">'+(ukDay === 'Mon' ? 'This week\'s matchups appear on Monday morning.'
                                                    : 'No H2H matchups this week. The next ones appear on Monday morning.')+'</p>';
