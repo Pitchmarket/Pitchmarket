@@ -39,8 +39,8 @@ do $$ declare v_id bigint; e text; begin
   perform pg_temp.as_player(1);
   v_id := public.create_league('  Friends  ', 'classic');
   insert into l values ('friends', v_id);
-  e := pg_temp.err($q$ select public.create_league('Rivals', 'h2h') $q$);
-  assert e = 'Only Classic leagues can be created for now.', 'h2h create: ' || e;
+  e := pg_temp.err($q$ select public.create_league('Rivals', 'other') $q$);
+  assert e = 'Choose Classic or H2H.', 'other type: ' || e;
   e := pg_temp.err($q$ select public.create_league('   ', 'classic') $q$);
   assert e = 'League names are 1–40 characters.', 'blank name: ' || e;
   e := pg_temp.err($q$ select public.create_league(repeat('x', 41), 'classic') $q$);

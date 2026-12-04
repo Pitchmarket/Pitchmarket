@@ -1,5 +1,5 @@
--- PitchMarket private leagues, part 2b: H2H fixtures and pairings,
--- 4 Dec 2026.
+-- PitchMarket private leagues, part 2b: H2H leagues (fixtures, pairings,
+-- scoring, the H2H table and matchups), 4 Dec 2026.
 -- Run once in the Supabase SQL Editor (paste all of it, click Run), after
 -- supabase-practice-1.sql. Safe to run more than once. supabase-schema.sql
 -- already includes it.
@@ -22,14 +22,25 @@
 --     played in this one.
 --   * h2h_make_pairings(time): for every H2H league, makes the current UK
 --     week's pairings, from the season's first matchweek on. Never for a
---     finished week. (Part 2b's next step calls it from the nightly job.)
---   * Neither function can be called by players.
+--     finished week.
+--   * close_matchweeks (the nightly job) now also scores each week it
+--     closes in every H2H league (h2h_score_week: 3 points for the higher
+--     week score, 1 each for equal, 0; past self plays their own previous
+--     week, 0% if none; a void week gives no points; a member gone by the
+--     end of the week gets no result and their opponent plays past self),
+--     then makes the current week's pairings.
+--   * None of these can be called by players.
+--   * New for members: league_h2h_table (played, won, drawn, lost,
+--     points, total %) and league_h2h_matchups (this week's pairings and
+--     recent results, names only).
+--   * create_league now creates H2H leagues too.
 
 begin;
 
 -- =====================================================================
--- H2H leagues (supabase-leagues-2.sql): fixtures and fair, random
--- pairings. Players reach the fixtures only through functions.
+-- H2H leagues (supabase-leagues-2.sql): fixtures, fair and random
+-- pairings, weekly scoring, the H2H table and matchups. Players reach the
+-- fixtures only through functions.
 -- =====================================================================
 
 -- ---------- Tables ----------
@@ -535,11 +546,346 @@ begin
 end;
 $function$;
 
+-- ---------- Scoring (called by close_matchweeks) ----------
+
+-- Scores a closed matchweek's pending H2H fixtures in every league and
+-- returns how many it changed. close_matchweeks calls it right after
+-- closing the week, so each week is scored once. A void week's fixtures
+-- become void (no points; their pairs still count as played this cycle).
+-- Otherwise each side scores their week score (0 if they have none): higher
+-- 3 points, equal (to 2 decimals) 1 each, lower 0. A side who is no longer
+-- in the league at the end of the week (no stint from before its Monday
+-- 00:00 to its end, UK time; so kicked and back in the same week counts as
+-- gone) gets no result (no score or points), and their opponent plays
+-- their own previous week instead, as does a past-self fixture: their week
+-- score that week this season, or 0.
+create or replace function public.h2h_score_week(p_week_end date)
+ returns integer
+ language plpgsql
+ volatile
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_week matchweeks;
+  v_monday timestamptz := ((p_week_end - 6) + time '00:00') at time zone 'Europe/London';
+  v_next timestamptz := ((p_week_end + 1) + time '00:00') at time zone 'Europe/London';
+  v_n integer;
+begin
+  select * into v_week from matchweeks where week_end = p_week_end;
+  if not found then return 0; end if;
+  if v_week.status = 'void' then
+    update h2h_fixtures set status = 'void'
+    where week_end = p_week_end and season_start = v_week.season_start and status = 'pending';
+    get diagnostics v_n = row_count;
+    return v_n;
+  end if;
+
+  with sides as (
+    select f.id, h.stayed as h_in, h.pct as h_pct, h.prev as h_prev,
+           a.stayed as a_in, a.pct as a_pct, a.prev as a_prev
+    from h2h_fixtures f
+    cross join lateral (
+      select exists (select 1 from league_members m
+                     where m.league_id = f.league_id and m.user_id = f.home_user
+                       and m.joined_at < v_monday and (m.left_at is null or m.left_at >= v_next)) as stayed,
+             coalesce((select sc.pct from player_week_scores sc
+                       where sc.week_end = p_week_end and sc.user_id = f.home_user), 0) as pct,
+             coalesce((select sc.pct from player_week_scores sc
+                       join matchweeks w on w.week_end = sc.week_end and w.season_start = v_week.season_start
+                       where sc.week_end = p_week_end - 7 and sc.user_id = f.home_user), 0) as prev
+    ) h
+    cross join lateral (
+      select f.away_user is not null and exists (select 1 from league_members m
+                     where m.league_id = f.league_id and m.user_id = f.away_user
+                       and m.joined_at < v_monday and (m.left_at is null or m.left_at >= v_next)) as stayed,
+             coalesce((select sc.pct from player_week_scores sc
+                       where sc.week_end = p_week_end and sc.user_id = f.away_user), 0) as pct,
+             coalesce((select sc.pct from player_week_scores sc
+                       join matchweeks w on w.week_end = sc.week_end and w.season_start = v_week.season_start
+                       where sc.week_end = p_week_end - 7 and sc.user_id = f.away_user), 0) as prev
+    ) a
+    where f.week_end = p_week_end and f.season_start = v_week.season_start and f.status = 'pending'
+  ), vs as (
+    -- What each side plays against: the opponent, or their own last week.
+    select s.*, case when s.a_in then s.a_pct else s.h_prev end as h_opp,
+                case when s.h_in then s.h_pct else s.a_prev end as a_opp
+    from sides s
+  )
+  update h2h_fixtures f
+  set status = 'scored',
+      home_pct = case when vs.h_in then vs.h_pct end,
+      away_pct = case when vs.a_in then vs.a_pct end,
+      home_points = case when not vs.h_in then null
+                         when vs.h_pct > vs.h_opp then 3 when vs.h_pct = vs.h_opp then 1 else 0 end,
+      away_points = case when not vs.a_in then null
+                         when vs.a_pct > vs.a_opp then 3 when vs.a_pct = vs.a_opp then 1 else 0 end
+  from vs
+  where f.id = vs.id;
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$function$;
+
+-- ---------- What members see ----------
+
+-- A league's H2H table for this season: current members with their
+-- results this season (results belong to the player, so leaving and
+-- rejoining keeps them; former members don't appear). Ranked by points,
+-- then total week score % over their matches; ties on both share a rank;
+-- then by name. Empty until the season has started.
+create or replace function public.league_h2h_table(p_league bigint)
+ returns table(rank integer, member_id bigint, display_name text, tier text, played integer, won integer,
+               drawn integer, lost integer, points integer, pct_total numeric)
+ language plpgsql
+ stable
+ security definer
+ set search_path = public
+as $function$
+#variable_conflict use_column
+declare
+  v_uid uuid := auth.uid();
+  v_start timestamptz := season_start();
+begin
+  if v_uid is null then raise exception 'Sign in to use leagues.'; end if;
+  if not exists (select 1 from league_members
+      where league_id = p_league and user_id = v_uid and left_at is null) then
+    raise exception 'You''re not in this league.';
+  end if;
+  if v_start is null or v_start > now() then return; end if;
+  return query
+  with res as (
+    select f.home_user as user_id, f.home_pct as pct, f.home_points as pts
+    from h2h_fixtures f
+    where f.league_id = p_league and f.season_start = v_start and f.status = 'scored'
+      and f.home_points is not null
+    union all
+    select f.away_user, f.away_pct, f.away_points
+    from h2h_fixtures f
+    where f.league_id = p_league and f.season_start = v_start and f.status = 'scored'
+      and f.away_points is not null
+  ), x as (
+    select m.id, coalesce(p.display_name, 'Trader') as name, user_tier(m.user_id) as plan,
+           count(res.pts)::integer as p_played,
+           (count(*) filter (where res.pts = 3))::integer as p_won,
+           (count(*) filter (where res.pts = 1))::integer as p_drawn,
+           (count(*) filter (where res.pts = 0))::integer as p_lost,
+           coalesce(sum(res.pts), 0)::integer as p_points,
+           coalesce(sum(res.pct), 0)::numeric as p_pct
+    from league_members m
+    left join profiles p on p.id = m.user_id
+    left join res on res.user_id = m.user_id
+    where m.league_id = p_league and m.left_at is null
+    group by m.id, m.user_id, p.display_name
+  )
+  select (rank() over (order by x.p_points desc, x.p_pct desc))::integer, x.id, x.name, x.plan,
+         x.p_played, x.p_won, x.p_drawn, x.p_lost, x.p_points, x.p_pct
+  from x
+  order by x.p_points desc, x.p_pct desc, x.name, x.id;
+end;
+$function$;
+
+-- A league's matchups for a member, names only:
+--   current: the UK week in progress and its pairings, once the job has
+--     made them (null before then; never a later week);
+--   recent: the latest p_recent finished weeks this season (scored or
+--     void), newest first, with each side's week score and points (null
+--     for past self, and for a side with no result).
+-- {"current": null, "recent": []} until the season has started.
+create or replace function public.league_h2h_matchups(p_league bigint, p_recent integer default 3)
+ returns jsonb
+ language plpgsql
+ stable
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_start timestamptz := season_start();
+  v_today date := (now() at time zone 'Europe/London')::date;
+  v_week date := v_today + (7 - extract(isodow from v_today)::integer) % 7;
+  v_fixtures jsonb;
+  v_recent jsonb;
+begin
+  if v_uid is null then raise exception 'Sign in to use leagues.'; end if;
+  if not exists (select 1 from league_members
+      where league_id = p_league and user_id = v_uid and left_at is null) then
+    raise exception 'You''re not in this league.';
+  end if;
+  if v_start is null or v_start > now() then
+    return jsonb_build_object('current', null::jsonb, 'recent', '[]'::jsonb);
+  end if;
+
+  select jsonb_agg(jsonb_build_object(
+           'home', coalesce(h.display_name, 'Trader'),
+           'away', case when f.away_user is not null then coalesce(a.display_name, 'Trader') end)
+         order by f.id)
+  into v_fixtures
+  from h2h_fixtures f
+  left join profiles h on h.id = f.home_user
+  left join profiles a on a.id = f.away_user
+  where f.league_id = p_league and f.season_start = v_start and f.week_end = v_week
+    and f.status = 'pending';
+
+  select coalesce(jsonb_agg(jsonb_build_object('week_end', w.week_end, 'status', w.status,
+                                               'fixtures', w.fixtures)
+                            order by w.week_end desc), '[]'::jsonb)
+  into v_recent
+  from (
+    select f.week_end, min(f.status) as status,
+           jsonb_agg(jsonb_build_object(
+             'home', coalesce(h.display_name, 'Trader'),
+             'away', case when f.away_user is not null then coalesce(a.display_name, 'Trader') end,
+             'home_pct', f.home_pct, 'away_pct', f.away_pct,
+             'home_points', f.home_points, 'away_points', f.away_points)
+           order by f.id) as fixtures
+    from h2h_fixtures f
+    left join profiles h on h.id = f.home_user
+    left join profiles a on a.id = f.away_user
+    where f.league_id = p_league and f.season_start = v_start and f.status in ('scored', 'void')
+    group by f.week_end
+    order by f.week_end desc
+    limit greatest(coalesce(p_recent, 3), 0)
+  ) w;
+
+  return jsonb_build_object(
+    'current', case when v_fixtures is not null
+                    then jsonb_build_object('week_end', v_week, 'fixtures', v_fixtures) end,
+    'recent', v_recent);
+end;
+$function$;
+
+-- ---------- Replaced from supabase-leagues-1.sql ----------
+
+-- create_league: H2H leagues can now be created.
+-- close_matchweeks: now scores H2H fixtures and makes the pairings.
+
+-- A new Classic or H2H league (Pro or Ultimate only), with the caller as
+-- its owner and first member.
+create or replace function public.create_league(p_name text, p_type text)
+ returns bigint
+ language plpgsql
+ volatile
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_name text;
+  v_id bigint;
+begin
+  if v_uid is null then raise exception 'Sign in to use leagues.'; end if;
+  if user_tier(v_uid) not in ('pro', 'ultimate') then
+    raise exception 'Create leagues with Pro or Ultimate.';
+  end if;
+  if p_type is null or p_type not in ('classic', 'h2h') then
+    raise exception 'Choose Classic or H2H.';
+  end if;
+  v_name := league_name_ok(p_name);
+  -- One league action at a time per player, so limits can't be raced.
+  perform pg_advisory_xact_lock(hashtextextended('league-player:' || v_uid::text, 0));
+  if (select count(*) from leagues where owner_id = v_uid) >= 3 then
+    raise exception 'You can own up to 3 leagues.';
+  end if;
+  if (select count(*) from league_members where user_id = v_uid and left_at is null) >= 10 then
+    raise exception 'You can be in up to 10 leagues.';
+  end if;
+
+  insert into leagues (name, type, owner_id, invite_code)
+  values (v_name, p_type, v_uid, new_league_code())
+  returning id into v_id;
+  insert into league_members (league_id, user_id, join_value)
+  values (v_id, v_uid, coalesce(player_value(v_uid), 0));
+  return v_id;
+end;
+$function$;
+
+-- Closes every finished matchweek not yet closed, oldest first, and returns
+-- how many it closed. Run by the nightly backup (~03:23 UTC) after the
+-- snapshot step succeeds. A week closes once its Sunday is both on or
+-- before the trading day the snapshots use (the UK date 6 hours ago) and
+-- over on the UK calendar: Monday's run (trading day Sunday) closes the
+-- week just after saving Sunday's snapshot, and a run by hand on Sunday
+-- (even after 06:00) closes nothing. A run after 06:00 UK on Monday can't
+-- save Sunday's value (it stamps Monday), so if Monday's early run was
+-- missed, a late Monday run voids that week. A week counts if its previous
+-- Sunday is on or after the season start date; it's scored if both its
+-- Sunday and the previous Sunday have snapshots, otherwise void. Each week
+-- it closes, it then scores that week's H2H fixtures (h2h_score_week).
+-- After closing, it makes the current week's H2H pairings
+-- (h2h_make_pairings): the backup calls this only after the night's
+-- snapshots are saved, which the pairings need. Does nothing before a
+-- season start. p_now (the time of the run) is for tests only.
+drop function if exists public.close_matchweeks(date);   -- an earlier draft
+create or replace function public.close_matchweeks(p_now timestamptz default null)
+ returns integer
+ language plpgsql
+ volatile
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_start timestamptz := season_start();
+  v_now timestamptz := coalesce(p_now, now());
+  v_calendar_day date := (v_now at time zone 'Europe/London')::date;
+  v_first date;
+  v_week date;
+  v_closed integer := 0;
+begin
+  if v_start is null then return 0; end if;
+  -- One run at a time.
+  perform pg_advisory_xact_lock(hashtextextended('close-matchweeks', 0));
+  -- The first Sunday at least 7 days after the season start date.
+  -- Weeks are closed for the season recorded now, so recording the next
+  -- season's start early stops the current season's remaining weeks
+  -- closing: record it when you run the reset.
+  v_first := (v_start at time zone 'Europe/London')::date + 7;
+  v_first := v_first + (7 - extract(isodow from v_first)::integer) % 7;
+
+  for v_week in
+    -- Sundays before today (UK time). That is never later than the
+    -- trading day, so a Sunday's snapshots (stamped with that trading day)
+    -- were saved by the time it closes: the backup calls this only after
+    -- this run's snapshots.
+    select d::date
+    from generate_series(v_first, v_calendar_day - 1, interval '7 days') d
+    where not exists (select 1 from matchweeks w where w.week_end = d::date)
+    order by 1
+  loop
+    if exists (select 1 from portfolio_snapshots where day = v_week)
+       and exists (select 1 from portfolio_snapshots where day = v_week - 7) then
+      insert into matchweeks (week_end, season_start, status) values (v_week, v_start, 'scored');
+      insert into player_week_scores (week_end, user_id, pct)
+      select v_week, e.user_id,
+             case when b.value = 0 then 0
+                  -- Kept within numeric(10,2), so one odd value can't stop
+                  -- every later week from closing.
+                  else least(greatest(round((e.value / b.value - 1) * 100, 2), -99999999.99), 99999999.99)
+             end
+      from portfolio_snapshots b
+      join portfolio_snapshots e on e.user_id = b.user_id and e.day = v_week
+      where b.day = v_week - 7;
+    else
+      insert into matchweeks (week_end, season_start, status) values (v_week, v_start, 'void');
+    end if;
+    perform h2h_score_week(v_week);
+    v_closed := v_closed + 1;
+  end loop;
+  perform h2h_make_pairings(v_now);
+  return v_closed;
+end;
+$function$;
+
 -- ---------- Who can call what ----------
 
 revoke execute on function public.h2h_decompose(integer, boolean[]) from public, anon, authenticated;
 revoke execute on function public.h2h_min_matching(integer, bigint[]) from public, anon, authenticated;
 revoke execute on function public.h2h_pair_week(bigint, date, timestamptz) from public, anon, authenticated;
 revoke execute on function public.h2h_make_pairings(timestamptz) from public, anon, authenticated;
+revoke execute on function public.h2h_score_week(date) from public, anon, authenticated;
+revoke execute on function public.league_h2h_table(bigint) from public, anon;
+revoke execute on function public.league_h2h_matchups(bigint, integer) from public, anon;
+grant execute on function public.league_h2h_table(bigint) to authenticated;
+grant execute on function public.league_h2h_matchups(bigint, integer) to authenticated;
 
 commit;
