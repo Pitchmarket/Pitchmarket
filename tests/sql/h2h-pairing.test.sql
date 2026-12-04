@@ -42,11 +42,15 @@ begin
   return v_id;
 end $$;
 
+-- Pairs a week as the job would on its Monday at 03:30 (UK).
+create function pg_temp.pair(p_league bigint, p_week date) returns int language sql as
+$$ select public.h2h_pair_week(p_league, p_week, ((p_week - 6) + time '03:30') at time zone 'Europe/London') $$;
+
 -- Pairs a week, then marks its fixtures scored (as the weekly job would).
 create function pg_temp.play(p_league bigint, p_week date) returns int language plpgsql as $$
 declare v_n int;
 begin
-  v_n := public.h2h_pair_week(p_league, p_week);
+  v_n := pg_temp.pair(p_league, p_week);
   update public.h2h_fixtures set status = 'scored' where league_id = p_league and week_end = p_week;
   return v_n;
 end $$;
@@ -170,6 +174,16 @@ begin
     assert (select bool_and(cycle = 1) from public.h2h_fixtures where league_id = v_l and week_end = pg_temp.wk(i)),
       'still cycle 1 while unplayed pairs remain';
   end loop;
+  -- Past self in the fallback weeks goes to four different players, never
+  -- the same one two weeks running.
+  assert (select count(distinct home_user) from public.h2h_fixtures
+          where league_id = v_l and week_end between pg_temp.wk(4) and pg_temp.wk(7) and away_user is null) = 4,
+    'past self to four different players in weeks 4-7';
+  assert not exists (
+    select 1 from public.h2h_fixtures a join public.h2h_fixtures b
+      on b.league_id = a.league_id and b.home_user = a.home_user and b.week_end = a.week_end + 7
+    where a.league_id = v_l and a.away_user is null and b.away_user is null),
+    'newcomer league: nobody past self two weeks running';
   assert pg_temp.play(v_l, pg_temp.wk(8)) = 3, 'week 8 paired';
   assert (select bool_and(cycle = 2) from public.h2h_fixtures where league_id = v_l and week_end = pg_temp.wk(8)),
     'every pair played: week 8 starts cycle 2';
@@ -192,12 +206,35 @@ begin
     (v_l, pg_temp.u(20), pg_temp.uk('2027-01-10 23:30'), null, 1000, false),
     (v_l, pg_temp.u(21), pg_temp.uk('2026-12-20 10:00'), pg_temp.uk('2027-01-05 10:00'), 1000, true),
     (v_l, pg_temp.u(21), pg_temp.uk('2027-01-06 10:00'), null, 1000, false);
-  assert public.h2h_pair_week(v_l, pg_temp.wk(2)) = 2, 'three eligible: a pair and a past self';
+  assert pg_temp.pair(v_l, pg_temp.wk(2)) = 2, 'three eligible: a pair and a past self';
   assert pg_temp.covers(v_l, pg_temp.wk(2), array[16, 20, 21]),
     'no snapshot, left, or joined after Monday 00:00: not paired';
   -- The next week 19 counts too, and 17 is back (they have Sunday 17 Jan).
-  assert public.h2h_pair_week(v_l, pg_temp.wk(3)) = 3, 'five eligible next week: two pairs and a past self';
+  assert pg_temp.pair(v_l, pg_temp.wk(3)) = 3, 'five eligible next week: two pairs and a past self';
   assert pg_temp.covers(v_l, pg_temp.wk(3), array[16, 17, 19, 20, 21]), 'week 3: the five';
+end $$;
+
+-- British Summer Time: the week to Sunday 11 Apr starts Monday 5 Apr
+-- 00:00 BST = Sunday 4 Apr 23:00 UTC. 31 joined at 23:30 UTC (Monday 00:30
+-- BST: next week); 32 joined at 22:30 UTC (Sunday 23:30 BST: this week).
+do $$
+declare v_l bigint;
+begin
+  v_l := pg_temp.league('Summer', array[30]);
+  insert into public.league_members (league_id, user_id, joined_at, join_value) values
+    (v_l, pg_temp.u(31), '2027-04-04 23:30+00', 1000),
+    (v_l, pg_temp.u(32), '2027-04-04 22:30+00', 1000);
+  -- Only while the week is on (UK time): not at Sunday 23:30 BST before it,
+  -- nor at Monday 00:30 BST after it.
+  assert public.h2h_pair_week(v_l, '2027-04-11', '2027-04-04 22:30+00') = 0, 'not before its Monday (BST)';
+  assert public.h2h_pair_week(v_l, '2027-04-11', '2027-04-11 23:30+00') = 0, 'not once it has finished (BST)';
+  assert public.h2h_pair_week(v_l, '2027-04-11', '2027-04-05 09:00+00') = 1, 'during the week: paired';
+  assert pg_temp.covers(v_l, '2027-04-11', array[30, 32]), 'joined Monday 00:30 BST: not paired; Sunday 23:30 BST: paired';
+  -- January (UK = UTC) as well, and the default time (now) is before 2027.
+  assert public.h2h_pair_week(v_l, pg_temp.wk(1), pg_temp.uk('2027-01-03 23:59')) = 0, 'not before Monday 00:00';
+  assert public.h2h_pair_week(v_l, pg_temp.wk(1), pg_temp.uk('2027-01-11 00:00')) = 0, 'not after Sunday 23:59:59';
+  assert public.h2h_pair_week(v_l, pg_temp.wk(1)) = 0, 'a future week is never paired now';
+  assert not exists (select 1 from public.h2h_fixtures where league_id = v_l and week_end = pg_temp.wk(1)), 'nothing made';
 end $$;
 
 -- A lone eligible member plays past self; nobody eligible: nothing.
@@ -205,17 +242,17 @@ do $$
 declare v_l bigint;
 begin
   v_l := pg_temp.league('Lone', array[22]);
-  assert public.h2h_pair_week(v_l, pg_temp.wk(1)) = 1, 'lone member gets a fixture';
+  assert pg_temp.pair(v_l, pg_temp.wk(1)) = 1, 'lone member gets a fixture';
   assert (select away_user is null and home_user = pg_temp.u(22) and cycle = 1
           from public.h2h_fixtures where league_id = v_l and week_end = pg_temp.wk(1)), 'lone member plays past self';
   update public.league_members set left_at = pg_temp.uk('2027-01-12 10:00') where league_id = v_l;
-  assert public.h2h_pair_week(v_l, pg_temp.wk(2)) = 0, 'nobody eligible: no fixtures';
+  assert pg_temp.pair(v_l, pg_temp.wk(2)) = 0, 'nobody eligible: no fixtures';
   -- Only Sundays are matchweeks.
-  assert pg_temp.err(format('select public.h2h_pair_week(%s, %L)', v_l, '2027-01-13')) <> '(none)',
+  assert pg_temp.err(format('select public.h2h_pair_week(%s, %L, %L)', v_l, '2027-01-13', pg_temp.uk('2027-01-13 10:00'))) <> '(none)',
     'a non-Sunday is refused';
   -- Classic leagues never get fixtures.
   v_l := pg_temp.league('Classic one', array[23, 24], 'classic');
-  assert public.h2h_pair_week(v_l, pg_temp.wk(1)) = 0, 'classic league: none';
+  assert pg_temp.pair(v_l, pg_temp.wk(1)) = 0, 'classic league: none';
 end $$;
 
 -- ---------- Once per week (Review Focus 1 and 2) ----------
@@ -223,15 +260,15 @@ do $$
 declare v_l bigint; v_before jsonb;
 begin
   v_l := pg_temp.league('Twice', array[25, 26, 27, 28]);
-  assert public.h2h_pair_week(v_l, pg_temp.wk(1)) = 2, 'first call pairs';
+  assert pg_temp.pair(v_l, pg_temp.wk(1)) = 2, 'first call pairs';
   select jsonb_agg(to_jsonb(f) order by f.id) into v_before from public.h2h_fixtures f where league_id = v_l;
-  assert public.h2h_pair_week(v_l, pg_temp.wk(1)) = 0, 'second call creates nothing';
+  assert pg_temp.pair(v_l, pg_temp.wk(1)) = 0, 'second call creates nothing';
   -- 25 is kicked on Tuesday and rejoins on Wednesday: still no new fixture.
   update public.league_members set left_at = pg_temp.uk('2027-01-05 10:00'), kicked = true
   where league_id = v_l and user_id = pg_temp.u(25);
   insert into public.league_members (league_id, user_id, joined_at, join_value)
   values (v_l, pg_temp.u(25), pg_temp.uk('2027-01-06 10:00'), 1000);
-  assert public.h2h_pair_week(v_l, pg_temp.wk(1)) = 0, 'rejoining midweek creates nothing';
+  assert pg_temp.pair(v_l, pg_temp.wk(1)) = 0, 'rejoining midweek creates nothing';
   assert (select jsonb_agg(to_jsonb(f) order by f.id) from public.h2h_fixtures f where league_id = v_l) = v_before,
     'fixtures unchanged';
 end $$;
@@ -245,14 +282,14 @@ begin
   for s in 1..6 loop
     perform setseed(s / 10.0);
     v_l := pg_temp.league('Seed ' || s, array[31, 32, 33, 34, 35, 36]);
-    perform public.h2h_pair_week(v_l, pg_temp.wk(1));
+    perform pg_temp.pair(v_l, pg_temp.wk(1));
     select string_agg(pair, ',' order by pair) into v_this from pg_temp.pair_counts(v_l, pg_temp.wk(1), pg_temp.wk(1));
     if s = 1 then v_first := v_this; elsif v_this <> v_first then v_differs := true; end if;
   end loop;
   assert v_differs, 'different seeds give different pairings';
   perform setseed(0.1);
   v_l := pg_temp.league('Seed again', array[31, 32, 33, 34, 35, 36]);
-  perform public.h2h_pair_week(v_l, pg_temp.wk(1));
+  perform pg_temp.pair(v_l, pg_temp.wk(1));
   select string_agg(pair, ',' order by pair) into v_this from pg_temp.pair_counts(v_l, pg_temp.wk(1), pg_temp.wk(1));
   assert v_this = v_first, 'same seed, same pairings';
 end $$;
@@ -315,6 +352,11 @@ begin
   assert not exists (select 1 from public.h2h_fixtures where week_end = '2027-01-24'), 'finished week not paired';
   assert exists (select 1 from public.h2h_fixtures where week_end = '2027-01-31'), 'current week paired';
   assert not exists (select 1 from public.h2h_fixtures where league_id = v_c), 'Classic leagues get none';
+  -- In BST, Sunday 4 Apr 23:30 UTC is already Monday 5 Apr: the week to
+  -- 11 Apr, not the finished week to 4 Apr.
+  assert public.h2h_make_pairings('2027-04-04 23:30+00') = 2, 'Monday 00:30 BST pairs the new week';
+  assert exists (select 1 from public.h2h_fixtures where week_end = '2027-04-11'), 'week to 11 Apr paired';
+  assert not exists (select 1 from public.h2h_fixtures where week_end = '2027-04-04'), 'finished week to 4 Apr not paired';
   -- No season: nothing.
   delete from public.site_settings where key = 'season';
   assert public.h2h_make_pairings(pg_temp.uk('2027-02-01 03:30')) = 0, 'no season: nothing';
@@ -325,12 +367,15 @@ do $$ begin
   assert not has_table_privilege('anon', 'public.h2h_fixtures', 'select'), 'anon cannot read fixtures';
   assert not has_table_privilege('authenticated', 'public.h2h_fixtures', 'select'), 'players cannot read fixtures';
   assert not has_table_privilege('authenticated', 'public.h2h_fixtures', 'insert'), 'players cannot write fixtures';
-  assert not has_function_privilege('anon', 'public.h2h_pair_week(bigint,date)', 'execute'), 'anon cannot pair';
-  assert not has_function_privilege('authenticated', 'public.h2h_pair_week(bigint,date)', 'execute'), 'players cannot pair';
+  assert not has_function_privilege('anon', 'public.h2h_pair_week(bigint,date,timestamptz)', 'execute'), 'anon cannot pair';
+  assert not has_function_privilege('authenticated', 'public.h2h_pair_week(bigint,date,timestamptz)', 'execute'), 'players cannot pair';
   assert not has_function_privilege('anon', 'public.h2h_make_pairings(timestamptz)', 'execute'), 'anon cannot run the job';
   assert not has_function_privilege('authenticated', 'public.h2h_make_pairings(timestamptz)', 'execute'), 'players cannot run the job';
   assert not has_function_privilege('authenticated', 'public.h2h_decompose(integer,boolean[])', 'execute'), 'helper is internal';
-  assert not has_function_privilege('authenticated', 'public.h2h_min_matching(integer,integer[])', 'execute'), 'helper is internal';
+  assert not has_function_privilege('authenticated', 'public.h2h_min_matching(integer,bigint[])', 'execute'), 'helper is internal';
+  assert not has_sequence_privilege('anon', 'public.h2h_fixtures_id_seq', 'usage'), 'anon: no sequence';
+  assert not has_sequence_privilege('authenticated', 'public.h2h_fixtures_id_seq', 'usage'), 'players: no sequence';
+  assert not has_sequence_privilege('authenticated', 'public.h2h_fixtures_id_seq', 'update'), 'players: no sequence update';
   assert (select relrowsecurity from pg_class where oid = 'public.h2h_fixtures'::regclass), 'RLS on';
 end $$;
 set role authenticated;
