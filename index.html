@@ -4351,7 +4351,7 @@ function lgThisWeekHtml(m, L){
     // Monday means that run didn't save the week.
     const ukDay = new Intl.DateTimeFormat('en-GB', { timeZone:'Europe/London', weekday:'short' }).format(new Date());
     return '<p class="lg-note">'+(ukDay === 'Mon' ? 'This week\'s matchups appear on Monday morning.'
-                                                   : 'No H2H matchups this week (the Monday save didn\'t run).')+'</p>';
+                                                   : 'No H2H matchups this week. The next ones appear on Monday morning.')+'</p>';
   }
   return '<div class="lg-week">'+escapeHtml(lgWeekLabel(cur.week_end))+'</div><ul class="lg-fxs">'+fx.map((f)=>
     '<li class="lg-fx">'+lgName(f.home)+LG_V+(f.away != null ? lgName(f.away) : '<span class="lg-self">their own last week</span>')+'</li>').join('')+'</ul>';

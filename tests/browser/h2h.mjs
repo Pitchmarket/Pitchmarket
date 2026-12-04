@@ -170,16 +170,16 @@ async function openLeague(page, id) {
 }
 
 // 4. No fixtures this week: on Monday (UK time) they're still to come;
-// from Tuesday the Monday save didn't run. No results yet, and before the season.
+// from Tuesday this week has none (the Monday save didn't run, or the season's first matchweek hasn't begun). No results yet, and before the season.
 // The browser is in Los Angeles, so its own weekday differs from the UK's.
 const at = (iso) => ({ timezoneId: 'America/Los_Angeles', setup: (page) => page.clock.setFixedTime(new Date(iso)) });
 for (const [name, iso, re] of [
   // Monday 00:30 UK (Sunday afternoon in Los Angeles).
   ['no pairings yet (Monday)', '2026-11-30T00:30:00Z', /^This week's matchups appear on Monday morning\.$/],
   // Tuesday 00:30 UK (still Monday in Los Angeles).
-  ['no pairings (Tuesday)', '2026-12-01T00:30:00Z', /^No H2H matchups this week \(the Monday save didn't run\)\.$/],
+  ['no pairings (Tuesday)', '2026-12-01T00:30:00Z', /^No H2H matchups this week\. The next ones appear on Monday morning\.$/],
   // Sunday 23:30 UK.
-  ['no pairings (Sunday)', '2026-11-29T23:30:00Z', /^No H2H matchups this week \(the Monday save didn't run\)\.$/],
+  ['no pairings (Sunday)', '2026-11-29T23:30:00Z', /^No H2H matchups this week\. The next ones appear on Monday morning\.$/],
 ]) {
   const log = [];
   await run(name, { session: USER, ...at(iso), routes: routes(log, {
