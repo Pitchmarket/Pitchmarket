@@ -177,6 +177,19 @@ values ((select id from l where k = 'H'), pg_temp.u(3), pg_temp.uk('2026-09-24 1
 insert into l select 'cat stint', max(id) from public.league_members
 where league_id = (select id from l where k = 'H') and user_id = pg_temp.u(3);
 
+-- The job running midweek after the kick and rejoin gives Cat no second
+-- fixture that week (the week already has its pairings).
+do $$ begin
+  perform public.h2h_make_pairings(pg_temp.uk('2026-09-24 12:00'));
+  perform public.close_matchweeks(pg_temp.uk('2026-09-24 12:00'));
+  assert (select count(*) from public.h2h_fixtures
+          where league_id = (select id from l where k = 'H') and week_end = '2026-09-27') = 2,
+    'week 3 still has its two fixtures';
+  assert (select count(*) from public.h2h_fixtures
+          where league_id = (select id from l where k = 'H') and week_end = '2026-09-27'
+            and pg_temp.u(3) in (home_user, away_user)) = 1, 'Cat still in one fixture in week 3';
+end $$;
+
 do $$ declare r public.h2h_fixtures; begin
   assert public.close_matchweeks(pg_temp.uk('2026-09-28 03:23')) = 1, 'week 3 closed';
   -- Cat (home) gets no result; Alice plays her own last week (+7 v +5).
@@ -255,10 +268,37 @@ do $$ declare r record; n int := 0; begin
     end case;
   end loop;
   assert n = 3, 'three rows: ' || n;
+  -- Recent results carry past_pct: the score a player with no opponent
+  -- (past self, or the opponent gone) was compared against.
+  declare j jsonb; begin
+    j := public.league_h2h_matchups((select id from l where k = 'H'), 10)->'recent';
+    assert (select array_agg(x->>'week_end') from jsonb_array_elements(j) x)
+           = array['2026-10-18', '2026-10-04', '2026-09-27', '2026-09-20', '2026-09-13'], 'H weeks: ' || j::text;
+    -- 27 Sep: Cat gone, Alice +7 against her own +5; Bob +1 against his own +2.
+    assert j->2->'fixtures' = '[{"home": "Cat", "away": "Alice", "home_pct": null, "away_pct": 7.00, "home_points": null, "away_points": 3, "past_pct": 5.00},
+                                {"home": "Bob", "away": null, "home_pct": 1.00, "away_pct": null, "home_points": 0, "away_points": null, "past_pct": 2.00}]'::jsonb,
+      '27 Sep past_pct: ' || (j->2)::text;
+    -- 20 Sep: a real pair has none; Alice against her own +10.
+    assert (select array_agg(x->>'past_pct' order by x->>'home') from jsonb_array_elements(j->3->'fixtures') x)
+           = array['10.00', null], '20 Sep past_pct: ' || (j->3)::text;
+    -- 13 Sep: Cat had no previous week, so 0.
+    assert (select x->'past_pct' from jsonb_array_elements(j->4->'fixtures') x where x->>'home' = 'Cat') = '0'::jsonb,
+      '13 Sep past_pct: ' || (j->4)::text;
+    -- Void week: no result, so none.
+    assert (select bool_and(x->'past_pct' = 'null'::jsonb) from jsonb_array_elements(j->1->'fixtures') x),
+      'void past_pct: ' || (j->1)::text;
+    -- 18 Oct: past self plays the void week before, 0.
+    assert (select x->'past_pct' from jsonb_array_elements(j->0->'fixtures') x where x->'away' = 'null'::jsonb) = '0'::jsonb,
+      '18 Oct past_pct: ' || (j->0)::text;
+  end;
   -- Cat's row is her current stint.
   assert (select member_id from public.league_h2h_table((select id from l where k = 'H')) where display_name = 'Cat')
          = (select id from l where k = 'cat stint'),
     'Cat''s current stint';
+  -- league_detail marks the caller's own row, so the site can find it in the table.
+  assert (select array_agg((m->>'member_id')::bigint)
+          from jsonb_array_elements(public.league_detail((select id from l where k = 'H'))->'members') m
+          where (m->>'is_me')::boolean) = array[(select id from l where k = 'cat stint')], 'is_me is Cat';
 
   perform pg_temp.as_player(8);
   assert pg_temp.err($q$ select * from public.league_h2h_table((select id from l where k = 'H')) $q$)
@@ -412,11 +452,11 @@ do $$ declare j jsonb; r jsonb; begin
   assert r->0->>'week_end' = pg_temp.w(-1)::text and r->0->>'status' = 'scored'
      and r->1->>'week_end' = pg_temp.w(-2)::text and r->1->>'status' = 'void'
      and r->2->>'week_end' = pg_temp.w(-3)::text and r->2->>'status' = 'scored', 'newest first: ' || j::text;
-  assert r->0->'fixtures' = '[{"home": "Ivy", "away": "Jo", "home_pct": 1.50, "away_pct": -2.00, "home_points": 3, "away_points": 0},
-                              {"home": "Kit", "away": null, "home_pct": 0.25, "away_pct": null, "home_points": 3, "away_points": null}]'::jsonb,
+  assert r->0->'fixtures' = '[{"home": "Ivy", "away": "Jo", "home_pct": 1.50, "away_pct": -2.00, "home_points": 3, "away_points": 0, "past_pct": null},
+                              {"home": "Kit", "away": null, "home_pct": 0.25, "away_pct": null, "home_points": 3, "away_points": null, "past_pct": 0}]'::jsonb,
     'last week''s results: ' || (r->0)::text;
-  assert r->1->'fixtures' = '[{"home": "Jo", "away": "Kit", "home_pct": null, "away_pct": null, "home_points": null, "away_points": null},
-                              {"home": "Ivy", "away": null, "home_pct": null, "away_pct": null, "home_points": null, "away_points": null}]'::jsonb,
+  assert r->1->'fixtures' = '[{"home": "Jo", "away": "Kit", "home_pct": null, "away_pct": null, "home_points": null, "away_points": null, "past_pct": null},
+                              {"home": "Ivy", "away": null, "home_pct": null, "away_pct": null, "home_points": null, "away_points": null, "past_pct": null}]'::jsonb,
     'void week: ' || (r->1)::text;
   assert j->'current'->>'week_end' = pg_temp.w(0)::text, 'current still there';
 
@@ -424,6 +464,9 @@ do $$ declare j jsonb; r jsonb; begin
   assert (select array_agg(x->>'week_end') from jsonb_array_elements(r) x)
          = array[pg_temp.w(-1)::text, pg_temp.w(-2)::text, pg_temp.w(-3)::text, pg_temp.w(-4)::text],
     'all this season''s finished weeks, no cancelled or old-season week: ' || r::text;
+  -- Both sides gone (no result either side): no past_pct.
+  assert r->3->'fixtures'->0->'past_pct' = 'null'::jsonb and r->3->'fixtures'->0->'home_points' = 'null'::jsonb,
+    'both gone: ' || (r->3)::text;
   assert public.league_h2h_matchups((select id from l where k = 'M'), 0)->'recent' = '[]'::jsonb, 'p_recent 0';
 
   -- Names only: no user ids or emails anywhere.

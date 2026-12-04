@@ -114,15 +114,14 @@ await run('signed out', {}, async (page) => {
   });
 }
 
-// 3. Pro player creates a Classic league; H2H is "Coming soon".
+// 3. Pro player creates a Classic league (H2H: tests/browser/h2h.mjs).
 {
   const log = [];
   await run('pro creates', { session: USER, routes: routes('pro', log) }, async (page) => {
     await openLeagues(page);
     await page.waitForFunction(() => !document.getElementById('lgCreateBtn').disabled, null, { timeout: 8000 });
-    assert.ok(await page.isDisabled('input[name="lgType"][value="h2h"]'), 'H2H disabled');
-    assert.ok(await page.isChecked('input[name="lgType"][value="classic"]'), 'Classic chosen');
-    assert.match(await page.textContent('#lgCreate'), /Coming soon/);
+    assert.ok(!(await page.isDisabled('input[name="lgType"][value="h2h"]')), 'H2H selectable');
+    assert.ok(await page.isChecked('input[name="lgType"][value="classic"]'), 'Classic chosen first');
     await page.fill('#lgCreateName', 'Five-a-side');
     await page.click('#lgCreateBtn');
     await page.waitForSelector('#lgTable tbody tr', { timeout: 8000 });

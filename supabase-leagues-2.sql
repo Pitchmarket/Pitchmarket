@@ -34,6 +34,7 @@
 --     points, total %) and league_h2h_matchups (this week's pairings and
 --     recent results, names only).
 --   * create_league now creates H2H leagues too.
+--   * league_detail now marks the caller's own member row (is_me).
 
 begin;
 
@@ -690,7 +691,10 @@ $function$;
 --     made them (null before then; never a later week);
 --   recent: the latest p_recent finished weeks this season (scored or
 --     void), newest first, with each side's week score and points (null
---     for past self, and for a side with no result).
+--     for past self, and for a side with no result), and past_pct: when
+--     one side played their own previous week (past self, or the opponent
+--     gone), that previous week's score they were compared against (0 if
+--     none); null otherwise.
 -- {"current": null, "recent": []} until the season has started.
 create or replace function public.league_h2h_matchups(p_league bigint, p_recent integer default 3)
  returns jsonb
@@ -737,11 +741,23 @@ begin
              'home', coalesce(h.display_name, 'Trader'),
              'away', case when f.away_user is not null then coalesce(a.display_name, 'Trader') end,
              'home_pct', f.home_pct, 'away_pct', f.away_pct,
-             'home_points', f.home_points, 'away_points', f.away_points)
+             'home_points', f.home_points, 'away_points', f.away_points,
+             'past_pct', case when ps.user_id is not null then
+               coalesce((select sc.pct from player_week_scores sc
+                         join matchweeks mw on mw.week_end = sc.week_end and mw.season_start = f.season_start
+                         where sc.week_end = f.week_end - 7 and sc.user_id = ps.user_id), 0) end)
            order by f.id) as fixtures
     from h2h_fixtures f
     left join profiles h on h.id = f.home_user
     left join profiles a on a.id = f.away_user
+    -- Who played their own previous week, if anyone: the side with a
+    -- result whose opponent has none (past self, or gone).
+    cross join lateral (
+      select case when f.status <> 'scored' then null
+                  when f.home_points is not null and f.away_points is null then f.home_user
+                  when f.home_points is null and f.away_points is not null then f.away_user
+             end as user_id
+    ) ps
     where f.league_id = p_league and f.season_start = v_start and f.status in ('scored', 'void')
     group by f.week_end
     order by f.week_end desc
@@ -758,7 +774,54 @@ $function$;
 -- ---------- Replaced from supabase-leagues-1.sql ----------
 
 -- create_league: H2H leagues can now be created.
+-- league_detail: each member now says whether it's the caller (is_me), so
+--   the site can highlight the player's own row in the H2H table.
 -- close_matchweeks: now scores H2H fixtures and makes the pairings.
+
+-- One league for a member: its settings (the invite code only for the
+-- owner) and current members (is_me marks the caller). No emails or user ids.
+create or replace function public.league_detail(p_league bigint)
+ returns jsonb
+ language plpgsql
+ stable
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_league leagues;
+  v_branded boolean;
+  v_start timestamptz := season_start();
+begin
+  select * into v_league from leagues where id = p_league;
+  if v_uid is null or not found or not exists (select 1 from league_members
+      where league_id = p_league and user_id = v_uid and left_at is null) then
+    raise exception 'You''re not in this league.';
+  end if;
+  v_branded := user_tier(v_league.owner_id) = 'ultimate';
+  return jsonb_build_object(
+    'id', v_league.id,
+    'name', v_league.name,
+    'type', v_league.type,
+    'is_owner', v_league.owner_id = v_uid,
+    'invite_code', case when v_league.owner_id = v_uid then v_league.invite_code end,
+    'colour', case when v_branded then v_league.colour end,
+    'emblem', case when v_branded then v_league.emblem end,
+    'season_started', v_start is not null and v_start <= now(),
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'member_id', m.id,
+               'display_name', coalesce(p.display_name, 'Trader'),
+               'tier', user_tier(m.user_id),
+               'is_owner', m.user_id = v_league.owner_id,
+               'is_me', m.user_id = v_uid,
+               'joined_at', m.joined_at)
+             order by m.joined_at, m.id)
+      from league_members m
+      left join profiles p on p.id = m.user_id
+      where m.league_id = p_league and m.left_at is null), '[]'::jsonb));
+end;
+$function$;
 
 -- A new Classic or H2H league (Pro or Ultimate only), with the caller as
 -- its owner and first member.
@@ -885,7 +948,9 @@ revoke execute on function public.h2h_make_pairings(timestamptz) from public, an
 revoke execute on function public.h2h_score_week(date) from public, anon, authenticated;
 revoke execute on function public.league_h2h_table(bigint) from public, anon;
 revoke execute on function public.league_h2h_matchups(bigint, integer) from public, anon;
+revoke execute on function public.league_detail(bigint) from public, anon;
 grant execute on function public.league_h2h_table(bigint) to authenticated;
 grant execute on function public.league_h2h_matchups(bigint, integer) to authenticated;
+grant execute on function public.league_detail(bigint) to authenticated;
 
 commit;

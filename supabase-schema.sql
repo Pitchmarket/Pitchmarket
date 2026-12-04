@@ -2969,7 +2969,7 @@ as $function$
 $function$;
 
 -- One league for a member: its settings (the invite code only for the
--- owner) and current members. No emails or user ids.
+-- owner) and current members (is_me marks the caller). No emails or user ids.
 create or replace function public.league_detail(p_league bigint)
  returns jsonb
  language plpgsql
@@ -3004,6 +3004,7 @@ begin
                'display_name', coalesce(p.display_name, 'Trader'),
                'tier', user_tier(m.user_id),
                'is_owner', m.user_id = v_league.owner_id,
+               'is_me', m.user_id = v_uid,
                'joined_at', m.joined_at)
              order by m.joined_at, m.id)
       from league_members m
@@ -3865,7 +3866,10 @@ $function$;
 --     made them (null before then; never a later week);
 --   recent: the latest p_recent finished weeks this season (scored or
 --     void), newest first, with each side's week score and points (null
---     for past self, and for a side with no result).
+--     for past self, and for a side with no result), and past_pct: when
+--     one side played their own previous week (past self, or the opponent
+--     gone), that previous week's score they were compared against (0 if
+--     none); null otherwise.
 -- {"current": null, "recent": []} until the season has started.
 create or replace function public.league_h2h_matchups(p_league bigint, p_recent integer default 3)
  returns jsonb
@@ -3912,11 +3916,23 @@ begin
              'home', coalesce(h.display_name, 'Trader'),
              'away', case when f.away_user is not null then coalesce(a.display_name, 'Trader') end,
              'home_pct', f.home_pct, 'away_pct', f.away_pct,
-             'home_points', f.home_points, 'away_points', f.away_points)
+             'home_points', f.home_points, 'away_points', f.away_points,
+             'past_pct', case when ps.user_id is not null then
+               coalesce((select sc.pct from player_week_scores sc
+                         join matchweeks mw on mw.week_end = sc.week_end and mw.season_start = f.season_start
+                         where sc.week_end = f.week_end - 7 and sc.user_id = ps.user_id), 0) end)
            order by f.id) as fixtures
     from h2h_fixtures f
     left join profiles h on h.id = f.home_user
     left join profiles a on a.id = f.away_user
+    -- Who played their own previous week, if anyone: the side with a
+    -- result whose opponent has none (past self, or gone).
+    cross join lateral (
+      select case when f.status <> 'scored' then null
+                  when f.home_points is not null and f.away_points is null then f.home_user
+                  when f.home_points is null and f.away_points is not null then f.away_user
+             end as user_id
+    ) ps
     where f.league_id = p_league and f.season_start = v_start and f.status in ('scored', 'void')
     group by f.week_end
     order by f.week_end desc
