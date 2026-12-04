@@ -592,6 +592,8 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 /* H2H: the table, this week's matchups and recent results. */
 .lg-h2h thead th{ padding:0 6px 10px; }
 .lg-h2h tbody td{ padding:10px 6px; }
+/* width:100% + max-width:0: the name column takes the spare width but never
+   widens the card, so long names end in "…". */
 .lg-h2h td:nth-child(2){ width:100%; max-width:0; }
 .lg-h2h th:first-child, .lg-h2h td:first-child{ padding-left:8px; }
 .lg-h2h tr.lg-me td{ background:color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -4034,6 +4036,7 @@ let lgViewError = '';
 let lgBrandPick = { colour:null, emblem:null };
 let lgMsgs = {};          // shown messages by element id, kept across re-renders
 let lgH2hOff = false;     // the server refused an H2H league (its SQL isn't run yet)
+// Must match supabase-leagues-1.sql's create_league message word for word.
 const LG_H2H_SOON = 'Only Classic leagues can be created for now.';
 
 function lgUid(){ return currentSession ? currentSession.user.id : null; }
@@ -4343,7 +4346,13 @@ function lgThisWeekHtml(m, L){
   if(m === null) return '<p class="lg-note">Couldn\'t load this week\'s matchups. Try again later.</p>';
   const cur = m && m.current;
   const fx = cur && Array.isArray(cur.fixtures) ? cur.fixtures : [];
-  if(!fx.length) return '<p class="lg-note">This week\'s matchups appear on Monday morning.</p>';
+  if(!fx.length){
+    // Fixtures are made by Monday's early run (UK time); still none after
+    // Monday means that run didn't save the week.
+    const ukDay = new Intl.DateTimeFormat('en-GB', { timeZone:'Europe/London', weekday:'short' }).format(new Date());
+    return '<p class="lg-note">'+(ukDay === 'Mon' ? 'This week\'s matchups appear on Monday morning.'
+                                                   : 'No H2H matchups this week (the Monday save didn\'t run).')+'</p>';
+  }
   return '<div class="lg-week">'+escapeHtml(lgWeekLabel(cur.week_end))+'</div><ul class="lg-fxs">'+fx.map((f)=>
     '<li class="lg-fx">'+lgName(f.home)+LG_V+(f.away != null ? lgName(f.away) : '<span class="lg-self">their own last week</span>')+'</li>').join('')+'</ul>';
 }

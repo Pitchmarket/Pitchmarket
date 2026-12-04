@@ -4,6 +4,11 @@
 -- Commits (the scripts have their own transactions), so it puts the season
 -- back and deletes its rows at the end. Note: the reset script deletes every
 -- holding, trade, bet and snapshot in the test database.
+-- This applies the migration on a database that already has it (from
+-- supabase-schema.sql). The real live path, upgrading from the pre-branch
+-- schema (supabase-schema.sql at 561042b), was verified by hand in the H2H
+-- final review: run twice, then every function and the h2h_fixtures ACLs
+-- matched a database loaded from the current supabase-schema.sql.
 
 create temp table saved_season as select value from public.site_settings where key = 'season';
 

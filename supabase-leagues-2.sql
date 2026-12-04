@@ -934,7 +934,13 @@ begin
     perform h2h_score_week(v_week);
     v_closed := v_closed + 1;
   end loop;
-  perform h2h_make_pairings(v_now);
+  -- Pairing is isolated: a fault in it must not roll back the Classic
+  -- closes above. It is retried every later night while the week runs.
+  begin
+    perform h2h_make_pairings(v_now);
+  exception when others then
+    raise warning 'H2H pairings failed: %', sqlerrm;
+  end;
   return v_closed;
 end;
 $function$;

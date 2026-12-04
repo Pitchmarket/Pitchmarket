@@ -37,6 +37,8 @@ const MATCHUPS = {
       fx('Ann', 'Gone', 2, null, 3, null, { past_pct: 0 }),
       fx('Left', 'Fan', null, 4, null, 3, { past_pct: 2 }),
       fx('Old', 'Older', null, null, null, null, { past_pct: null }),
+      // Playing past self, and gone by the end of the week.
+      fx('X', null, null, null, null, null),
     ] },
     { week_end: '2027-01-03', status: 'void', fixtures: [fx('Fan', 'Sam', null, null, null, null, { past_pct: null })] },
     // Before supabase-leagues-2.sql sent past_pct: no number.
@@ -153,6 +155,7 @@ async function openLeague(page, id) {
       'Ann +2.00% 3 pts v own last week 0.00% (Gone left)',
       'Fan +4.00% 3 pts v own last week +2.00% (Left left)',
       'Old v Older No result (both left).',
+      'X v their own last week No result (left).',
     ]);
     assert.match((await weeks[1].textContent()).replace(/\s+/g, ' '), /Week to Sun 3 Jan\s*No result this week \(the weekly save didn't run\)\./);
     assert.equal(await page.locator('#lgRecent > .lg-lines > li:nth-child(2) .lg-fx').count(), 0, 'no fixtures shown for a void week');
@@ -166,16 +169,28 @@ async function openLeague(page, id) {
   });
 }
 
-// 4. Before Monday's pairings, no results yet, and before the season.
-{
+// 4. No fixtures this week: on Monday (UK time) they're still to come;
+// from Tuesday the Monday save didn't run. No results yet, and before the season.
+// The browser is in Los Angeles, so its own weekday differs from the UK's.
+const at = (iso) => ({ timezoneId: 'America/Los_Angeles', setup: (page) => page.clock.setFixedTime(new Date(iso)) });
+for (const [name, iso, re] of [
+  // Monday 00:30 UK (Sunday afternoon in Los Angeles).
+  ['no pairings yet (Monday)', '2026-11-30T00:30:00Z', /^This week's matchups appear on Monday morning\.$/],
+  // Tuesday 00:30 UK (still Monday in Los Angeles).
+  ['no pairings (Tuesday)', '2026-12-01T00:30:00Z', /^No H2H matchups this week \(the Monday save didn't run\)\.$/],
+  // Sunday 23:30 UK.
+  ['no pairings (Sunday)', '2026-11-29T23:30:00Z', /^No H2H matchups this week \(the Monday save didn't run\)\.$/],
+]) {
   const log = [];
-  await run('no pairings yet', { session: USER, routes: routes(log, {
+  await run(name, { session: USER, ...at(iso), routes: routes(log, {
     'rpc/league_h2h_matchups': { current: null, recent: [] },
   }) }, async (page) => {
     await openLeague(page, 1);
-    await textIs(page, '#lgThisWeek', /^This week's matchups appear on Monday morning\.$/);
+    await textIs(page, '#lgThisWeek', re);
     assert.match(await page.textContent('#lgRecent'), /No results yet\./);
   });
+}
+{
   const log2 = [];
   await run('pre-season', { session: USER, routes: routes(log2, {
     'rpc/league_detail': detail({ season_started: false }),
