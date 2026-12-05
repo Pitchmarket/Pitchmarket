@@ -13,6 +13,7 @@
 -- its data), match events, site content, accounts, display names,
 -- Pro and Ultimate plans (subscriptions and grants), watchlists, price
 -- alerts, and private leagues, their members and past weekly results.
+-- The H2H week in progress is cancelled: its pairings are never scored.
 --
 -- This can't be undone. To keep a record of the old season first,
 -- export the holdings, trades and profiles tables as CSV from the Table
@@ -33,6 +34,13 @@ begin;
 do $$ begin
   if to_regclass('public.bets') is not null then
     delete from public.bets;
+  end if;
+end $$;
+-- The H2H week in progress is cancelled (never scored). Skipped if
+-- supabase-leagues-2.sql hasn't been run.
+do $$ begin
+  if to_regclass('public.h2h_fixtures') is not null then
+    update public.h2h_fixtures set status = 'cancelled' where status = 'pending';
   end if;
 end $$;
 delete from public.holdings;

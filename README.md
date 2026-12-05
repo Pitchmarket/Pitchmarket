@@ -132,9 +132,12 @@ Pro and Ultimate members can create private leagues (up to 3 each); anyone can j
 - **Classic** leagues rank members by the percentage they have gained since joining. **Player of the week** is whoever gained the highest percentage that week. Weeks run Monday to Sunday, UK time.
 - Results are stored by the nightly backup job (03:23 UTC), after it has saved a good snapshot, so a week's result appears on Monday morning. A week with no Sunday snapshot (the job failed, or ran after 06:00 UK time on Monday) has no result.
 - Scoring starts with the first full week after the Christmas reset records the season start. Don't record the next season's start by hand: doing so early stops the current season's remaining weeks closing. Only run the reset.
-- Head-to-head leagues are coming in part 2b.
+- **H2H** (head-to-head) leagues pair members up each week. Each player's week score is the % their portfolio gained that week; the higher score gets 3 points, an equal score (to 2 decimals) 1 point each, the lower 0. The table ranks by points, then total week score %. With an odd number of players, one plays their own previous week (0% if they had none). Everyone plays everyone once before anyone meets again, and nobody plays their own last week two weeks running if it can be avoided; otherwise the pairs are random.
+- H2H pairings for a week are made on its Monday morning by the nightly job, for members who joined before that Monday and have a portfolio value saved for the Sunday before. Someone who joins midweek starts the next week. If a player leaves or is kicked midweek they get no result that week, and their opponent plays their own previous week instead. Rejoining in the same season keeps a player's record. A week with no result (no Sunday snapshot) gives no points, and the reset starts H2H tables afresh and cancels the week in progress.
 
-**Setting it up:** run `supabase-leagues-1.sql` in the SQL Editor after `supabase-pro-1.sql` (and before the reset). Safe to run twice.
+**Setting it up:** run `supabase-leagues-1.sql` in the SQL Editor after `supabase-pro-1.sql` (and before the reset), then `supabase-leagues-2.sql` (after `supabase-practice-1.sql`) for H2H leagues. Both are safe to run twice; `supabase-schema.sql` includes them. Until `supabase-leagues-2.sql` has run, choosing H2H shows "Only Classic leagues can be created for now." and H2H goes back to "Coming soon".
+
+Tests: the database side in `tests/sql/leagues*.test.sql` and `tests/sql/h2h*.test.sql`, and the pages in `tests/browser/leagues.mjs` and `tests/browser/h2h.mjs`.
 
 ## Champions League stages
 
