@@ -67,17 +67,19 @@ $$ select count(*) = 3 and count(*) filter (where a.tier = 'easy') = 1
       and count(*) filter (where a.tier = 'medium') = 1 and count(*) filter (where a.tier = 'hard') = 1
    from public.achievement_week_draws d join public.achievements a on a.code = d.code
    where d.user_id = pg_temp.u(n) and d.week_end = w $$;
--- Puts a player in a new league of the given type (open stint unless p_left).
-create function pg_temp.join_league(n int, p_type text, p_left boolean default false) returns void
+-- Puts a player in a new league of the given type (open stint unless
+-- p_left), joined at p_joined (by default long before the test weeks).
+create function pg_temp.join_league(n int, p_type text, p_left boolean default false,
+                                    p_joined timestamptz default '2026-11-01T12:00:00Z') returns void
 language plpgsql as $$
 declare v_id bigint;
 begin
   insert into public.leagues (name, type, owner_id, invite_code)
-  values ('L' || n || p_type, p_type, pg_temp.u(n), upper(substr(md5(n || p_type || p_left), 1, 6)))
+  values ('L' || n || p_type, p_type, pg_temp.u(n), upper(substr(md5(n || p_type || p_left || p_joined), 1, 6)))
   returning id into v_id;
   insert into public.league_members (league_id, user_id, joined_at, left_at, join_value)
-  values (v_id, pg_temp.u(n), now() - interval '20 days',
-          case when p_left then now() - interval '1 day' end, 1000);
+  values (v_id, pg_temp.u(n), p_joined,
+          case when p_left then p_joined + interval '1 day' end, 1000);
 end $$;
 create function pg_temp.no_season() returns void language sql as
 $$ delete from public.site_settings where key = 'season' $$;
@@ -146,6 +148,8 @@ begin
   assert v_bad = 'm_h2h_3 m_potw w_beat_avg w_h2h_win w_top3 w_up_3', 'needs_season: ' || v_bad;
   select string_agg(code, ' ' order by code) into v_bad from public.achievements where needs_h2h;
   assert v_bad = 'w_h2h_win', 'needs_h2h: ' || v_bad;
+  select string_agg(code, ' ' order by code) into v_bad from public.achievements where needs_league;
+  assert v_bad = 'w_top3', 'needs_league: ' || v_bad;
   assert (select count(distinct sort) from public.achievements) = (select count(*) from public.achievements), 'sort unique';
 end $$;
 
@@ -196,6 +200,7 @@ select pg_temp.with_season();
 select pg_temp.join_league(51, 'h2h');
 select pg_temp.join_league(52, 'h2h', true);     -- left: no open stint
 select pg_temp.join_league(53, 'classic');       -- Classic only
+                                                 -- 54: no league at all
 
 do $$
 declare
@@ -208,11 +213,13 @@ begin
     perform public.ach_draw_week(pg_temp.u(51), v_week);
     perform public.ach_draw_week(pg_temp.u(52), v_week);
     perform public.ach_draw_week(pg_temp.u(53), v_week);
-    assert pg_temp.balanced(51, v_week) and pg_temp.balanced(52, v_week) and pg_temp.balanced(53, v_week),
+    perform public.ach_draw_week(pg_temp.u(54), v_week);
+    assert pg_temp.balanced(51, v_week) and pg_temp.balanced(52, v_week) and pg_temp.balanced(53, v_week)
+       and pg_temp.balanced(54, v_week),
       'one per tier in week ' || v_week;
     -- Every tier has six codes here, so last week's never need to repeat.
     if i > 0 then
-      for n in 51..53 loop
+      for n in 51..54 loop
         assert not (pg_temp.week(n, v_week) && pg_temp.week(n, v_week - 7)),
           'repeat for ' || n || ' in ' || v_week || ': ' || pg_temp.week(n, v_week)::text || ' after ' || pg_temp.week(n, v_week - 7)::text;
       end loop;
@@ -221,20 +228,64 @@ begin
   select count(*) into v_h2h from public.achievement_week_draws where user_id = pg_temp.u(51) and code = 'w_h2h_win';
   assert v_h2h > 0, 'H2H member can draw w_h2h_win';
   assert not exists (select 1 from public.achievement_week_draws
-                     where user_id in (pg_temp.u(52), pg_temp.u(53)) and code = 'w_h2h_win'),
+                     where user_id in (pg_temp.u(52), pg_temp.u(53), pg_temp.u(54)) and code = 'w_h2h_win'),
     'no w_h2h_win without an open H2H stint';
+  assert exists (select 1 from public.achievement_week_draws where user_id = pg_temp.u(53) and code = 'w_top3'),
+    'Classic member can draw w_top3';
+  assert exists (select 1 from public.achievement_week_draws where user_id = pg_temp.u(51) and code = 'w_top3'),
+    'H2H member can draw w_top3';
+  assert not exists (select 1 from public.achievement_week_draws
+                     where user_id in (pg_temp.u(52), pg_temp.u(54)) and code = 'w_top3'),
+    'no w_top3 without an open league stint';
   select count(*) into v_season from public.achievement_week_draws d join public.achievements a on a.code = d.code
   where a.needs_season and d.user_id = pg_temp.u(53);
   assert v_season > 0, 'needs_season codes drawn once a season exists';
 end $$;
 
--- Joining an H2H league midweek keeps the week's draw.
+-- Joining an H2H league midweek (Wednesday 30 Dec) keeps the week's draw.
 do $$ declare v_before text[]; begin
   perform public.ach_draw_week(pg_temp.u(60), '2027-01-03');
   v_before := pg_temp.week(60, '2027-01-03');
-  perform pg_temp.join_league(60, 'h2h');
+  perform pg_temp.join_league(60, 'h2h', false, pg_temp.uk('2026-12-30 12:00'));
   perform public.ach_draw_week(pg_temp.u(60), '2027-01-03');
   assert pg_temp.week(60, '2027-01-03') = v_before, 'midweek join kept the draw';
+end $$;
+
+-- Players who join midweek (Wednesday of the week ending 17 Jan, UK) can't
+-- draw the league or H2H codes that week (they aren't scored or paired in
+-- it), but can in the weeks after.
+do $$ begin
+  for n in 71..99 loop
+    perform pg_temp.join_league(n, case when n % 2 = 0 then 'h2h' else 'classic' end, false,
+                                pg_temp.uk('2027-01-13 12:00'));
+    perform public.ach_draw_week(pg_temp.u(n), '2027-01-17');
+    for k in 0..5 loop
+      perform public.ach_draw_week(pg_temp.u(n), '2027-01-24'::date + 7 * k);
+    end loop;
+  end loop;
+  assert not exists (select 1 from public.achievement_week_draws
+                     where week_end = '2027-01-17' and code in ('w_top3', 'w_h2h_win')
+                       and user_id in (select pg_temp.u(n) from generate_series(71, 99) n)),
+    'no league or H2H code in the week of joining';
+  assert exists (select 1 from public.achievement_week_draws
+                 where week_end >= '2027-01-24' and code = 'w_top3'
+                   and user_id in (select pg_temp.u(n) from generate_series(71, 99) n)),
+    'w_top3 possible after the week of joining';
+  assert exists (select 1 from public.achievement_week_draws
+                 where week_end >= '2027-01-24' and code = 'w_h2h_win'
+                   and user_id in (select pg_temp.u(n) from generate_series(72, 98, 2) n)),
+    'w_h2h_win possible after the week of joining H2H';
+  assert not exists (select 1 from public.achievement_week_draws
+                     where week_end >= '2027-01-24' and code = 'w_h2h_win'
+                       and user_id in (select pg_temp.u(n) from generate_series(71, 99, 2) n)),
+    'Classic joiners never draw w_h2h_win';
+end $$;
+
+-- A week must end on a Sunday.
+do $$ begin
+  assert pg_temp.err($q$ select public.ach_draw_week(pg_temp.u(1), '2027-01-04') $q$) like '%needs a Sunday%',
+    'non-Sunday refused';
+  assert not exists (select 1 from public.achievement_week_draws where week_end = '2027-01-04'), 'nothing drawn';
 end $$;
 
 -- Forced repeat: with a single hard code left, it repeats, and the other
