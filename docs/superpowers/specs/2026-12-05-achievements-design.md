@@ -1,6 +1,6 @@
 # Achievements design
 
-_5 Dec 2026. Agreed in conversation. Calls the builder (Claude) made are marked "(builder's call)". The challenge list and amounts are proposals the owner reviews with this doc._
+_5 Dec 2026. Agreed in conversation and approved by the owner. Calls the builder (Claude) made are marked "(builder's call)". The challenge list and amounts are proposals the owner reviews with this doc._
 
 ## Why
 Reward players who keep coming back and put in effort: a few coins and a badge for doing things in the game. Weekly challenges give a reason to return each week, and badges are something to collect and show friends.
@@ -126,7 +126,9 @@ The amounts are a builder's call, kept as easy-to-change constants:
   - a bell notification (new kind `achievement`)
   - a short celebration pop-up on the site, e.g. "🏅 Called it! +35 coins"
 - **Season reset:** badges and the record of what was earned stay. Weekly, monthly and season challenges for the new season start fresh. Coins earned earlier go with the balance reset, like everything else.
-- **Before the reset:** weekly and monthly challenges work as soon as this is live. Season challenges count from the current season start.
+- **No backdating (owner's decision):** only things done after achievements go live count; nothing before launch earns badges or coins. Every rule counts from the later of the launch time (stored when `supabase-achievements-1.sql` is first run) and the start of the challenge's period.
+- **Fresh start at Christmas (owner's decision):** right now only the owner is playing, so at the Christmas reset everything earned before it is cleared too. That includes badges, completed challenges and the weekly draws. This is a separate one-off file, `supabase-achievements-fresh-start.sql`, run once with the Christmas reset. The normal season reset keeps badges, as described above, for every later season.
+- **Before the reset:** weekly and monthly challenges work as soon as this is live, apart from the ones that need a season, listed below.
 - **Hidden accounts** (admin, organisers) can earn, but nothing changes on the leaderboard because they're hidden there anyway (builder's call).
 
 ## Decided after the builder check (builder's calls)
