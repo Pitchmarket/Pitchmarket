@@ -361,6 +361,30 @@ as $function$
   ) z;
 $function$;
 
+-- A closed week's league rankings: for each league, its members who count
+-- that week (in the league from before its Monday 00:00 to after its Sunday
+-- 23:59:59, UK time, as league_player_of_week) and have a week score, with
+-- their rank (ties share it) and how many such members the league has.
+create or replace function public.ach_week_league_ranks(p_week date)
+ returns table(league_id bigint, user_id uuid, rank integer, members integer)
+ language sql
+ stable
+ security definer
+ set search_path = public
+as $function$
+  select x.league_id, x.user_id,
+         (rank() over (partition by x.league_id order by x.pct desc))::integer,
+         (count(*) over (partition by x.league_id))::integer
+  from (
+    select m.league_id, sc.user_id, sc.pct
+    from player_week_scores sc
+    join league_members m on m.user_id = sc.user_id
+      and m.joined_at < ach_uk_midnight(p_week - 6)
+      and (m.left_at is null or m.left_at > (p_week + time '23:59:59.999') at time zone 'Europe/London')
+    where sc.week_end = p_week
+  ) x;
+$function$;
+
 -- One counting rule for a player between p_from (included) and p_to (not
 -- included). Each action counts by when it happened:
 --   trades           trades rows plus bets placed
@@ -382,19 +406,19 @@ $function$;
 --                    that club up to then
 --   h2h_wins         H2H matches won, by when the week was decided (the
 --                    Monday 00:00 UK after its Sunday)
---   potw             weeks the player was Player of the week in any league
---                    (top week score among the members who count that
---                    week, as league_player_of_week), likewise by when
---                    decided
---   month_up_5       1 when the period's last snapshot is 5% or more above
---                    its first
+--   potw             weeks the player was Player of the week (rank 1, ties
+--                    share it) in any league with at least 3 members who
+--                    count that week (ach_week_league_ranks), likewise by
+--                    when decided
+--   month_up_5       1 when the period has ended (p_to is past) and its
+--                    last snapshot is 5% or more above its first
 -- These ignore the window: holdings (clubs held now), value (whole coins
 -- of player_value), double_up (1 at 4,000 or more).
 -- Week-score rules are for the week ending in p_to and give 0 until that
 -- week has a scored matchweeks row: week_beat_avg (above the average week
 -- score of all players), week_up_3 (3% or more), week_h2h_win (won an H2H
--- match that week), week_top3 (rank 3 or better among the members who
--- count in one of the player's leagues).
+-- match that week), week_top3 (rank 3 or better in one of the player's
+-- leagues with at least 4 members who count that week).
 create or replace function public.ach_count(p_user uuid, p_rule text, p_from timestamptz, p_to timestamptz)
  returns bigint
  language plpgsql
@@ -486,22 +510,16 @@ begin
     return (
       select count(*)
       from matchweeks w
-      join player_week_scores me on me.week_end = w.week_end and me.user_id = p_user
       where w.status = 'scored'
         and ach_uk_midnight(w.week_end + 1) >= p_from and ach_uk_midnight(w.week_end + 1) < p_to
-        and exists (
-          select 1 from league_members ml
-          where ml.user_id = p_user
-            and ml.joined_at < ach_uk_midnight(w.week_end - 6)
-            and (ml.left_at is null or ml.left_at > (w.week_end + time '23:59:59.999') at time zone 'Europe/London')
-            and not exists (
-              select 1 from player_week_scores o
-              join league_members om on om.league_id = ml.league_id and om.user_id = o.user_id
-                and om.joined_at < ach_uk_midnight(w.week_end - 6)
-                and (om.left_at is null or om.left_at > (w.week_end + time '23:59:59.999') at time zone 'Europe/London')
-              where o.week_end = w.week_end and o.pct > me.pct)));
+        and exists (select 1 from ach_week_league_ranks(w.week_end) r
+                    where r.user_id = p_user and r.rank = 1 and r.members >= 3));
 
   elsif p_rule = 'month_up_5' then
+    -- Decided only once the month is over.
+    if p_to > now() then
+      return 0;
+    end if;
     return (
       select case when count(*) >= 2
                        and (array_agg(value order by day))[1] > 0
@@ -530,16 +548,8 @@ begin
         when p_rule = 'week_beat_avg' then
           me.pct > (select avg(a.pct) from player_week_scores a where a.week_end = v_week)
         when p_rule = 'week_up_3' then me.pct >= 3
-        else exists (
-          select 1 from league_members ml
-          where ml.user_id = p_user
-            and ml.joined_at < ach_uk_midnight(v_week - 6)
-            and (ml.left_at is null or ml.left_at > (v_week + time '23:59:59.999') at time zone 'Europe/London')
-            and (select count(*) from player_week_scores o
-                 join league_members om on om.league_id = ml.league_id and om.user_id = o.user_id
-                   and om.joined_at < ach_uk_midnight(v_week - 6)
-                   and (om.left_at is null or om.left_at > (v_week + time '23:59:59.999') at time zone 'Europe/London')
-                 where o.week_end = v_week and o.pct > me.pct) < 3)
+        else exists (select 1 from ach_week_league_ranks(v_week) r
+                     where r.user_id = p_user and r.rank <= 3 and r.members >= 4)
         end::integer
       from player_week_scores me
       where me.week_end = v_week and me.user_id = p_user), 0);
@@ -646,6 +656,9 @@ $function$;
 -- season 'S' + the season start's UK date, open-ended, and no row before
 -- the season has started; badges and milestones 'B', from the launch,
 -- open-ended. Trophies have no period here (the season reset gives them).
+-- Last month's period (to settle m_up_5 once the month is over): call with
+-- p_now one second before this month's start, i.e.
+-- ach_uk_midnight(to_date(ach_month(now()) || '-01', 'YYYY-MM-DD')) - interval '1 second'.
 create or replace function public.ach_period(p_code text, p_now timestamptz)
  returns table(period_key text, starts timestamptz, ends timestamptz)
  language plpgsql
@@ -695,6 +708,7 @@ revoke execute on function public.ach_draw_week(uuid, date) from public, anon, a
 revoke execute on function public.ach_draw_month(text) from public, anon, authenticated;
 revoke execute on function public.ach_uk_midnight(date) from public, anon, authenticated;
 revoke execute on function public.ach_longest_run(date[]) from public, anon, authenticated;
+revoke execute on function public.ach_week_league_ranks(date) from public, anon, authenticated;
 revoke execute on function public.ach_count(uuid, text, timestamptz, timestamptz) from public, anon, authenticated;
 revoke execute on function public.ach_ladder_metric(uuid, text) from public, anon, authenticated;
 revoke execute on function public.achievement_progress(uuid, text, timestamptz, timestamptz) from public, anon, authenticated;

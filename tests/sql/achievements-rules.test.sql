@@ -366,8 +366,8 @@ do $$ begin
   assert pg_temp.prog(20, 'w_top3', '2027-06-13 12:00') = 1, '20 top 3';
   assert pg_temp.prog(22, 'w_top3', '2027-06-13 12:00') = 1, '22 third';
   assert pg_temp.prog(23, 'w_top3', '2027-06-13 12:00') = 0, '23 fifth';
-  -- 21 is fourth in P, but second of two in H: one league is enough.
-  assert pg_temp.prog(21, 'w_top3', '2027-06-13 12:00') = 1, '21 top 3 in H';
+  -- 21 is fourth in P and second of two in H: a league needs 4 members who count.
+  assert pg_temp.prog(21, 'w_top3', '2027-06-13 12:00') = 0, '21 not top 3 in a 2-member league';
   assert pg_temp.prog(25, 'w_top3', '2027-06-13 12:00') = 0, '25 not counted (joined midweek)';
   -- Not for another week.
   assert pg_temp.prog(20, 'w_up_3', '2027-06-20 12:00') = 0, 'next week not closed';
@@ -406,7 +406,7 @@ end $$;
 -- so it counts in the next month: week to Sunday 31 Oct 2027.
 insert into public.matchweeks (week_end, season_start, status) values ('2027-10-31', public.season_start(), 'scored');
 insert into public.player_week_scores (week_end, user_id, pct) values
-  ('2027-10-31', pg_temp.u(20), 3), ('2027-10-31', pg_temp.u(21), 2);
+  ('2027-10-31', pg_temp.u(20), 3), ('2027-10-31', pg_temp.u(21), 2), ('2027-10-31', pg_temp.u(22), 1);
 insert into public.h2h_fixtures (league_id, season_start, week_end, cycle, home_user, away_user, status,
                                  home_pct, away_pct, home_points, away_points) values
   ((select id from l where k = 'H'), public.season_start(), '2027-10-31', 2, pg_temp.u(20), pg_temp.u(21), 'scored',
@@ -418,21 +418,64 @@ do $$ begin
   assert pg_temp.prog(20, 'w_h2h_win', '2027-10-31 12:00') = 1, 'its own week';
 end $$;
 
--- ---------- Month up 5% ----------
+-- ---------- Small leagues ----------
 
--- 26: 1000 on 1 Jun, 1020, 1050 on 30 Jun. 27: 1000 to 1040. 28: one
--- snapshot. 26 also had 500 in May (another month).
-insert into public.portfolio_snapshots (user_id, day, value) values
-  (pg_temp.u(26), '2027-05-31', 500), (pg_temp.u(26), '2027-06-01', 1000), (pg_temp.u(26), '2027-06-15', 1020),
-  (pg_temp.u(26), '2027-06-30', 1050), (pg_temp.u(26), '2027-07-01', 900),
-  (pg_temp.u(27), '2027-06-01', 1000), (pg_temp.u(27), '2027-06-30', 1040),
-  (pg_temp.u(28), '2027-06-30', 5000);
+-- Week to 4 Jul: 35 alone in S and with 36 in D; 37, 38, 39 in T.
+select pg_temp.league('S', 'classic', 35);
+select pg_temp.member('S', 35, '2027-04-02 10:00');
+select pg_temp.league('D', 'classic', 35);
+select pg_temp.member('D', n, '2027-04-02 10:00') from generate_series(35, 36) n;
+select pg_temp.league('T', 'classic', 37);
+select pg_temp.member('T', n, '2027-04-02 10:00') from generate_series(37, 39) n;
+insert into public.matchweeks (week_end, season_start, status) values ('2027-07-04', public.season_start(), 'scored');
+insert into public.player_week_scores (week_end, user_id, pct) values
+  ('2027-07-04', pg_temp.u(35), 50), ('2027-07-04', pg_temp.u(36), 1), ('2027-07-04', pg_temp.u(37), 40),
+  ('2027-07-04', pg_temp.u(38), 1), ('2027-07-04', pg_temp.u(39), 0);
 do $$ begin
-  assert pg_temp.prog(26, 'm_up_5', '2027-06-20 12:00') = 1, 'up exactly 5% from the first to the last';
-  assert pg_temp.prog(27, 'm_up_5', '2027-06-20 12:00') = 0, 'up 4%';
-  assert pg_temp.prog(28, 'm_up_5', '2027-06-20 12:00') = 0, 'one snapshot';
-  assert pg_temp.prog(26, 'm_up_5', '2027-05-20 12:00') = 0, 'May has one snapshot';
+  assert pg_temp.prog(35, 'm_potw', '2027-07-10 12:00') = 0, 'no Player of the week alone or with 2';
+  assert pg_temp.metric(35, 'potw') = 0, 'no potw ladder in small leagues';
+  assert pg_temp.prog(37, 'm_potw', '2027-07-10 12:00') = 1, 'Player of the week with 3 members';
+  assert pg_temp.prog(37, 's_potw_3', '2027-07-10 12:00') = 1, 's_potw_3 with 3 members';
+  assert pg_temp.prog(37, 'w_top3', '2027-07-04 12:00') = 0, 'no top 3 with 3 members';
+  assert pg_temp.prog(35, 'w_top3', '2027-07-04 12:00') = 0, 'no top 3 alone';
+  assert pg_temp.prog(36, 'w_top3', '2027-07-04 12:00') = 0, 'no top 3 with 2';
 end $$;
+
+-- ---------- Month up 5% (decided once the month is over) ----------
+
+-- These need months already over, so the launch moves to 1 Oct 2026 here.
+update public.site_settings set value = to_jsonb('2026-10-01T00:00:00Z'::timestamptz)
+where key = 'achievements_launch';
+-- November 2026. 26: up 6% mid-month, finishes up 2%. 27: finishes up
+-- exactly 5%. 28: one snapshot. 26 also had 500 in October.
+insert into public.portfolio_snapshots (user_id, day, value) values
+  (pg_temp.u(26), '2026-10-31', 500), (pg_temp.u(26), '2026-11-01', 1000), (pg_temp.u(26), '2026-11-15', 1060),
+  (pg_temp.u(26), '2026-11-30', 1020),
+  (pg_temp.u(27), '2026-11-01', 1000), (pg_temp.u(27), '2026-11-15', 980), (pg_temp.u(27), '2026-11-30', 1050),
+  (pg_temp.u(28), '2026-11-30', 5000);
+-- This month (not over): 27 up 10% so far.
+insert into public.portfolio_snapshots (user_id, day, value)
+select pg_temp.u(27), d, v
+from (select to_date(public.ach_month(now()) || '-01', 'YYYY-MM-DD') as d0) x,
+     lateral (values (x.d0, 1000), (x.d0 + 20, 1100)) s(d, v);
+do $$
+declare r record;
+begin
+  -- Last month's period: one second before this month's start.
+  select * into r from public.ach_period('m_up_5', public.ach_uk_midnight('2026-12-01') - interval '1 second');
+  assert r.period_key = 'M2026-11' and r.ends = public.ach_uk_midnight('2026-12-01'), 'last month period';
+  assert public.achievement_progress(pg_temp.u(26), 'm_up_5', r.starts, r.ends) = 0, 'up 6% mid-month, finished up 2%';
+  assert public.achievement_progress(pg_temp.u(27), 'm_up_5', r.starts, r.ends) = 1, 'finished up 5% after the month';
+  assert public.achievement_progress(pg_temp.u(28), 'm_up_5', r.starts, r.ends) = 0, 'one snapshot';
+  select * into r from public.ach_period('m_up_5', public.ach_uk_midnight('2026-11-01') - interval '1 second');
+  assert r.period_key = 'M2026-10' and public.achievement_progress(pg_temp.u(26), 'm_up_5', r.starts, r.ends) = 0,
+    'October has one snapshot';
+  -- This month isn't over: nothing yet, however far up.
+  select * into r from public.ach_period('m_up_5', now());
+  assert public.achievement_progress(pg_temp.u(27), 'm_up_5', r.starts, r.ends) = 0, 'not before the month ends';
+end $$;
+update public.site_settings set value = to_jsonb('2027-03-01T12:00:00Z'::timestamptz)
+where key = 'achievements_launch';
 
 -- ---------- Value ----------
 
@@ -516,7 +559,7 @@ declare f text;
 begin
   foreach f in array array['achievement_progress(uuid,text,timestamptz,timestamptz)', 'ach_period(text,timestamptz)',
                            'ach_ladder_metric(uuid,text)', 'ach_count(uuid,text,timestamptz,timestamptz)',
-                           'ach_uk_midnight(date)', 'ach_longest_run(date[])'] loop
+                           'ach_uk_midnight(date)', 'ach_longest_run(date[])', 'ach_week_league_ranks(date)'] loop
     assert not has_function_privilege('anon', 'public.' || f, 'execute'), 'anon cannot run ' || f;
     assert not has_function_privilege('authenticated', 'public.' || f, 'execute'), 'authenticated cannot run ' || f;
   end loop;
