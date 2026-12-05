@@ -153,7 +153,8 @@ Challenges pay coins and a ✓ only, with **no badge**. Badges are separate: sma
 ## Decided after the final review
 - **H2H wins need real competition.** A win against your own last week (when you have no opponent that week) counts towards H2H achievements only in an H2H league with at least 3 members who count that week. This covers the weekly H2H win, the monthly hat-trick, the season's 10 wins and the H2H wins ladder. So nobody can farm wins in a league of one or two, and Pro or Ultimate players can't earn more by owning several. The weekly H2H win is only drawn for someone in an H2H league of 3 or more, joined before the Monday.
 - **Minimums against easy harvesting.**
-  - A bet counts for Targets hit and Called it only with a stake of at least 25 coins and a target at least 5% away from the entry price.
+  - A bet counts for Targets hit and Called it only with a stake of at least 25 coins and a target (if it has one) at least 5% away from the entry price.
+  - Called it also needs a real gain: a payout of at least 5% more than the stake, with or without a target.
   - A sale counts for "Sold high" only when it brings in at least 25 coins at a price at least 2% above the average cost.
   - The numbers are easy to change in one place.
 - **Draws only offer what can be done.**

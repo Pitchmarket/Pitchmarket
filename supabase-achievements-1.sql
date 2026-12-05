@@ -503,9 +503,11 @@ $function$;
 --                    the cost starts again once the player holds none)
 --   For targets and called_it a bet counts only with a stake of at least
 --   c_min_stake and a target (if it has one) at least c_min_target_move
---   from the entry price; for sell_profit a sale counts only when it brings
---   in at least c_min_sale and its price is at least c_min_sell_gain above
---   the average cost. Tiny or near-certain bets and sales don't count.
+--   from the entry price, and for called_it a payout of at least
+--   c_min_called_gain times the stake (with or without a target); for
+--   sell_profit a sale counts only when it brings in at least c_min_sale and
+--   its price is at least c_min_sell_gain above the average cost. Tiny or
+--   near-certain bets and sales don't count.
 --   h2h_wins         H2H matches won, by when the week was decided (the
 --                    Monday 00:00 UK after its Sunday). A win against the
 --                    player's own last week (no opponent) counts only in a
@@ -538,6 +540,7 @@ declare
   c_min_target_move constant numeric := 0.05;  -- 5%: target's distance from the entry price
   c_min_sale constant numeric := 25;           -- coins a sale brings in
   c_min_sell_gain constant numeric := 0.02;    -- 2%: sale price above the average cost
+  c_min_called_gain constant numeric := 1.05;  -- Called it: payout at least stake x 1.05
   v_week date;
   v_n bigint;
   v_team uuid;
@@ -599,7 +602,7 @@ begin
 
   elsif p_rule = 'called_it' then
     return (select count(*) from bets where user_id = p_user and direction = 'down'
-              and closed_how in ('target', 'cashed_out') and payout > stake
+              and closed_how in ('target', 'cashed_out') and payout >= stake * c_min_called_gain
               and stake >= c_min_stake
               and (target is null or abs(target - entry_price) >= entry_price * c_min_target_move)
               and closed_at >= p_from and closed_at < p_to);

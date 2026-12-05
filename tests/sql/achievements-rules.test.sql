@@ -10,10 +10,10 @@ where key = 'achievements_launch';
 insert into public.site_settings (key, value) values ('season', '{"start":"2027-04-01T00:00:00Z"}'::jsonb)
 on conflict (key) do update set value = excluded.value;
 
--- Players 1..60 (profiles come from the on_auth_user_created trigger).
+-- Players 1..70 (profiles come from the on_auth_user_created trigger).
 insert into auth.users (id, email)
 select (lpad(n::text, 6, '0') || 'ad-0000-0000-0000-00000000000b')::uuid, 'rules' || n || '@example.com'
-from generate_series(1, 60) n;
+from generate_series(1, 70) n;
 create function pg_temp.u(n int) returns uuid language sql immutable as
 $$ select (lpad(n::text, 6, '0') || 'ad-0000-0000-0000-00000000000b')::uuid $$;
 create function pg_temp.err(p_sql text) returns text language plpgsql as
@@ -330,6 +330,31 @@ select pg_temp.bet_min(45, 'down', 25, 9.51, 'target');     -- Under, just under
 select pg_temp.bet_min(46, 'down', 24, 9, 'target');        -- Under, stake under
 select pg_temp.bet_min(47, 'down', 25, null, 'cashed_out'); -- cashed out ahead, no target
 select pg_temp.bet_min(48, 'down', 20, null, 'cashed_out'); -- the same, stake under
+-- Called it also needs a payout of at least 1.05 times the stake, with or
+-- without a target (stake 100 here). Players 61..64.
+create function pg_temp.bet_gain(n int, p_target numeric, p_how text, p_payout numeric) returns void
+language sql as
+$$ insert into public.bets (user_id, team_id, direction, stake, entry_price, target, stop,
+                            opened_at, closed_at, payout, closed_how)
+   values (pg_temp.u(n), pg_temp.t('laliga'), 'down', 100, 10, p_target,
+           case when p_target is not null then 15 end,
+           pg_temp.uk('2027-06-07 10:00'), pg_temp.uk('2027-06-08 10:00'), p_payout, p_how) $$;
+select pg_temp.bet_gain(61, null, 'cashed_out', 105);     -- exactly 5% up, no target
+select pg_temp.bet_gain(62, null, 'cashed_out', 104.99);  -- just under 5%, no target
+select pg_temp.bet_gain(63, 9, 'target', 105);            -- on target, exactly 5% up
+select pg_temp.bet_gain(64, 9, 'target', 104.99);         -- on target, just under 5% up
+do $$ begin
+  assert pg_temp.prog(61, 'w_called_it', '2027-06-13 12:00') = 1, 'cashed out 5% up: called it';
+  assert pg_temp.prog(61, 'm_called_it_3', '2027-06-13 12:00') = 1, 'cashed out 5% up: m_called_it_3';
+  assert pg_temp.metric(61, 'called_it') = 1, 'cashed out 5% up: ladder';
+  assert pg_temp.prog(62, 'w_called_it', '2027-06-13 12:00') = 0, 'cashed out 4.99% up: no';
+  assert pg_temp.prog(62, 'm_called_it_3', '2027-06-13 12:00') = 0, 'cashed out 4.99% up: no m_called_it_3';
+  assert pg_temp.metric(62, 'called_it') = 0, 'cashed out 4.99% up: no ladder';
+  assert pg_temp.prog(63, 'w_called_it', '2027-06-13 12:00') = 1, 'target hit 5% up: called it';
+  assert pg_temp.prog(64, 'w_called_it', '2027-06-13 12:00') = 0, 'target hit 4.99% up: not called it';
+  assert pg_temp.metric(64, 'called_it') = 0, 'target hit 4.99% up: no ladder';
+  assert pg_temp.prog(64, 'w_hit_target', '2027-06-13 12:00') = 1, 'still a target hit';
+end $$;
 do $$ begin
   assert pg_temp.prog(41, 'w_hit_target', '2027-06-13 12:00') = 1, 'stake 25, target 5%: counts';
   assert pg_temp.prog(41, 'm_targets_3', '2027-06-13 12:00') = 1, 'm_targets_3 at the minimum';
