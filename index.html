@@ -506,6 +506,48 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .lb-tier{ display:inline-block; font-family:var(--font-mono); font-size:9.5px; font-weight:700; letter-spacing:.04em; padding:1px 6px; border-radius:var(--r-sm); margin-left:6px; vertical-align:1px; background:var(--gilt); color:var(--on-gilt); }
 .lb-tier.ultimate{ background:linear-gradient(90deg,#E7B54B,#F5D687); }
 
+/* ===== Achievements: challenges, badges, milestones ===== */
+.ach-list{ list-style:none; display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; }
+.ach-item, .ach-ms{ background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:16px 18px; box-shadow:var(--shadow); min-width:0; display:flex; flex-direction:column; gap:8px; }
+.ach-item.done{ border-color:color-mix(in srgb, var(--surge) 45%, var(--border)); }
+.ach-top{ display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.ach-title{ font-weight:700; font-size:15px; min-width:0; overflow-wrap:anywhere; }
+.ach-reward{ flex-shrink:0; font-family:var(--font-mono); font-size:12px; font-weight:700; color:var(--gilt); white-space:nowrap; }
+.ach-desc{ font-size:13px; color:var(--steel); line-height:1.45; overflow-wrap:anywhere; }
+.ach-bar{ height:6px; border-radius:999px; background:var(--panel2); border:1px solid var(--border-soft); overflow:hidden; }
+.ach-bar > span{ display:block; height:100%; background:var(--accent-fill, var(--gilt)); border-radius:999px; }
+.ach-item.done .ach-bar > span{ background:var(--surge); }
+.ach-foot{ display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--steel-dim); }
+.ach-count{ font-family:var(--font-mono); color:var(--steel); }
+.ach-tick{ color:var(--surge); font-weight:700; }
+.ach-tier{ font-family:var(--font-mono); font-size:9.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--steel-dim); }
+.ach-note{ font-size:13.5px; color:var(--steel); margin-bottom:14px; line-height:1.5; }
+.ach-h{ font-family:var(--font-mono); font-size:10.5px; font-weight:500; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.06em; margin:22px 0 12px; }
+.ach-h:first-child{ margin-top:0; }
+.ach-grid{ list-style:none; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.ach-badge{ background:var(--panel2); border:1px dashed var(--border); border-radius:var(--r-lg); padding:14px 12px; text-align:center; color:var(--steel-dim); min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; }
+.ach-badge .ach-medal{ font-size:26px; filter:grayscale(1); opacity:.45; }
+.ach-badge .ach-title{ font-size:13.5px; }
+.ach-badge .ach-desc{ font-size:12px; color:inherit; }
+.ach-badge.earned{ background:color-mix(in srgb, var(--gilt) 12%, var(--panel)); border:1px solid color-mix(in srgb, var(--gilt) 55%, transparent); color:var(--chalk); }
+.ach-badge.earned .ach-medal{ filter:none; opacity:1; }
+.ach-badge.earned .ach-desc{ color:var(--steel); }
+.ach-levels{ display:flex; flex-wrap:wrap; gap:6px; }
+.ach-level{ font-family:var(--font-mono); font-size:11px; font-weight:700; padding:3px 8px; border-radius:999px; border:1px dashed var(--border); color:var(--steel-dim); white-space:nowrap; }
+.ach-level.earned{ border:1px solid transparent; background:var(--gilt); color:var(--on-gilt); }
+.ach-teaser{ display:flex; flex-direction:column; align-items:center; gap:14px; padding:36px 16px; text-align:center; }
+.ach-pop{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:400; max-width:calc(100vw - 32px); box-sizing:border-box; background:var(--panel); color:var(--chalk); border:1px solid color-mix(in srgb, var(--gilt) 60%, transparent); border-radius:var(--r-lg); box-shadow:var(--shadow); padding:12px 18px; font-weight:700; font-size:14.5px; overflow-wrap:anywhere; text-align:center; }
+.ach-pop:empty{ display:none; }
+@media(prefers-reduced-motion: no-preference){
+  .ach-pop:not(:empty){ animation:ach-pop-in .3s cubic-bezier(.2,.8,.2,1); }
+  @keyframes ach-pop-in{ from{ transform:translate(-50%, 14px); opacity:0; } to{ transform:translateX(-50%); opacity:1; } }
+}
+@media(max-width:640px){
+  .ach-list{ grid-template-columns:minmax(0, 1fr); }
+  .ach-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .ach-pop{ bottom:calc(16px + env(safe-area-inset-bottom)); width:calc(100vw - 32px); }
+}
+
 /* ===== Private leagues (the My leagues tab) ===== */
 .lb-tabs{ margin-bottom:22px; }
 .lg-home, .lg-grid{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:22px; align-items:start; }
@@ -1662,6 +1704,7 @@ html{ scroll-padding-top:56px; }
       <a href="#spotlight" id="navSpotlight">Spotlight</a>
       <a href="#kickabout" id="navKickabout">Daily Kickabout</a>
       <a href="#portfolio" id="navPortfolio" style="display:none;">Portfolio</a>
+      <a href="#achievements" id="navAchievements" style="display:none;">Achievements</a>
       <a href="#watchlist" id="navWatchlist" style="display:none;">Watchlist</a>
       <a href="#leaderboard" id="navLeaderboard">Leaderboard</a>
       <a href="#pro" id="navPro">Go Pro</a>
@@ -1899,6 +1942,31 @@ html{ scroll-padding-top:56px; }
     </table>
   </div>
 </section>
+
+<!-- Achievements: hidden until supabase-achievements-1.sql has run. -->
+<section id="achievements" style="display:none;">
+  <div class="sec-head">
+    <div>
+      <div class="sec-eyebrow">COINS AND BADGES</div>
+      <div class="sec-title display">Achievements</div>
+    </div>
+    <div class="sec-desc">Weekly, monthly and season challenges pay a few Fan Coins each, and badges are yours to keep.</div>
+  </div>
+  <div id="achTeaser" class="lg-card ach-teaser" hidden>
+    <p class="lg-note">Sign in to earn coins and badges: weekly, monthly and season challenges.</p>
+    <button type="button" class="lg-btn" id="achSignIn">Sign in</button>
+  </div>
+  <div id="achBody" hidden>
+    <div class="tabs lb-tabs" id="achTabs" role="tablist" aria-label="Achievements">
+      <button type="button" class="tab-btn active" data-tab="weekly" role="tab" aria-selected="true" aria-controls="achPanel">Weekly</button>
+      <button type="button" class="tab-btn" data-tab="monthly" role="tab" aria-selected="false" aria-controls="achPanel">Monthly</button>
+      <button type="button" class="tab-btn" data-tab="season" role="tab" aria-selected="false" aria-controls="achPanel">Season</button>
+      <button type="button" class="tab-btn" data-tab="badges" role="tab" aria-selected="false" aria-controls="achPanel">Badges</button>
+    </div>
+    <div id="achPanel" role="tabpanel"></div>
+  </div>
+</section>
+<div class="ach-pop" id="achPop" role="status" aria-live="polite"></div>
 
 <section id="watchlist" style="display:none;">
   <div class="sec-head">
@@ -3067,6 +3135,7 @@ function initSupabase(){
     loadedFor = uid;
     updateAuthUI();
     lgAuthChanged();
+    achAuthChanged();
     emailsAuthChanged();
     practiceAuthChanged();
     noteVisit(uid);
@@ -3351,6 +3420,7 @@ document.getElementById('betsBody').addEventListener('click', async (e)=>{
   if(error){ btn.disabled = false; msg.textContent = error.message; msg.className = 'm-msg err'; return; }
   msg.textContent = 'Cashed out: +' + Number(data).toFixed(2) + ' coins.'; msg.className = 'm-msg ok';
   refreshWallet();
+  achCheck();
 });
 
 // Sell straight from the portfolio — reuses the same trade modal, opened
@@ -3527,6 +3597,215 @@ function renderWatchlistCards(byTeam){
 }
 
 // ============================================================
+// ACHIEVEMENTS
+// ============================================================
+// Challenges and badges are worked out and paid in the database
+// (supabase-achievements-1.sql). Opening the section calls my_achievements,
+// which checks first, so anything it just paid (earned_now) pops up. After
+// the player's own trade, bet, cash-out, finished Kickabout game or practice
+// start, check_my_achievements runs quietly; a failure there is ignored and
+// never touches the action itself. Before the SQL has run, the link and the
+// section stay hidden.
+const ACH_POP_MS = 4000;
+let achState = null;    // null (not loaded yet) | 'ok' | 'error' | 'missing'
+let achData = null;     // the last my_achievements reply
+let achTab = 'weekly';
+let achSeq = 0;
+const achPopQueue = [];
+let achPopBusy = false;
+
+const achNum = (n)=> (Number(n) || 0).toLocaleString('en-GB');
+function achDate(v, opts){
+  const d = new Date(v);
+  return isNaN(d) ? '' : d.toLocaleDateString('en-GB', opts);
+}
+// A moment (earned_at) as a UK day, e.g. "3 Dec".
+const achDay = (iso)=> achDate(iso, { day:'numeric', month:'short', timeZone:'Europe/London' });
+// A calendar date ('2026-12-31'), e.g. "31 Dec" (or "31 Dec 2026").
+const achCalDay = (ymd, year)=> achDate(String(ymd) + 'T12:00:00Z', year ? { day:'numeric', month:'short', year:'numeric', timeZone:'UTC' } : { day:'numeric', month:'short', timeZone:'UTC' });
+
+function achMissing(error, status){
+  return !!error && (status === 404 || ['PGRST202', 'PGRST205', '42883', '42P01'].includes(error.code) ||
+    /could not find the (function|table)/i.test(error.message || ''));
+}
+// 'hidden' | 'teaser' (signed out) | 'body' (signed in)
+function achShow(mode){
+  const on = mode !== 'hidden';
+  document.getElementById('navAchievements').style.display = on ? '' : 'none';
+  document.getElementById('achievements').style.display = on ? 'block' : 'none';
+  document.getElementById('achTeaser').hidden = mode !== 'teaser';
+  document.getElementById('achBody').hidden = mode !== 'body';
+}
+
+// Called whenever the signed-in player changes.
+function achAuthChanged(){
+  achSeq++;
+  achData = null; achState = null;
+  achPopQueue.length = 0;
+  if(currentSession) return achLoad();
+  achShow('hidden');
+  achProbe();
+}
+// Signed out: show the teaser once the catalogue exists.
+async function achProbe(){
+  const seq = achSeq;
+  let rows = null, error = null;
+  try { ({ data: rows, error } = await sb.from('achievements').select('code').limit(1)); } catch(e){ error = e; }
+  if(seq !== achSeq || currentSession) return;
+  achShow(!error && Array.isArray(rows) && rows.length ? 'teaser' : 'hidden');
+}
+async function achLoad(){
+  if(!sb || !currentSession) return;
+  const seq = ++achSeq;
+  let data = null, error = null, status = null;
+  try { ({ data, error, status } = await sb.rpc('my_achievements')); } catch(e){ error = e; }
+  if(seq !== achSeq) return;
+  if(!error && !(data && typeof data === 'object' && !Array.isArray(data) && data.weekly)) error = { code:'PGRST202' };
+  if(error){
+    if(achMissing(error, status)){ achState = 'missing'; achShow('hidden'); return; }
+    achState = 'error';
+    achShow('body');
+    if(!achData) document.getElementById('achPanel').innerHTML =
+      '<p class="ach-note">Achievements couldn\'t load right now. <button type="button" class="lg-btn small ghost" id="achRetry">Try again</button></p>';
+    return;
+  }
+  achState = 'ok';
+  achData = data;
+  achShow('body');
+  achRender();
+  const earned = Array.isArray(data.earned_now) ? data.earned_now : [];
+  if(earned.length){ earned.forEach(achPop); refreshWallet(); }
+}
+// After the player's own action. Never throws, and does nothing before the
+// SQL has run.
+async function achCheck(){
+  try {
+    if(!sb || !currentSession || (achState !== 'ok' && achState !== 'error')) return;
+    const uid = currentSession.user.id;
+    const { data, error } = await sb.rpc('check_my_achievements');
+    if(error || !currentSession || currentSession.user.id !== uid) return;
+    const earned = data && Array.isArray(data.earned) ? data.earned : [];
+    if(!earned.length) return;
+    earned.forEach(achPop);
+    refreshWallet();
+    achLoad();
+  } catch(e){}
+}
+
+// "🏅 Called it! +35 coins" for about 4 seconds, one after another.
+function achPop(a){
+  if(!a) return;
+  const reward = Number(a.reward) || 0;
+  achPopQueue.push('🏅 ' + String(a.title ?? '') + '!' + (reward > 0 ? ' +' + achNum(reward) + ' coins' : ''));
+  if(!achPopBusy) achPopNext();
+}
+function achPopNext(){
+  const el = document.getElementById('achPop');
+  const text = achPopQueue.shift();
+  if(text === undefined){ achPopBusy = false; return; }
+  achPopBusy = true;
+  el.textContent = text;
+  setTimeout(()=>{ el.textContent = ''; setTimeout(achPopNext, 300); }, ACH_POP_MS);
+}
+
+function achItemHtml(it, endText){
+  const target = Math.max(1, Number(it.target) || 1);
+  const prog = Math.min(target, Math.max(0, Number(it.progress) || 0));
+  const pct = Math.round(prog / target * 10000) / 100;
+  const status = it.done
+    ? '<span class="ach-tick">✓ ' + escapeHtml(achDay(it.earned_at)) + '</span>'
+    : '<span>' + escapeHtml(it.decided_monday ? 'Decided Monday morning' : endText) + '</span>';
+  return '<li class="ach-item' + (it.done ? ' done' : '') + '" data-code="' + escapeHtml(it.code) + '">' +
+    '<div class="ach-top"><span class="ach-title">' + escapeHtml(it.title) + '</span>' +
+      '<span class="ach-reward">+' + achNum(it.reward) + ' coins</span></div>' +
+    (it.tier ? '<span class="ach-tier">' + escapeHtml(it.tier) + '</span>' : '') +
+    '<div class="ach-desc">' + escapeHtml(it.description) + '</div>' +
+    '<div class="ach-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + target + '" aria-valuenow="' + prog + '" aria-label="' + escapeHtml(it.title) + '">' +
+      '<span style="width:' + pct + '%"></span></div>' +
+    '<div class="ach-foot"><span class="ach-count">' + achNum(prog) + ' / ' + achNum(target) + '</span>' + status + '</div>' +
+  '</li>';
+}
+function achItemsHtml(items, endText, empty){
+  return Array.isArray(items) && items.length
+    ? '<ul class="ach-list">' + items.map(it=> achItemHtml(it, endText)).join('') + '</ul>'
+    : '<p class="ach-note">' + escapeHtml(empty) + '</p>';
+}
+function achBadgesHtml(d){
+  const badges = Array.isArray(d.badges) ? d.badges : [];
+  const grid = '<div class="ach-h">Getting started</div><ul class="ach-grid ach-start">' + badges.map(b=>
+    '<li class="ach-badge' + (b.earned_at ? ' earned' : '') + '" data-code="' + escapeHtml(b.code) + '">' +
+      '<span class="ach-medal" aria-hidden="true">🏅</span>' +
+      '<span class="ach-title">' + escapeHtml(b.title) + '</span>' +
+      '<span class="ach-desc">' + escapeHtml(b.earned_at ? 'Earned ' + achDay(b.earned_at) : b.description) + '</span>' +
+      '<span class="ach-reward">+' + achNum(b.reward) + ' coins</span>' +
+    '</li>').join('') + '</ul>';
+
+  const ms = Array.isArray(d.milestones) ? d.milestones : [];
+  const ladders = '<div class="ach-h">Milestones</div><ul class="ach-list">' + ms.map(m=>{
+    const levels = Array.isArray(m.levels) ? m.levels : [];
+    const value = Number(m.value) || 0, next = m.next_target == null ? null : Number(m.next_target);
+    const pct = next ? Math.round(Math.min(value, next) / next * 10000) / 100 : 100;
+    const label = next == null ? 'All levels done' : m.title + ' ' + achNum(value) + ' / ' + achNum(next);
+    return '<li class="ach-ms" data-ladder="' + escapeHtml(m.ladder) + '">' +
+      '<div class="ach-title">' + escapeHtml(m.title) + '</div>' +
+      '<div class="ach-levels">' + levels.map(l=>
+        '<span class="ach-level' + (l.earned_at ? ' earned' : '') + '" title="' + escapeHtml('+' + achNum(l.reward) + ' coins' + (l.earned_at ? ', earned ' + achDay(l.earned_at) : '')) + '">' +
+          achNum(l.target) + '</span>').join('') + '</div>' +
+      '<div class="ach-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + (next || value) + '" aria-valuenow="' + (next ? Math.min(value, next) : value) + '" aria-label="' + escapeHtml(m.title) + '">' +
+        '<span style="width:' + pct + '%"></span></div>' +
+      '<div class="ach-foot"><span class="ach-count">' + escapeHtml(label) + '</span></div>' +
+    '</li>';
+  }).join('') + '</ul>';
+
+  const trophies = Array.isArray(d.trophies) ? d.trophies : [];
+  const seasons = [...new Set(trophies.map(t=> t.season_start))];
+  const cups = '<div class="ach-h">Season trophies</div>' + (seasons.length
+    ? seasons.map(s=> '<p class="ach-note">Season from ' + escapeHtml(achCalDay(s, true)) + '</p><ul class="ach-grid">' +
+        trophies.filter(t=> t.season_start === s).map(t=>
+          '<li class="ach-badge earned" data-code="' + escapeHtml(t.code) + '"><span class="ach-medal" aria-hidden="true">🏆</span>' +
+          '<span class="ach-title">' + escapeHtml(t.title) + '</span>' +
+          '<span class="ach-desc">' + escapeHtml(achDay(t.earned_at)) + '</span></li>').join('') + '</ul>').join('')
+    : '<p class="ach-note">Trophies are given when a season ends: a top 10 finish, a private league won and an H2H league won.</p>');
+  return grid + ladders + cups;
+}
+function achRender(){
+  const d = achData;
+  if(!d) return;
+  document.querySelectorAll('#achTabs .tab-btn').forEach(b=>{
+    const on = b.dataset.tab === achTab;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  const panel = document.getElementById('achPanel');
+  if(achTab === 'weekly'){
+    panel.innerHTML = '<p class="ach-note">One easy, one medium and one hard challenge, new every Monday.</p>' +
+      achItemsHtml(d.weekly && d.weekly.items, 'Ends Sunday', "This week's challenges aren't ready yet. Check back soon.");
+  } else if(achTab === 'monthly'){
+    const ends = d.monthly && d.monthly.ends ? 'Ends ' + achCalDay(d.monthly.ends) : '';
+    panel.innerHTML = '<p class="ach-note">The same three challenges for everyone this month.</p>' +
+      achItemsHtml(d.monthly && d.monthly.items, ends, "This month's challenges aren't ready yet. Check back soon.");
+  } else if(achTab === 'season'){
+    const started = !!(d.season && d.season.started);
+    panel.innerHTML = (started ? '<p class="ach-note">Counted from the start of this season.</p>'
+                               : '<p class="ach-note">Starts with the new season.</p>') +
+      achItemsHtml(d.season && d.season.items, started ? 'This season' : 'Starts with the new season', 'No season challenges yet.');
+  } else {
+    panel.innerHTML = achBadgesHtml(d);
+  }
+}
+
+document.getElementById('achTabs').addEventListener('click', (e)=>{
+  const b = e.target.closest('.tab-btn');
+  if(!b) return;
+  achTab = b.dataset.tab;
+  achRender();
+});
+document.getElementById('achSignIn').addEventListener('click', ()=> openAuth());
+document.getElementById('achPanel').addEventListener('click', (e)=>{ if(e.target.closest('#achRetry')) achLoad(); });
+// Opening the section checks again.
+document.getElementById('navAchievements').addEventListener('click', ()=>{ if(currentSession && achState !== 'missing') achLoad(); });
+
+// ============================================================
 // PRICE ALERT NOTIFICATIONS
 // Delivered in-app. The database fires these the moment a price
 // crosses a threshold, so alerts that happened while the person was
@@ -3559,6 +3838,12 @@ function betNoteText(n){
     : club + ' hit your stop ' + level + ': ' + payout + ' coins back';
 }
 const isBetNote = (n)=> n.kind === 'bet_target' || n.kind === 'bet_stop';
+// An achievement paid: team_name is its title, threshold the coins.
+function achNoteText(n){
+  const coins = Number(n.threshold) || 0;
+  return coins > 0 ? '🏅 ' + escapeHtml(n.team_name) + ': <span class="up">+' + achNum(coins) + '</span> coins'
+                   : '🏆 ' + escapeHtml(n.team_name) + ': a season trophy';
+}
 
 // walletFresh: refreshWallet is loading the wallet and portfolio alongside.
 async function loadNotifications(walletFresh){
@@ -3595,10 +3880,11 @@ async function loadNotifications(walletFresh){
   }
 
   list.innerHTML = notifRows.map(n=>
-    '<div class="notif-item'+(n.read?'':' unread')+'" data-id="'+n.id+'" data-team="'+(n.team_id||'')+'"'+(isBetNote(n)?' data-bet="1"':'')+'>'+
-      '<div class="notif-team">'+escapeHtml(n.team_name)+'</div>'+
+    '<div class="notif-item'+(n.read?'':' unread')+'" data-id="'+n.id+'" data-team="'+(n.team_id||'')+'"'+(isBetNote(n)?' data-bet="1"':'')+(n.kind === 'achievement'?' data-ach="1"':'')+'>'+
+      '<div class="notif-team">'+(n.kind === 'achievement' ? 'Achievements' : escapeHtml(n.team_name))+'</div>'+
       '<div class="notif-detail">'+
         (isBetNote(n) ? betNoteText(n)
+          : n.kind === 'achievement' ? achNoteText(n)
           : n.kind === 'cashout' || n.kind === 'refund' ? payoutText(n)
           : n.kind === 'below'
           ? 'Fell below your level — now <span class="dn">'+Number(n.price).toFixed(2)+'</span>, alert at '+Number(n.threshold).toFixed(2)
@@ -3634,6 +3920,7 @@ document.getElementById('notifList').addEventListener('click', (e)=>{
   if(!item) return;
   document.getElementById('notifPanel').classList.remove('open');
   if(item.dataset.bet){ document.getElementById('portfolio').scrollIntoView({ behavior:'smooth' }); return; }
+  if(item.dataset.ach){ const sec = document.getElementById('achievements'); if(sec.style.display !== 'none') sec.scrollIntoView({ behavior:'smooth' }); return; }
   const card = document.querySelector('.wl-card[data-team="'+item.dataset.team+'"]');
   if(card) card.scrollIntoView({ behavior:'smooth', block:'center' });
   else document.getElementById('watchlist').scrollIntoView({ behavior:'smooth' });
@@ -5172,6 +5459,7 @@ async function placeBet(){
   betPlaced = true;   // even switching tabs won't turn Confirm back on now
   msg.textContent = 'Bet placed ✓'; msg.className = 'm-msg ok';
   refreshWallet();
+  achCheck();
   setTimeout(closeTrade, 900);
 }
 
@@ -5258,6 +5546,7 @@ document.getElementById('tradeSubmit').addEventListener('click', async ()=>{
   if(error){ msg.textContent = error.message; msg.className='m-msg err'; return; }
   msg.textContent = 'Trade complete ✓'; msg.className='m-msg ok';
   refreshWallet();
+  achCheck();
   loadLeaderboard();
   setTimeout(closeTrade, 900);
 });
@@ -5414,6 +5703,7 @@ async function openPractice(){
       if(error) return practiceNotice(practiceMissing(error) ? 'missing' : 'load');
       if(!data || data.ok !== true) return practiceNotice(data && data.ok === false ? 'none' : 'load', data);
       if(Number.isFinite(Number(data.left))) pvAllowance = { ...(pvAllowance || {}), missing:false, left:Number(data.left) };
+      achCheck();
     } else {
       lsSet(TASTER_KEY, 'used');
     }
@@ -5997,6 +6287,7 @@ async function kaSubmit(id){
   kaState = kaStates[kaGame] = data;
   renderKickabout();
   if(data.won) refreshWallet();
+  if(data.finished) achCheck();
   if(!data.finished) input.focus();
 }
 document.getElementById('kaInput').addEventListener('input', kaSuggest);

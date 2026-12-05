@@ -230,11 +230,32 @@ Players can practise paper trading before (or alongside) the real game: a short 
 
 Tests: the engine and the season generator in `tests/practice*.test.mjs`, the limits in `tests/sql/practice*.test.sql`, and the view in `tests/browser/practice.mjs`.
 
+## Achievements
+
+Players earn a few real Fan Coins for coming back and putting effort in. Everything is in the **Achievements** section (next to Portfolio in the menu), in four tabs:
+
+- **Weekly:** three challenges per player, drawn when they're first checked each week (Monday to Sunday, UK time): one easy (10 coins), one medium (20) and one hard (35). Players get different ones, but every hand is equally hard. Challenges that can't apply (an H2H win for someone not in an H2H league) aren't drawn, and last week's aren't repeated when there's a choice. Week-score challenges (beat the average, up 3%, H2H win, top 3 in a league) are decided when the week closes on Monday morning; until then they say "Decided Monday morning".
+- **Monthly:** the same three challenges for everyone, drawn on the 1st (50 coins each).
+- **Season:** the same for everyone, counted from the season start (100 to 250 coins). Before the first season they say "Starts with the new season". Season trophies (top 10 overall, a private league won, an H2H league won) are given at the season reset, with no coins, because balances go back to 2,000.
+- **Badges:** getting-started badges (10 coins each) and milestones with levels (login streak, net worth, trades, Kickabout wins and streak, targets hit, Called it, H2H wins, Player of the week), each level paying once. Badges and earned records are kept through season resets; per-season counts (trades, targets, Called it) start again, but levels already earned stay.
+
+How it works:
+- Progress is worked out in the database from what the game already records (trades, bets, Kickabout plays, visits, portfolio snapshots, league results), so it can't be faked. Each challenge is paid once per period (a unique key), with its coins, a bell notification ("🏅 Called it: +35 coins") and a pop-up on the site.
+- **When it checks:** opening the site or the section (`my_achievements()`), quietly after the player's own trade, bet, cash-out, finished Kickabout game or practice start (`check_my_achievements()`; a failure there never affects the action), and for everyone active in the last 8 days in the nightly job after the weeks close (`sweep_achievements()`, in its own step).
+- **No backdating:** only things done after the SQL was first run count (site_settings `achievements_launch`).
+- Every plan gets exactly the same challenges and amounts, with no cap. Hidden accounts can earn too.
+
+**Setting it up:** run `supabase-achievements-1.sql` in the SQL Editor after `supabase-practice-1.sql` (safe to run twice; `supabase-schema.sql` includes it). The challenge list and amounts are at the top of that file. Until it has run, the Achievements link and section stay hidden. Signed out, the section shows "Sign in to earn coins and badges".
+
+**Christmas fresh start (one-off):** with the Christmas 2026 reset, right after `supabase-season-reset.sql`, run `supabase-achievements-fresh-start.sql` once. It clears everything earned before the first season (badges, completed challenges, draws and achievement bell notifications) and sets the launch time to now. Never run it again: later season resets keep badges and earned records.
+
+Tests: the database side in `tests/sql/achievements*.test.sql`, the nightly order in `tests/backup-achievements.test.mjs`, and the section in `tests/browser/achievements.mjs`.
+
 ## Backups
 
 **Code.** Every version is in the git history. After each major change, a branch named `backup/vX.Y-YYYY-MM-DD` keeps a snapshot of the site at that point; open it on GitHub and use **Code → Download ZIP** to get it.
 
-**Data.** `.github/workflows/backup-data.yml` runs `backup-data.js` every night at 03:23 UTC and saves `teams`, `price_history` and `site_settings` to the `data-backups` branch, with a `restore.sql` that puts them back. Each night with changes is a commit on that branch, so older backups stay in its history. No player data is included (no emails, balances, holdings or trades), because the repo is public. Restore steps are in that branch's README. Run it by hand from the Actions tab (**Back up PitchMarket data → Run workflow**). Before saving, it calls `take_portfolio_snapshots()` to record each player's portfolio value for the night (it saves nothing until a season start is recorded); if that fails, the log says so and the backup still runs. When the snapshots were saved, the same nightly run then closes finished league weeks with `close_matchweeks()`.
+**Data.** `.github/workflows/backup-data.yml` runs `backup-data.js` every night at 03:23 UTC and saves `teams`, `price_history` and `site_settings` to the `data-backups` branch, with a `restore.sql` that puts them back. Each night with changes is a commit on that branch, so older backups stay in its history. No player data is included (no emails, balances, holdings or trades), because the repo is public. Restore steps are in that branch's README. Run it by hand from the Actions tab (**Back up PitchMarket data → Run workflow**). Before saving, it calls `take_portfolio_snapshots()` to record each player's portfolio value for the night (it saves nothing until a season start is recorded); if that fails, the log says so and the backup still runs. When the snapshots were saved, the same nightly run then closes finished league weeks with `close_matchweeks()`. Then, whatever happened before, it checks achievements for every recently active player with `sweep_achievements()`; a failure there is logged as a warning.
 
 ## Tests
 
