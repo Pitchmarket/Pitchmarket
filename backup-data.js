@@ -171,20 +171,48 @@ async function closeMatchweeks(supabase){
 }
 
 // Check achievements for everyone active in the last 8 days and pay what's
-// done (sweep_achievements): week-score challenges once the week has
-// closed, so this runs after closeMatchweeks. It doesn't need tonight's
-// snapshots, so it runs even when they failed. A failure here is logged and
-// the backup carries on.
+// done: week-score challenges once the week has closed, so this runs after
+// closeMatchweeks. It doesn't need tonight's snapshots, so it runs even when
+// they failed. Each call is its own short transaction, so the site's checks
+// and trades never wait behind the whole run: the month's draw first, then
+// the ids of the active players, then one check per player. All calls use
+// the same moment. A failed call is logged as a warning and the rest go
+// on; the backup carries on whatever happens.
 async function sweepAchievements(supabase){
-  try{
-    const { data, error } = await supabase.rpc('sweep_achievements');
-    if(error) throw new Error(error.message);
-    console.log(`Achievements earned: ${Number(data) || 0}.`);
-  }catch(err){
+  const now = new Date().toISOString();
+  const warn = (what, err)=>{
     const msg = errorText(err);
-    console.error('Achievements sweep failed (backup continues):', msg);
-    console.log(`::warning::Achievements sweep failed: ${msg}`);
+    console.error(`${what} failed (backup continues):`, msg);
+    console.log(`::warning::${what} failed: ${msg}`);
+  };
+  try{
+    const { error } = await supabase.rpc('ach_draw_month_now', { p_now: now });
+    if(error) throw new Error(error.message);
+  }catch(err){
+    warn('Achievements month draw', err);
   }
+  let ids;
+  try{
+    const { data, error } = await supabase.rpc('achievement_sweep_players', { p_now: now });
+    if(error) throw new Error(error.message);
+    ids = Array.isArray(data) ? data : [];
+  }catch(err){
+    warn('Achievements sweep', err);
+    return;
+  }
+  let earned = 0, failed = 0;
+  for(const id of ids){
+    try{
+      const { data, error } = await supabase.rpc('sweep_achievements_one', { p_user: id, p_now: now });
+      if(error) throw new Error(error.message);
+      earned += Number(data) || 0;
+    }catch(err){
+      failed++;
+      warn('Achievements check for a player', err);
+    }
+  }
+  console.log(`Achievements: ${ids.length} player(s) checked, ${earned} earned` +
+              (failed ? `, ${failed} failed.` : '.'));
 }
 
 // Tonight's database jobs, in order. Each logs its own failure and the

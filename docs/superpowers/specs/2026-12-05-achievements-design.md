@@ -150,6 +150,18 @@ Challenges pay coins and a ✓ only, with **no badge**. Badges are separate: sma
 
   They all join once `season_start()` is set, i.e. after the Christmas reset.
 
+## Decided after the final review
+- **H2H wins need real competition.** A win against your own last week (when you have no opponent that week) counts towards H2H achievements only in an H2H league with at least 3 members who count that week. This covers the weekly H2H win, the monthly hat-trick, the season's 10 wins and the H2H wins ladder. So nobody can farm wins in a league of one or two, and Pro or Ultimate players can't earn more by owning several. The weekly H2H win is only drawn for someone in an H2H league of 3 or more, joined before the Monday.
+- **Minimums against easy harvesting.**
+  - A bet counts for Targets hit and Called it only with a stake of at least 25 coins and a target at least 5% away from the entry price.
+  - A sale counts for "Sold high" only when it brings in at least 25 coins at a price at least 2% above the average cost.
+  - The numbers are easy to change in one place.
+- **Draws only offer what can be done.**
+  - "Top 3 in a league" is only drawn for someone in a league of 4 or more, joined before the Monday.
+  - Week-score challenges, and the monthly H2H and Player of the week ones, wait for the season's first matchweek (the first Sunday at least 7 days after the season start, the same rule the weekly scoring uses). So the reset week, which is never scored, never offers them, and a month only offers the monthly two once a matchweek is decided in it.
+- **The nightly check goes player by player.** The nightly job draws the month first, then checks each active player in a short call of its own, so the site's checks and trades never wait behind the whole run, and one player's failure is only a warning. The one-call version stays for running by hand.
+- **The Top 10 trophy needs play.** Only players who made at least one trade or bet in the season that's ending can get it, so players who never played and sit at 2,000 don't share 10th place.
+
 ## Constraints
 - Follow the project's database rules:
   - security definer functions with `set search_path = public`

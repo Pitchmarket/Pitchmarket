@@ -408,4 +408,24 @@ await run('signed out, sql missing', { routes: routes([], { achievements: NO_TAB
   });
 }
 
+// 13. A tab clicked while the section says "Loading…" shows as selected at
+//     once, and its content shows when the reply comes.
+{
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  await run('tab while loading', { session: USER, routes: routes([], { 'rpc/my_achievements': async () => { await gate; return achievements(); } }) }, async (page) => {
+    await shown(page, '#navAchievements');
+    await page.click('#navAchievements');
+    await page.waitForFunction(() => /Loading your achievements/.test(document.getElementById('achPanel').textContent), null, { timeout: 8000 });
+    await tab(page, 'monthly');
+    assert.ok(await page.$eval('#achTabs [data-tab="monthly"]', (b) => b.classList.contains('active')), 'monthly looks selected');
+    assert.equal(await page.getAttribute('#achTabs [data-tab="weekly"]', 'aria-selected'), 'false', 'weekly no longer selected');
+    assert.equal(await page.$eval('#achTabs [data-tab="weekly"]', (b) => b.classList.contains('active')), false);
+    assert.match(await flat(page, '#achPanel'), /Loading your achievements/, 'still loading');
+    release();
+    await page.waitForSelector('#achPanel .ach-item', { timeout: 8000 });
+    assert.match(await flat(page, '#achPanel'), /The same three challenges for everyone this month/, 'the monthly tab once loaded');
+  });
+}
+
 console.log('ok');

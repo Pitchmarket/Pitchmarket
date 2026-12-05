@@ -35,8 +35,9 @@ begin;
 
 -- Season trophies (0 coins), under the season that's ending ('T' + its
 -- start's UK date, worked out before the new start is recorded below):
---   t_top10   the overall top 10 by total value (hidden accounts left out;
---             ties at 10th all get it)
+--   t_top10   the overall top 10 by total value among players who made at
+--             least one trade or bet in the season (hidden accounts left
+--             out; ties at 10th all get it)
 --   t_league  top (ties share it) of any Classic league table
 --   t_h2h     top (ties share it) of any H2H league table
 -- The league tables are read through their own functions, as a member of
@@ -63,7 +64,9 @@ begin
     perform public.ach_award(x.id, 't_top10', v_key)
     from (select p.id, rank() over (order by public.player_value(p.id) desc) as r
           from public.profiles p
-          where not p.hidden_from_leaderboard) x
+          where not p.hidden_from_leaderboard
+            and (exists (select 1 from public.trades t where t.user_id = p.id and t.created_at >= v_start)
+                 or exists (select 1 from public.bets b where b.user_id = p.id and b.opened_at >= v_start))) x
     where x.r <= 10;
   exception when others then
     raise warning 'Top 10 trophies not given: %', sqlerrm;

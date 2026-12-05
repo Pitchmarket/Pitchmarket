@@ -301,8 +301,19 @@ end $f$;
 do $$
 declare n integer;
 begin
+  -- The nightly job's calls: the ids, then one player at a time.
+  assert public.achievement_sweep_players(pg_temp.uk('2027-05-12 03:00')) = array[pg_temp.u(12), pg_temp.u(14)],
+    'active players: ' || public.achievement_sweep_players(pg_temp.uk('2027-05-12 03:00'))::text;
+  assert public.achievement_sweep_players(pg_temp.uk('2027-04-25 03:00')) = array[pg_temp.u(13)],
+    'active on 25 Apr: ' || public.achievement_sweep_players(pg_temp.uk('2027-04-25 03:00'))::text;
+  assert public.achievement_sweep_players(pg_temp.uk('2030-01-01 03:00')) = '{}', 'nobody active: empty';
+  n := public.sweep_achievements_one(pg_temp.u(12), pg_temp.uk('2027-05-12 03:00'));
+  assert n = 0, 'a failing check gives 0, not an error: ' || n;
+  -- The manual sweep loops over the same functions.
   n := public.sweep_achievements(pg_temp.uk('2027-05-12 03:00'));
   assert n = 1, 'one item earned in the sweep: ' || n;
+  n := public.sweep_achievements_one(pg_temp.u(14), pg_temp.uk('2027-05-12 03:00'));
+  assert n = 0, 'already paid: ' || n;
   assert pg_temp.earned(14, 'b_first_kickabout', 'B') = 1, 'active player checked after the failure';
   assert not exists (select 1 from public.achievements_earned where user_id = pg_temp.u(13)), 'inactive player skipped';
   assert not exists (select 1 from public.achievements_earned where user_id = pg_temp.u(12)), 'failed player: nothing';
@@ -425,6 +436,34 @@ do $$ begin
   assert not has_function_privilege('authenticated', 'public.sweep_achievements(timestamptz)', 'execute'), 'sweep: no players';
   assert not has_function_privilege('anon', 'public.sweep_achievements(timestamptz)', 'execute'), 'sweep: no anon';
   assert has_function_privilege('service_role', 'public.sweep_achievements(timestamptz)', 'execute'), 'sweep: service role';
+  -- The nightly job's three calls: the service role only.
+  assert not has_function_privilege('authenticated', 'public.ach_draw_month_now(timestamptz)', 'execute'), 'month draw: no players';
+  assert not has_function_privilege('anon', 'public.ach_draw_month_now(timestamptz)', 'execute'), 'month draw: no anon';
+  assert has_function_privilege('service_role', 'public.ach_draw_month_now(timestamptz)', 'execute'), 'month draw: service role';
+  assert not has_function_privilege('authenticated', 'public.achievement_sweep_players(timestamptz)', 'execute'), 'ids: no players';
+  assert not has_function_privilege('anon', 'public.achievement_sweep_players(timestamptz)', 'execute'), 'ids: no anon';
+  assert has_function_privilege('service_role', 'public.achievement_sweep_players(timestamptz)', 'execute'), 'ids: service role';
+  assert not has_function_privilege('authenticated', 'public.sweep_achievements_one(uuid, timestamptz)', 'execute'), 'one: no players';
+  assert not has_function_privilege('anon', 'public.sweep_achievements_one(uuid, timestamptz)', 'execute'), 'one: no anon';
+  assert has_function_privilege('service_role', 'public.sweep_achievements_one(uuid, timestamptz)', 'execute'), 'one: service role';
+  assert (select bool_and(p.prosecdef and p.proconfig @> array['search_path=public'])
+          from pg_proc p where p.oid in ('public.ach_draw_month_now(timestamptz)'::regprocedure,
+                                         'public.achievement_sweep_players(timestamptz)'::regprocedure,
+                                         'public.sweep_achievements_one(uuid, timestamptz)'::regprocedure)),
+    'security definer, search_path public';
+end $$;
+
+-- The service role can run the nightly calls.
+set role service_role;
+do $$ begin
+  perform public.ach_draw_month_now(pg_temp.uk('2046-02-10 03:00'));
+  assert public.achievement_sweep_players(pg_temp.uk('2027-05-12 03:00')) = array[pg_temp.u(12), pg_temp.u(14)],
+    'service role reads the ids';
+  assert public.sweep_achievements_one(pg_temp.u(14), pg_temp.uk('2027-05-12 03:00')) = 0, 'service role checks one';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from public.achievement_month_draws where month = '2046-02') = 3, 'month drawn by the service role';
 end $$;
 
 rollback;
@@ -459,20 +498,34 @@ rollback;
 
 -- Season from 1 Sep 2026 (UK), launched before it. 12 players with big
 -- values: 1..11 visible (1 the richest, 11 the poorest of them), 12 hidden
--- and richest of all. Classic league: 1 (up most) and 2. H2H league: 3 beat
--- 4. Player 5 holds a badge and a season item.
+-- and richest of all. Only 1..8 and 12 traded or bet this season (4 with a
+-- bet only; 9 traded before it), so only they can be top 10. 13 and 14
+-- never played and sit at 2,000. Classic league: 1 (up most) and 2. H2H
+-- league: 3 beat 4. Player 5 holds a badge and a season item.
 update public.site_settings set value = to_jsonb('2026-08-01T00:00:00Z'::timestamptz) where key = 'achievements_launch';
 insert into public.site_settings (key, value) values ('season', '{"start":"2026-08-31T23:00:00Z"}'::jsonb)
 on conflict (key) do update set value = excluded.value;
 
 insert into auth.users (id, email)
 select (lpad(n::text, 6, '0') || 'af-0000-0000-0000-00000000000d')::uuid, 'reset' || n || '@example.com'
-from generate_series(1, 12) n;
+from generate_series(1, 14) n;
 update public.profiles p set coin_balance = 1000000 - n * 1000
 from generate_series(1, 12) n
 where p.id = (lpad(n::text, 6, '0') || 'af-0000-0000-0000-00000000000d')::uuid;
 update public.profiles set coin_balance = 5000000, hidden_from_leaderboard = true
 where id = '000012af-0000-0000-0000-00000000000d';
+insert into public.teams (id, name, league, league_label, tier, price)
+values ('00000000-0000-0000-0000-0000000000af', 'Reset club', 'epl', 'EPL', 'mid', 10);
+insert into public.trades (user_id, team_id, side, qty, price, created_at)
+select (lpad(n::text, 6, '0') || 'af-0000-0000-0000-00000000000d')::uuid, '00000000-0000-0000-0000-0000000000af',
+       'buy', 1, 10, '2026-10-01T12:00:00Z'
+from unnest(array[1, 2, 3, 5, 6, 7, 8, 12]) n;
+insert into public.trades (user_id, team_id, side, qty, price, created_at)
+values ('000009af-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-0000000000af', 'buy', 1, 10,
+        '2026-08-20T12:00:00Z');
+insert into public.bets (user_id, team_id, direction, stake, entry_price, opened_at)
+values ('000004af-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-0000000000af', 'up', 50, 10,
+        '2026-10-01T12:00:00Z');
 
 insert into public.leagues (name, type, owner_id, invite_code) values
   ('Reset classic', 'classic', '000001af-0000-0000-0000-00000000000d', 'RSTCL1'),
@@ -530,10 +583,12 @@ do $$
 declare
   v_new text := 'S' || to_char(public.season_start() at time zone 'Europe/London', 'YYYY-MM-DD');
 begin
-  -- Top 10: visible players 1..10, not 11, not the hidden 12.
+  -- Top 10: the visible players who traded or bet this season, 1..8; not 9,
+  -- 10 or 11 (none this season), not the hidden 12, and not 13 or 14
+  -- (untouched at 2,000, though fewer than 10 played).
   assert (select array_agg(substr(user_id::text, 5, 2)::int order by user_id) from public.achievements_earned
           where code = 't_top10' and period_key = 'T2026-09-01'
-            and user_id::text like '%af-0000-0000-0000-00000000000d') = array[1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+            and user_id::text like '%af-0000-0000-0000-00000000000d') = array[1, 2, 3, 4, 5, 6, 7, 8],
     'top 10 trophies';
   assert (select array_agg(user_id) from public.achievements_earned where code = 't_league' and period_key = 'T2026-09-01')
          = array['000001af-0000-0000-0000-00000000000d'::uuid], 'Classic league winner';
@@ -578,5 +633,6 @@ end $$;
 
 -- Put things back.
 delete from auth.users where id::text like '%af-0000-0000-0000-00000000000d';
+delete from public.teams where id = '00000000-0000-0000-0000-0000000000af';
 delete from public.site_settings where key in ('achievements_launch', 'season');
 insert into public.site_settings (key, value) select key, value from saved_settings;

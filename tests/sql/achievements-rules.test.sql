@@ -10,10 +10,10 @@ where key = 'achievements_launch';
 insert into public.site_settings (key, value) values ('season', '{"start":"2027-04-01T00:00:00Z"}'::jsonb)
 on conflict (key) do update set value = excluded.value;
 
--- Players 1..40 (profiles come from the on_auth_user_created trigger).
+-- Players 1..60 (profiles come from the on_auth_user_created trigger).
 insert into auth.users (id, email)
 select (lpad(n::text, 6, '0') || 'ad-0000-0000-0000-00000000000b')::uuid, 'rules' || n || '@example.com'
-from generate_series(1, 40) n;
+from generate_series(1, 60) n;
 create function pg_temp.u(n int) returns uuid language sql immutable as
 $$ select (lpad(n::text, 6, '0') || 'ad-0000-0000-0000-00000000000b')::uuid $$;
 create function pg_temp.err(p_sql text) returns text language plpgsql as
@@ -245,12 +245,15 @@ end $$;
 -- ---------- Practice, watchlist, joining leagues ----------
 
 -- 12: a practice game and 2 watchlist clubs this week; 13: a watchlist
--- club from before the launch only.
+-- club from before the launch only. The watchlist stamps created_at itself
+-- (tested below), so the trigger is off while these dated rows go in.
+alter table public.watchlist disable trigger watchlist_stamp_created_at;
 insert into public.practice_games (user_id, started_at) values (pg_temp.u(12), pg_temp.uk('2027-06-08 10:00'));
 insert into public.watchlist (user_id, team_id, created_at) values
   (pg_temp.u(12), pg_temp.t('epl'), pg_temp.uk('2027-06-08 10:00')),
   (pg_temp.u(12), pg_temp.t('laliga'), pg_temp.uk('2027-06-09 10:00')),
   (pg_temp.u(13), pg_temp.t('epl'), pg_temp.uk('2027-02-08 10:00'));
+alter table public.watchlist enable trigger watchlist_stamp_created_at;
 insert into public.practice_games (user_id, started_at) values (pg_temp.u(13), pg_temp.uk('2027-02-08 10:00'));
 -- 14: joins a Classic league in May; 15: a Classic league before the launch.
 select pg_temp.league('classic14', 'classic', 14);
@@ -307,6 +310,50 @@ do $$ begin
   assert pg_temp.prog(17, 'w_hit_target', '2027-06-13 12:00') = 2, 'both target closes count';
 end $$;
 
+-- ---------- Minimums for targets and called it ----------
+
+-- A bet counts only with a stake of 25 or more and a target (if it has one)
+-- 5% or more from the entry price (10 here). Each player has one bet,
+-- closed on Tuesday 8 Jun.
+create function pg_temp.bet_min(n int, p_dir text, p_stake numeric, p_target numeric, p_how text) returns void
+language sql as
+$$ insert into public.bets (user_id, team_id, direction, stake, entry_price, target, stop,
+                            opened_at, closed_at, payout, closed_how)
+   values (pg_temp.u(n), pg_temp.t('epl'), p_dir, p_stake, 10, p_target,
+           case when p_target is not null then case when p_dir = 'up' then 5 else 15 end end,
+           pg_temp.uk('2027-06-07 10:00'), pg_temp.uk('2027-06-08 10:00'), p_stake * 1.3, p_how) $$;
+select pg_temp.bet_min(41, 'up', 25, 10.5, 'target');       -- both exactly at the minimum
+select pg_temp.bet_min(42, 'up', 24.99, 10.5, 'target');    -- stake just under
+select pg_temp.bet_min(43, 'up', 25, 10.49, 'target');      -- target just under 5%
+select pg_temp.bet_min(44, 'down', 25, 9.5, 'target');      -- Under, exactly 5%
+select pg_temp.bet_min(45, 'down', 25, 9.51, 'target');     -- Under, just under 5%
+select pg_temp.bet_min(46, 'down', 24, 9, 'target');        -- Under, stake under
+select pg_temp.bet_min(47, 'down', 25, null, 'cashed_out'); -- cashed out ahead, no target
+select pg_temp.bet_min(48, 'down', 20, null, 'cashed_out'); -- the same, stake under
+do $$ begin
+  assert pg_temp.prog(41, 'w_hit_target', '2027-06-13 12:00') = 1, 'stake 25, target 5%: counts';
+  assert pg_temp.prog(41, 'm_targets_3', '2027-06-13 12:00') = 1, 'm_targets_3 at the minimum';
+  assert pg_temp.prog(41, 's_targets_10', '2027-06-13 12:00') = 1, 's_targets_10 at the minimum';
+  assert pg_temp.metric(41, 'targets') = 1, 'targets ladder at the minimum';
+  assert pg_temp.prog(42, 'w_hit_target', '2027-06-13 12:00') = 0, 'stake 24.99: no';
+  assert pg_temp.prog(42, 'm_targets_3', '2027-06-13 12:00') = 0, 'stake 24.99: no m_targets_3';
+  assert pg_temp.prog(42, 's_targets_10', '2027-06-13 12:00') = 0, 'stake 24.99: no s_targets_10';
+  assert pg_temp.metric(42, 'targets') = 0, 'stake 24.99: no ladder';
+  assert pg_temp.prog(43, 'w_hit_target', '2027-06-13 12:00') = 0, 'target 4.9%: no';
+  assert pg_temp.metric(43, 'targets') = 0, 'target 4.9%: no ladder';
+  assert pg_temp.prog(44, 'w_hit_target', '2027-06-13 12:00') = 1, 'Under target 5%: a target hit';
+  assert pg_temp.prog(44, 'w_called_it', '2027-06-13 12:00') = 1, 'Under target 5%: called it';
+  assert pg_temp.prog(44, 'm_called_it_3', '2027-06-13 12:00') = 1, 'm_called_it_3 at the minimum';
+  assert pg_temp.metric(44, 'called_it') = 1, 'called_it ladder at the minimum';
+  assert pg_temp.prog(45, 'w_hit_target', '2027-06-13 12:00') = 0, 'Under target 4.9%: no target hit';
+  assert pg_temp.prog(45, 'w_called_it', '2027-06-13 12:00') = 0, 'Under target 4.9%: not called it';
+  assert pg_temp.metric(45, 'called_it') = 0, 'Under target 4.9%: no ladder';
+  assert pg_temp.prog(46, 'w_called_it', '2027-06-13 12:00') = 0, 'Under stake 24: not called it';
+  assert pg_temp.prog(46, 'm_called_it_3', '2027-06-13 12:00') = 0, 'Under stake 24: no m_called_it_3';
+  assert pg_temp.prog(47, 'w_called_it', '2027-06-13 12:00') = 1, 'cashed out ahead, stake 25: called it';
+  assert pg_temp.prog(48, 'w_called_it', '2027-06-13 12:00') = 0, 'cashed out ahead, stake 20: no';
+end $$;
+
 -- ---------- Selling in profit, holding 5 ----------
 
 -- 18: buys epl at 10 and 20 (average 15); sells at 14, then at 16.
@@ -340,6 +387,20 @@ end $$;
 select pg_temp.trade(40, 'laliga', '2027-06-11 10:00', 'sell', 31, 5);
 do $$ begin
   assert pg_temp.prog(40, 'w_sell_profit', '2027-06-13 12:00') = 2, 'sell at 31 above a cost of 30';
+end $$;
+
+-- A sale counts only when it brings in 25 or more and its price is 2% or
+-- more above the average cost. 49, 50, 51 and 52 each buy 10 at 10.
+select pg_temp.trade(n, 'epl', '2027-06-07 10:00', 'buy', 10, 10) from generate_series(49, 52) n;
+select pg_temp.trade(49, 'epl', '2027-06-08 10:00', 'sell', 10.2, 3);    -- 2%, 30.60 in: counts
+select pg_temp.trade(50, 'epl', '2027-06-08 10:00', 'sell', 10.19, 5);   -- 1.9%: no
+select pg_temp.trade(51, 'epl', '2027-06-08 10:00', 'sell', 12.5, 2);    -- 25.00 in: counts
+select pg_temp.trade(52, 'epl', '2027-06-08 10:00', 'sell', 12.49, 2);   -- 24.98 in: no
+do $$ begin
+  assert pg_temp.prog(49, 'w_sell_profit', '2027-06-13 12:00') = 1, 'sold 2% above cost for 30.60';
+  assert pg_temp.prog(50, 'w_sell_profit', '2027-06-13 12:00') = 0, 'sold 1.9% above cost';
+  assert pg_temp.prog(51, 'w_sell_profit', '2027-06-13 12:00') = 1, 'a sale bringing in 25';
+  assert pg_temp.prog(52, 'w_sell_profit', '2027-06-13 12:00') = 0, 'a sale bringing in 24.98';
 end $$;
 
 -- ---------- Week scores ----------
@@ -455,6 +516,57 @@ do $$ begin
   assert pg_temp.prog(37, 'w_top3', '2027-07-04 12:00') = 0, 'no top 3 with 3 members';
   assert pg_temp.prog(35, 'w_top3', '2027-07-04 12:00') = 0, 'no top 3 alone';
   assert pg_temp.prog(36, 'w_top3', '2027-07-04 12:00') = 0, 'no top 3 with 2';
+end $$;
+
+-- ---------- Wins against your own last week ----------
+
+-- A past-self win (no opponent) counts only in an H2H league with at least
+-- 3 members who count that week. Week to Sunday 5 Sep 2027 (decided
+-- Monday 6 Sep): 53 alone in H2H league H1; 54 and 55 in H2; 56, 57 and 58
+-- in H3. 53, 54 and 56 each beat their own last week.
+select pg_temp.league('H1', 'h2h', 53);
+select pg_temp.member('H1', 53, '2027-04-02 10:00');
+select pg_temp.league('H2', 'h2h', 54);
+select pg_temp.member('H2', n, '2027-04-02 10:00') from generate_series(54, 55) n;
+select pg_temp.league('H3', 'h2h', 56);
+select pg_temp.member('H3', n, '2027-04-02 10:00') from generate_series(56, 58) n;
+insert into public.matchweeks (week_end, season_start, status) values
+  ('2027-09-05', public.season_start(), 'scored'), ('2027-09-12', public.season_start(), 'scored');
+insert into public.player_week_scores (week_end, user_id, pct)
+select '2027-09-05', pg_temp.u(n), 2 from generate_series(53, 58) n;
+insert into public.h2h_fixtures (league_id, season_start, week_end, cycle, home_user, away_user, status,
+                                 home_pct, away_pct, home_points, away_points)
+select (select id from l where k = x.k), public.season_start(), '2027-09-05', 1, pg_temp.u(x.n), null, 'scored',
+       2, 1, 3, 0
+from (values ('H1', 53), ('H2', 54), ('H3', 56)) x(k, n);
+-- The week to 12 Sep: 55 beats 54, a real opponent in the league of 2.
+insert into public.h2h_fixtures (league_id, season_start, week_end, cycle, home_user, away_user, status,
+                                 home_pct, away_pct, home_points, away_points) values
+  ((select id from l where k = 'H2'), public.season_start(), '2027-09-12', 1, pg_temp.u(55), pg_temp.u(54), 'scored',
+   3, 1, 3, 0);
+do $$ begin
+  assert pg_temp.prog(53, 'w_h2h_win', '2027-09-05 12:00') = 0, 'solo league: no past-self win';
+  assert pg_temp.prog(54, 'w_h2h_win', '2027-09-05 12:00') = 0, 'league of 2: no past-self win';
+  assert pg_temp.prog(56, 'w_h2h_win', '2027-09-05 12:00') = 1, 'league of 3: past-self win counts';
+  assert pg_temp.prog(53, 'm_h2h_3', '2027-09-10 12:00') = 0, 'solo league: no m_h2h_3';
+  assert pg_temp.prog(54, 'm_h2h_3', '2027-09-10 12:00') = 0, 'league of 2: no m_h2h_3';
+  assert pg_temp.prog(56, 'm_h2h_3', '2027-09-10 12:00') = 1, 'league of 3: m_h2h_3';
+  assert pg_temp.prog(53, 's_h2h_10', '2027-09-10 12:00') = 0, 'solo league: no s_h2h_10';
+  assert pg_temp.prog(54, 's_h2h_10', '2027-09-10 12:00') = 0, 'league of 2: no s_h2h_10';
+  assert pg_temp.prog(56, 's_h2h_10', '2027-09-10 12:00') = 1, 'league of 3: s_h2h_10';
+  assert pg_temp.metric(53, 'h2h_wins') = 0, 'solo league: no ladder';
+  assert pg_temp.metric(54, 'h2h_wins') = 0, 'league of 2: no ladder';
+  assert pg_temp.metric(56, 'h2h_wins') = 1, 'league of 3: ladder';
+  assert pg_temp.prog(55, 'w_h2h_win', '2027-09-12 12:00') = 1, 'league of 2: a real opponent still counts';
+  assert pg_temp.metric(55, 'h2h_wins') = 1, 'league of 2: real win on the ladder';
+end $$;
+-- Only members who count that week: if 58 had joined H3 midweek, 56's
+-- past-self win wouldn't count.
+update public.league_members set joined_at = pg_temp.uk('2027-09-01 10:00')
+where user_id = pg_temp.u(58) and league_id = (select id from l where k = 'H3');
+do $$ begin
+  assert pg_temp.prog(56, 'w_h2h_win', '2027-09-05 12:00') = 0, 'third member joined midweek: no';
+  assert pg_temp.metric(56, 'h2h_wins') = 0, 'third member joined midweek: no ladder';
 end $$;
 
 -- ---------- A void week with scores ----------
@@ -589,6 +701,28 @@ do $$ begin
     'future season: no season period';
 end $$;
 update public.site_settings set value = '{"start":"2027-04-01T00:00:00Z"}'::jsonb where key = 'season';
+
+-- ---------- Watchlist dates can't be changed ----------
+
+-- 59 adds a club claiming last year and another claiming next year: both
+-- get now. Re-dating a row (as the player, through RLS) keeps its time.
+grant select on tm to authenticated;
+set role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', pg_temp.u(59), 'role', 'authenticated')::text, true);
+insert into public.watchlist (user_id, team_id, created_at) values
+  (pg_temp.u(59), pg_temp.t('epl'), '2026-01-01T00:00:00Z'),
+  (pg_temp.u(59), pg_temp.t('laliga'), '2030-01-01T00:00:00Z');
+update public.watchlist set created_at = '2027-06-08T10:00:00Z', alert_below = 5 where user_id = pg_temp.u(59);
+reset role;
+select set_config('request.jwt.claims', '', true);
+do $$ begin
+  assert (select count(*) from public.watchlist where user_id = pg_temp.u(59)) = 2, 'both added';
+  assert (select bool_and(created_at = now()) from public.watchlist where user_id = pg_temp.u(59)),
+    'created_at stamped on insert and kept on update';
+  assert (select bool_and(alert_below = 5) from public.watchlist where user_id = pg_temp.u(59)), 'the update went through';
+  assert not has_function_privilege('authenticated', 'public.watchlist_stamp_created_at()', 'execute'),
+    'trigger function not callable';
+end $$;
 
 -- ---------- Every code has a rule ----------
 

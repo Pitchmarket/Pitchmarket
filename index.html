@@ -3782,14 +3782,18 @@ function achBadgesHtml(d){
     : '<p class="ach-note">Trophies are given when a season ends: a top 10 finish, a private league won and an H2H league won.</p>');
   return grid + ladders + cups;
 }
-function achRender(){
-  const d = achData;
-  if(!d) return;
+// Marks the selected tab (also while the section is still loading).
+function achMarkTab(){
   document.querySelectorAll('#achTabs .tab-btn').forEach(b=>{
     const on = b.dataset.tab === achTab;
     b.classList.toggle('active', on);
     b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
+}
+function achRender(){
+  achMarkTab();
+  const d = achData;
+  if(!d) return;
   const panel = document.getElementById('achPanel');
   if(achTab === 'weekly'){
     panel.innerHTML = '<p class="ach-note">One easy, one medium and one hard challenge, new every Monday.</p>' +

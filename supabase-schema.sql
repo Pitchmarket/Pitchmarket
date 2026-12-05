@@ -4581,11 +4581,16 @@ grant execute on function public.start_practice() to authenticated;
 -- kind: weekly (with a tier), monthly, season, start (getting-started
 -- badge), milestone (one row per level of a ladder; target = the level) or
 -- trophy (given at the season reset, 0 coins).
--- needs_season: left out of draws until season_start() is set.
+-- needs_season: left out of draws until season_start() is set; the
+-- week-score codes and the monthly H2H and Player of the week codes wait
+-- longer, until the period holds a matchweek (see ach_draw_week and
+-- ach_draw_month).
 -- needs_h2h: left out of a player's weekly draw unless they're in an H2H
--- league; needs_league likewise unless they're in any league. Either way the
--- stint must be open and have started before that week's Monday 00:00 (UK),
--- as for league scoring and H2H pairings.
+-- league with at least 3 members; needs_league likewise unless they're in a
+-- league of any type with at least 4 (the fewest a top 3 counts in). The
+-- player's stint and the members counted must be open and have started
+-- before that week's Monday 00:00 (UK), as for league scoring and H2H
+-- pairings.
 create table if not exists public.achievements (
   code          text primary key,
   kind          text not null check (kind in ('weekly', 'monthly', 'season', 'start', 'milestone', 'trophy')),
@@ -4634,7 +4639,7 @@ insert into public.achievements (code, kind, ladder, tier, title, description, t
   ('w_h2h_win',        'weekly', null, 'hard',   'Head to head',     'Win your H2H match this week',                                1, 35, true,  true, false,  125),
   ('w_top3',           'weekly', null, 'hard',   'Podium',           'Get a top 3 week score in one of your leagues',               1, 35, true,  false, true, 126),
   -- Monthly (50).
-  ('m_up_5',           'monthly', null, null, 'Strong month',      'Finish the month up 5% or more',                               1, 50, false, false, false, 201),
+  ('m_up_5',           'monthly', null, null, 'Strong month',      'Finish the month up 5% or more',                               1, 50, true,  false, false, 201),
   ('m_trades_25',      'monthly', null, null, 'Trader of the month', 'Make 25 trades this month',                                  25, 50, false, false, false, 202),
   ('m_kick_20',        'monthly', null, null, 'Kickabout devotee', 'Play Kickabout on 20 days this month',                         20, 50, false, false, false, 203),
   ('m_targets_3',      'monthly', null, null, 'Sharpshooter',      'Hit 3 targets on trades with levels this month',               3, 50, false, false, false, 204),
@@ -4787,14 +4792,37 @@ $function$;
 
 -- ---------- Drawing ----------
 
--- Draws a player's weekly set once: one random code per tier. Codes that
--- need a season are left out before one exists, the H2H code unless the
--- player has an H2H stint, and the league code unless they have any league
--- stint (open, and begun before the week's Monday 00:00 UK). A code from the previous week is
--- only drawn when its tier has nothing else. Once drawn, the set never
--- changes. The advisory lock makes two calls at once take turns; it's only
--- taken when the set isn't there yet, so a check that finds it drawn never
--- waits on (or holds) the lock, e.g. while the nightly sweep runs.
+-- The Sunday that ends the season's first matchweek: the first Sunday at
+-- least 7 days after the season start's UK date, the same rule as
+-- close_matchweeks (no week before it is ever scored or H2H-paired). Null
+-- before a season.
+create or replace function public.ach_first_matchweek()
+ returns date
+ language sql
+ stable
+ security definer
+ set search_path = public
+as $function$
+  select d + (7 - extract(isodow from d)::integer) % 7
+  from (select (season_start() at time zone 'Europe/London')::date + 7 as d) x;
+$function$;
+
+-- Draws a player's weekly set once: one random code per tier. Left out:
+--   * the week-score codes (the weekly needs_season ones) unless the week
+--     is the season's first matchweek or later, so a week that is never
+--     scored (before a season, the reset week, or before a recorded start)
+--     never offers them;
+--   * w_h2h_win unless the player is in an H2H league with 3 or more
+--     members (past-self wins count only there; see ach_count);
+--   * w_top3 unless the player is in a league with 4 or more members (a
+--     top 3 counts only there);
+--   * w_visit_4 for hidden and admin accounts, whose visits aren't logged.
+-- Leagues and members count from a stint that's open and began before the
+-- week's Monday 00:00 UK. A code from the previous week is only drawn when
+-- its tier has nothing else. Once drawn, the set never changes. The
+-- advisory lock makes two calls at once take turns; it's only taken when
+-- the set isn't there yet, so a check that finds it drawn never waits on
+-- (or holds) the lock.
 create or replace function public.ach_draw_week(p_user uuid, p_week_end date)
  returns void
  language plpgsql
@@ -4802,9 +4830,10 @@ create or replace function public.ach_draw_week(p_user uuid, p_week_end date)
  set search_path = public
 as $function$
 declare
-  v_season boolean;
+  v_scored boolean;
   v_h2h boolean;
   v_league boolean;
+  v_visits boolean;
   v_monday timestamptz;
   v_n integer;
 begin
@@ -4818,16 +4847,23 @@ begin
   if exists (select 1 from achievement_week_draws where user_id = p_user and week_end = p_week_end) then
     return;
   end if;
-  v_season := season_start() is not null;
+  v_scored := coalesce(p_week_end >= ach_first_matchweek(), false);
   -- Leagues count from a stint that's open and began before the week's
   -- Monday 00:00 (UK), as for league scoring and H2H pairings.
   v_monday := ((p_week_end - 6) + time '00:00') at time zone 'Europe/London';
   v_league := exists (
     select 1 from league_members m
-    where m.user_id = p_user and m.left_at is null and m.joined_at < v_monday);
+    where m.user_id = p_user and m.left_at is null and m.joined_at < v_monday
+      and (select count(*) from league_members o
+           where o.league_id = m.league_id and o.left_at is null and o.joined_at < v_monday) >= 4);
   v_h2h := exists (
     select 1 from league_members m join leagues l on l.id = m.league_id
-    where m.user_id = p_user and l.type = 'h2h' and m.left_at is null and m.joined_at < v_monday);
+    where m.user_id = p_user and l.type = 'h2h' and m.left_at is null and m.joined_at < v_monday
+      and (select count(*) from league_members o
+           where o.league_id = m.league_id and o.left_at is null and o.joined_at < v_monday) >= 3);
+  -- log_visit records nothing for hidden and admin accounts.
+  v_visits := not exists (select 1 from profiles where id = p_user and hidden_from_leaderboard)
+              and not exists (select 1 from auth.users where id = p_user and email = 'pitchmarketadmin@gmail.com');
 
   insert into achievement_week_draws (user_id, week_end, code)
   select p_user, p_week_end, c.code
@@ -4838,9 +4874,10 @@ begin
     left join achievement_week_draws p
       on p.user_id = p_user and p.week_end = p_week_end - 7 and p.code = a.code
     where a.kind = 'weekly'
-      and (v_season or not a.needs_season)
+      and (v_scored or not a.needs_season)
       and (v_h2h or not a.needs_h2h)
       and (v_league or not a.needs_league)
+      and (v_visits or a.code <> 'w_visit_4')
   ) c
   where c.rn = 1;
 
@@ -4852,8 +4889,11 @@ end;
 $function$;
 
 -- Draws the month's 3 codes once, the same for everyone. Codes that need a
--- season are left out before one exists. As for the weekly draw, the lock
--- is only taken when the month isn't drawn yet.
+-- season are left out unless the season has started by the month's end;
+-- m_h2h_3 and m_potw (counted by the Monday a week is decided) also unless
+-- the first matchweek is decided by then, so a month with no matchweek
+-- never offers them. As for the weekly draw, the lock is only taken when
+-- the month isn't drawn yet.
 create or replace function public.ach_draw_month(p_month text)
  returns void
  language plpgsql
@@ -4861,7 +4901,9 @@ create or replace function public.ach_draw_month(p_month text)
  set search_path = public
 as $function$
 declare
+  v_next date;
   v_season boolean;
+  v_scored boolean;
 begin
   if p_month is null or p_month !~ '^\d{4}-(0[1-9]|1[0-2])$' then
     raise exception 'Bad month %', p_month;
@@ -4873,13 +4915,29 @@ begin
   if exists (select 1 from achievement_month_draws where month = p_month) then
     return;
   end if;
-  v_season := season_start() is not null;
+  v_next := (to_date(p_month || '-01', 'YYYY-MM-DD') + interval '1 month')::date;
+  v_season := coalesce(season_start() < ach_uk_midnight(v_next), false);
+  v_scored := coalesce(ach_first_matchweek() + 1 < v_next, false);
   insert into achievement_month_draws (month, code)
   select p_month, a.code
   from achievements a
   where a.kind = 'monthly' and (v_season or not a.needs_season)
+    and (v_scored or a.code not in ('m_h2h_3', 'm_potw'))
   order by random()
   limit 3;
+end;
+$function$;
+
+-- The month holding p_now, drawn in its own call by the nightly job before
+-- it checks each player.
+create or replace function public.ach_draw_month_now(p_now timestamptz default now())
+ returns void
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+begin
+  perform ach_draw_month(ach_month(p_now));
 end;
 $function$;
 
@@ -4970,8 +5028,16 @@ $function$;
 --   sell_profit      sells above the average cost of the shares held at
 --                    that moment (a sell takes shares off at average cost;
 --                    the cost starts again once the player holds none)
+--   For targets and called_it a bet counts only with a stake of at least
+--   c_min_stake and a target (if it has one) at least c_min_target_move
+--   from the entry price; for sell_profit a sale counts only when it brings
+--   in at least c_min_sale and its price is at least c_min_sell_gain above
+--   the average cost. Tiny or near-certain bets and sales don't count.
 --   h2h_wins         H2H matches won, by when the week was decided (the
---                    Monday 00:00 UK after its Sunday)
+--                    Monday 00:00 UK after its Sunday). A win against the
+--                    player's own last week (no opponent) counts only in a
+--                    league with at least 3 members who count that week
+--                    (as potw), so a one- or two-player league earns none.
 --   potw             weeks the player was Player of the week (rank 1, ties
 --                    share it) in any league with at least 3 members who
 --                    count that week (ach_week_league_ranks), likewise by
@@ -4983,8 +5049,9 @@ $function$;
 -- Week-score rules are for the week ending in p_to and give 0 until that
 -- week has a scored matchweeks row: week_beat_avg (above the average week
 -- score of all players), week_up_3 (3% or more), week_h2h_win (won an H2H
--- match that week), week_top3 (rank 3 or better in one of the player's
--- leagues with at least 4 members who count that week).
+-- match that week, past-self wins as for h2h_wins), week_top3 (rank 3 or
+-- better in one of the player's leagues with at least 4 members who count
+-- that week).
 create or replace function public.ach_count(p_user uuid, p_rule text, p_from timestamptz, p_to timestamptz)
  returns bigint
  language plpgsql
@@ -4993,6 +5060,11 @@ create or replace function public.ach_count(p_user uuid, p_rule text, p_from tim
  set search_path = public
 as $function$
 declare
+  -- The minimums (see above). Change them here.
+  c_min_stake constant numeric := 25;          -- coins staked on a bet
+  c_min_target_move constant numeric := 0.05;  -- 5%: target's distance from the entry price
+  c_min_sale constant numeric := 25;           -- coins a sale brings in
+  c_min_sell_gain constant numeric := 0.02;    -- 2%: sale price above the average cost
   v_week date;
   v_n bigint;
   v_team uuid;
@@ -5048,11 +5120,15 @@ begin
 
   elsif p_rule = 'targets' then
     return (select count(*) from bets where user_id = p_user and closed_how = 'target'
+              and stake >= c_min_stake
+              and abs(target - entry_price) >= entry_price * c_min_target_move
               and closed_at >= p_from and closed_at < p_to);
 
   elsif p_rule = 'called_it' then
     return (select count(*) from bets where user_id = p_user and direction = 'down'
               and closed_how in ('target', 'cashed_out') and payout > stake
+              and stake >= c_min_stake
+              and (target is null or abs(target - entry_price) >= entry_price * c_min_target_move)
               and closed_at >= p_from and closed_at < p_to);
 
   elsif p_rule = 'sell_profit' then
@@ -5075,7 +5151,8 @@ begin
         v_cost := v_cost + v_t.qty * v_t.price;
       elsif v_shares > 0 then
         v_avg := v_cost / v_shares;
-        if v_t.created_at >= p_from and v_t.price > v_avg then
+        if v_t.created_at >= p_from and v_t.price >= v_avg * (1 + c_min_sell_gain)
+           and v_t.qty * v_t.price >= c_min_sale then
           v_n := v_n + 1;
         end if;
         v_shares := v_shares - v_t.qty;
@@ -5100,7 +5177,10 @@ begin
     return (select count(*) from h2h_fixtures f
             where f.status = 'scored'
               and ((f.home_user = p_user and f.home_points = 3) or (f.away_user = p_user and f.away_points = 3))
-              and ach_uk_midnight(f.week_end + 1) >= p_from and ach_uk_midnight(f.week_end + 1) < p_to);
+              and ach_uk_midnight(f.week_end + 1) >= p_from and ach_uk_midnight(f.week_end + 1) < p_to
+              and (f.away_user is not null
+                   or exists (select 1 from ach_week_league_ranks(f.week_end, p_user) r
+                              where r.league_id = f.league_id and r.members >= 3)));
 
   elsif p_rule = 'potw' then
     -- Only weeks the player has a score for, ranking only their leagues.
@@ -5138,7 +5218,10 @@ begin
       return case when exists (
         select 1 from h2h_fixtures f
         where f.week_end = v_week and f.status = 'scored'
-          and ((f.home_user = p_user and f.home_points = 3) or (f.away_user = p_user and f.away_points = 3)))
+          and ((f.home_user = p_user and f.home_points = 3) or (f.away_user = p_user and f.away_points = 3))
+          and (f.away_user is not null
+               or exists (select 1 from ach_week_league_ranks(v_week, p_user) r
+                          where r.league_id = f.league_id and r.members >= 3)))
         then 1 else 0 end;
     end if;
     return coalesce((
@@ -5355,9 +5438,9 @@ $function$;
 -- own: one that fails is skipped with a warning and the rest go on.
 -- Only last week is looked at: if the matchweeks job doesn't close a week
 -- before the next one ends, that week's week-score items are never paid.
--- The month is drawn before the week, always in that order: the nightly
--- sweep is one transaction, and two checks taking the two draw locks in
--- opposite orders could deadlock.
+-- The month is drawn before the week, always in that order: a manual
+-- sweep_achievements is one transaction, and two checks taking the two
+-- draw locks in opposite orders could deadlock.
 -- Returns {"earned": [{code, title, reward}], "progress": {code: n} for
 -- this week, month, season and badges, "ladders": {ladder: value}}.
 create or replace function public.ach_run_check(p_user uuid, p_now timestamptz)
@@ -5623,10 +5706,58 @@ begin
 end;
 $function$;
 
--- The nightly check (backup-data.js, after closing the matchweeks): every
--- player active in the 8 days to p_now (a visit, trade, bet or Kickabout
--- game), each in its own block so one failure never stops the others.
--- Returns how many items were earned.
+-- ---------- The nightly check ----------
+
+-- For the "active in the last 8 days" query below: everyone's recent
+-- visits, trades, bets and Kickabout games, by time.
+create index if not exists site_visits_at on public.site_visits (at);
+create index if not exists trades_created on public.trades (created_at);
+create index if not exists bets_opened on public.bets (opened_at);
+create index if not exists game_plays_updated on public.game_plays (updated_at);
+
+-- The players the nightly check looks at: everyone active in the 8 days to
+-- p_now (a visit, trade, bet or Kickabout game), as an array (an RPC's set
+-- of rows would be cut off at the API's row limit).
+create or replace function public.achievement_sweep_players(p_now timestamptz default now())
+ returns uuid[]
+ language sql
+ stable
+ security definer
+ set search_path = public
+as $function$
+  select coalesce(array_agg(x.user_id order by x.user_id), '{}')
+  from (select user_id from site_visits where at >= p_now - interval '8 days' and at <= p_now and user_id is not null
+        union
+        select user_id from trades where created_at >= p_now - interval '8 days' and created_at <= p_now
+        union
+        select user_id from bets where opened_at >= p_now - interval '8 days' and opened_at <= p_now
+        union
+        select user_id from game_plays where updated_at >= p_now - interval '8 days' and updated_at <= p_now) x
+  where exists (select 1 from profiles p where p.id = x.user_id);
+$function$;
+
+-- Checks one player for the nightly job and returns how many items were
+-- earned. A failure is a warning and returns 0. backup-data.js calls it
+-- once per player, each its own short transaction, so no player's locks
+-- (their draw, their balance row) are held while the others are checked.
+create or replace function public.sweep_achievements_one(p_user uuid, p_now timestamptz default now())
+ returns integer
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+begin
+  return coalesce(jsonb_array_length(check_achievements(p_user, p_now)->'earned'), 0);
+exception when others then
+  raise warning 'Achievements: check failed for %: %', p_user, sqlerrm;
+  return 0;
+end;
+$function$;
+
+-- The whole nightly check in one call, for a manual run in the SQL Editor:
+-- the month's draw, then every active player. It's one transaction, so
+-- each player's locks are held until it ends; the nightly job uses the
+-- three functions above instead. Returns how many items were earned.
 create or replace function public.sweep_achievements(p_now timestamptz default now())
  returns integer
  language plpgsql
@@ -5634,31 +5765,45 @@ create or replace function public.sweep_achievements(p_now timestamptz default n
  set search_path = public
 as $function$
 declare
-  v_from timestamptz := p_now - interval '8 days';
   v_user uuid;
   v_n integer := 0;
 begin
-  for v_user in
-    select x.user_id
-    from (select user_id from site_visits where at >= v_from and at <= p_now and user_id is not null
-          union
-          select user_id from trades where created_at >= v_from and created_at <= p_now
-          union
-          select user_id from bets where opened_at >= v_from and opened_at <= p_now
-          union
-          select user_id from game_plays where updated_at >= v_from and updated_at <= p_now) x
-    join profiles p on p.id = x.user_id
-    order by x.user_id
-  loop
-    begin
-      v_n := v_n + coalesce(jsonb_array_length(check_achievements(v_user, p_now)->'earned'), 0);
-    exception when others then
-      raise warning 'Achievements: check failed for %: %', v_user, sqlerrm;
-    end;
+  begin
+    perform ach_draw_month_now(p_now);
+  exception when others then
+    raise warning 'Achievements: monthly draw failed: %', sqlerrm;
+  end;
+  foreach v_user in array achievement_sweep_players(p_now) loop
+    v_n := v_n + sweep_achievements_one(v_user, p_now);
   end loop;
   return v_n;
 end;
 $function$;
+
+-- ---------- Watchlist dates ----------
+
+-- created_at is when the club was added (w_watch_2 and b_watchlist count
+-- by it): stamped on insert, kept on update, whatever the player sends.
+create or replace function public.watchlist_stamp_created_at()
+ returns trigger
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+begin
+  if tg_op = 'INSERT' then
+    new.created_at := now();
+  else
+    new.created_at := old.created_at;
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists watchlist_stamp_created_at on public.watchlist;
+create trigger watchlist_stamp_created_at
+  before insert or update on public.watchlist
+  for each row execute function public.watchlist_stamp_created_at();
 
 -- ---------- Who can call what ----------
 
@@ -5667,6 +5812,11 @@ revoke execute on function public.ach_week_end(timestamptz) from public, anon, a
 revoke execute on function public.ach_month(timestamptz) from public, anon, authenticated;
 revoke execute on function public.ach_draw_week(uuid, date) from public, anon, authenticated;
 revoke execute on function public.ach_draw_month(text) from public, anon, authenticated;
+revoke execute on function public.ach_first_matchweek() from public, anon, authenticated;
+revoke execute on function public.ach_draw_month_now(timestamptz) from public, anon, authenticated;
+revoke execute on function public.achievement_sweep_players(timestamptz) from public, anon, authenticated;
+revoke execute on function public.sweep_achievements_one(uuid, timestamptz) from public, anon, authenticated;
+revoke execute on function public.watchlist_stamp_created_at() from public, anon, authenticated;
 revoke execute on function public.ach_uk_midnight(date) from public, anon, authenticated;
 revoke execute on function public.ach_longest_run(date[]) from public, anon, authenticated;
 revoke execute on function public.ach_week_league_ranks(date, uuid) from public, anon, authenticated;
@@ -5679,6 +5829,9 @@ revoke execute on function public.ach_run_check(uuid, timestamptz) from public, 
 revoke execute on function public.check_achievements(uuid, timestamptz) from public, anon, authenticated;
 revoke execute on function public.sweep_achievements(timestamptz) from public, anon, authenticated;
 grant execute on function public.sweep_achievements(timestamptz) to service_role;
+grant execute on function public.ach_draw_month_now(timestamptz) to service_role;
+grant execute on function public.achievement_sweep_players(timestamptz) to service_role;
+grant execute on function public.sweep_achievements_one(uuid, timestamptz) to service_role;
 revoke execute on function public.check_my_achievements() from public, anon;
 revoke execute on function public.my_achievements() from public, anon;
 grant execute on function public.check_my_achievements() to authenticated;

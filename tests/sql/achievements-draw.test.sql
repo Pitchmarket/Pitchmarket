@@ -81,6 +81,27 @@ begin
   values (v_id, pg_temp.u(n), p_joined,
           case when p_left then p_joined + interval '1 day' end, 1000);
 end $$;
+-- Puts a player in the shared league p_key (made on first use, of type
+-- p_type), joined at p_joined.
+create temp table shared_league (k text primary key, id bigint);
+create function pg_temp.join_shared(n int, p_key text, p_type text,
+                                    p_joined timestamptz default '2026-11-01T12:00:00Z') returns void
+language plpgsql as $$
+declare v_id bigint;
+begin
+  select id into v_id from shared_league where k = p_key;
+  if v_id is null then
+    insert into public.leagues (name, type, owner_id, invite_code)
+    values (p_key, p_type, pg_temp.u(n), upper(substr(md5('shared' || p_key), 1, 6)))
+    returning id into v_id;
+    insert into shared_league values (p_key, v_id);
+  end if;
+  insert into public.league_members (league_id, user_id, joined_at, join_value)
+  values (v_id, pg_temp.u(n), p_joined, 1000);
+end $$;
+-- How many times a player drew p_code.
+create function pg_temp.drew(n int, p_code text) returns bigint language sql as
+$$ select count(*) from public.achievement_week_draws where user_id = pg_temp.u(n) and code = p_code $$;
 create function pg_temp.no_season() returns void language sql as
 $$ delete from public.site_settings where key = 'season' $$;
 create function pg_temp.with_season() returns void language sql as
@@ -145,7 +166,7 @@ begin
   -- needs_season: the week-score items and the monthly H2H and Player of the week.
   select string_agg(code, ' ' order by code) into v_bad
   from public.achievements where needs_season and kind in ('weekly', 'monthly');
-  assert v_bad = 'm_h2h_3 m_potw w_beat_avg w_h2h_win w_top3 w_up_3', 'needs_season: ' || v_bad;
+  assert v_bad = 'm_h2h_3 m_potw m_up_5 w_beat_avg w_h2h_win w_top3 w_up_3', 'needs_season: ' || v_bad;
   select string_agg(code, ' ' order by code) into v_bad from public.achievements where needs_h2h;
   assert v_bad = 'w_h2h_win', 'needs_h2h: ' || v_bad;
   select string_agg(code, ' ' order by code) into v_bad from public.achievements where needs_league;
@@ -196,10 +217,14 @@ end $$;
 
 -- ---------- With a season and H2H stints ----------
 
+-- The season starts Friday 25 Dec 2026, so its first matchweek ends
+-- Sunday 3 Jan 2027 (the first Sunday at least 7 days on).
 select pg_temp.with_season();
-select pg_temp.join_league(51, 'h2h');
+-- 51 in an H2H league of 3 (with 1 and 2); 52 left an H2H league; 53 in a
+-- Classic league of 4 (with 3, 4 and 5); 54 in no league.
+select pg_temp.join_shared(n, 'H3', 'h2h') from unnest(array[51, 1, 2]) n;
 select pg_temp.join_league(52, 'h2h', true);     -- left: no open stint
-select pg_temp.join_league(53, 'classic');       -- Classic only
+select pg_temp.join_shared(n, 'C4', 'classic') from unnest(array[53, 3, 4, 5]) n;
                                                  -- 54: no league at all
 
 do $$
@@ -231,9 +256,7 @@ begin
                      where user_id in (pg_temp.u(52), pg_temp.u(53), pg_temp.u(54)) and code = 'w_h2h_win'),
     'no w_h2h_win without an open H2H stint';
   assert exists (select 1 from public.achievement_week_draws where user_id = pg_temp.u(53) and code = 'w_top3'),
-    'Classic member can draw w_top3';
-  assert exists (select 1 from public.achievement_week_draws where user_id = pg_temp.u(51) and code = 'w_top3'),
-    'H2H member can draw w_top3';
+    'member of a 4-player Classic league can draw w_top3';
   assert not exists (select 1 from public.achievement_week_draws
                      where user_id in (pg_temp.u(52), pg_temp.u(54)) and code = 'w_top3'),
     'no w_top3 without an open league stint';
@@ -256,7 +279,8 @@ end $$;
 -- it), but can in the weeks after.
 do $$ begin
   for n in 71..99 loop
-    perform pg_temp.join_league(n, case when n % 2 = 0 then 'h2h' else 'classic' end, false,
+    perform pg_temp.join_shared(n, case when n % 2 = 0 then 'Hjoin' else 'Cjoin' end,
+                                case when n % 2 = 0 then 'h2h' else 'classic' end,
                                 pg_temp.uk('2027-01-13 12:00'));
     perform public.ach_draw_week(pg_temp.u(n), '2027-01-17');
     for k in 0..5 loop
@@ -286,6 +310,99 @@ do $$ begin
   assert pg_temp.err($q$ select public.ach_draw_week(pg_temp.u(1), '2027-01-04') $q$) like '%needs a Sunday%',
     'non-Sunday refused';
   assert not exists (select 1 from public.achievement_week_draws where week_end = '2027-01-04'), 'nothing drawn';
+end $$;
+
+-- Small leagues: w_h2h_win needs an H2H league of 3 or more (past-self
+-- wins count only there), w_top3 a league of 4 or more (a top 3 counts
+-- only there). 6 and 7: an H2H league of 2. 8, 9, 10: a Classic league of 3.
+select pg_temp.join_shared(n, 'H2', 'h2h') from unnest(array[6, 7]) n;
+select pg_temp.join_shared(n, 'C3', 'classic') from unnest(array[8, 9, 10]) n;
+do $$ begin
+  for i in 0..39 loop
+    for n in 6..10 loop
+      perform public.ach_draw_week(pg_temp.u(n), '2027-01-03'::date + 7 * i);
+    end loop;
+    perform public.ach_draw_week(pg_temp.u(1), '2027-01-03'::date + 7 * i);
+  end loop;
+  assert pg_temp.drew(6, 'w_h2h_win') + pg_temp.drew(7, 'w_h2h_win') = 0, 'no w_h2h_win in an H2H league of 2';
+  assert pg_temp.drew(1, 'w_h2h_win') > 0, 'w_h2h_win in an H2H league of 3';
+  assert pg_temp.drew(8, 'w_top3') + pg_temp.drew(9, 'w_top3') + pg_temp.drew(10, 'w_top3') = 0,
+    'no w_top3 in a league of 3';
+  assert pg_temp.drew(6, 'w_top3') + pg_temp.drew(7, 'w_top3') + pg_temp.drew(1, 'w_top3') = 0,
+    'no w_top3 in an H2H league of 2 or 3';
+  assert pg_temp.drew(3, 'w_top3') = 0 and pg_temp.drew(53, 'w_top3') > 0, 'w_top3 in a league of 4';
+end $$;
+-- A member who joined the 4th seat midweek doesn't count until the next
+-- week: 11, 12, 13 and (on Wednesday 10 Feb 2027) 14.
+select pg_temp.join_shared(n, 'C4late', 'classic') from unnest(array[11, 12, 13]) n;
+select pg_temp.join_shared(14, 'C4late', 'classic', pg_temp.uk('2027-02-10 12:00'));
+do $$ begin
+  for i in 0..39 loop
+    perform public.ach_draw_week(pg_temp.u(11), '2027-01-03'::date + 7 * i);
+  end loop;
+  assert not exists (select 1 from public.achievement_week_draws
+                     where user_id = pg_temp.u(11) and code = 'w_top3' and week_end <= '2027-02-14'),
+    'no w_top3 while the 4th member joined midweek';
+  assert pg_temp.drew(11, 'w_top3') > 0, 'w_top3 once the 4th member counts';
+end $$;
+
+-- Week-score codes wait for the season's first matchweek (Sunday 3 Jan
+-- 2027): the reset week to 27 Dec never offers them, even to league
+-- members; the week to 3 Jan does.
+do $$
+declare v_any boolean := false;
+begin
+  assert public.ach_first_matchweek() = '2027-01-03', 'first matchweek ' || public.ach_first_matchweek();
+  for n in 15..40 loop
+    perform pg_temp.join_shared(n, 'Hbig', 'h2h');
+  end loop;
+  for n in 15..40 loop
+    perform public.ach_draw_week(pg_temp.u(n), '2026-12-27');
+    perform public.ach_draw_week(pg_temp.u(n), '2027-01-03');
+    assert pg_temp.balanced(n, '2026-12-27'), 'balanced in the reset week';
+  end loop;
+  assert not exists (select 1 from public.achievement_week_draws d join public.achievements a on a.code = d.code
+                     where d.week_end = '2026-12-27' and a.needs_season),
+    'no week-score codes in the reset week';
+  assert exists (select 1 from public.achievement_week_draws d join public.achievements a on a.code = d.code
+                 where d.week_end = '2027-01-03' and a.needs_season and d.user_id in
+                   (select pg_temp.u(n) from generate_series(15, 40) n)),
+    'week-score codes in the first matchweek';
+end $$;
+-- A season start recorded ahead of time (Thursday 1 Jul 2027: first
+-- matchweek to Sunday 11 Jul): no week-score codes before then.
+update public.site_settings set value = '{"start":"2027-07-01T00:00:00Z"}'::jsonb where key = 'season';
+do $$ begin
+  assert public.ach_first_matchweek() = '2027-07-11', 'first matchweek ' || public.ach_first_matchweek();
+  for n in 15..40 loop
+    perform public.ach_draw_week(pg_temp.u(n), '2027-07-04');
+    perform public.ach_draw_week(pg_temp.u(n), '2027-07-11');
+  end loop;
+  assert not exists (select 1 from public.achievement_week_draws d join public.achievements a on a.code = d.code
+                     where d.week_end = '2027-07-04' and a.needs_season
+                       and d.user_id in (select pg_temp.u(n) from generate_series(15, 40) n)),
+    'no week-score codes before a recorded start''s first matchweek';
+  assert exists (select 1 from public.achievement_week_draws d join public.achievements a on a.code = d.code
+                 where d.week_end = '2027-07-11' and a.needs_season
+                   and d.user_id in (select pg_temp.u(n) from generate_series(15, 40) n)),
+    'week-score codes from its first matchweek';
+end $$;
+select pg_temp.with_season();
+
+-- Hidden and admin accounts never draw w_visit_4 (their visits aren't
+-- logged); 43 (an ordinary player) can.
+update public.profiles set hidden_from_leaderboard = true where id = pg_temp.u(41);
+update auth.users set email = 'pitchmarketadmin@gmail.com' where id = pg_temp.u(42);
+do $$ begin
+  for i in 0..39 loop
+    for n in 41..43 loop
+      perform public.ach_draw_week(pg_temp.u(n), '2027-01-03'::date + 7 * i);
+      assert pg_temp.balanced(n, '2027-01-03'::date + 7 * i), 'balanced for ' || n;
+    end loop;
+  end loop;
+  assert pg_temp.drew(41, 'w_visit_4') = 0, 'hidden account: no w_visit_4';
+  assert pg_temp.drew(42, 'w_visit_4') = 0, 'admin: no w_visit_4';
+  assert pg_temp.drew(43, 'w_visit_4') > 0, 'ordinary player draws w_visit_4';
 end $$;
 
 -- Forced repeat: with a single hard code left, it repeats, and the other
@@ -333,6 +450,44 @@ do $$ begin
                  where a.needs_season and d.month >= '2040'), 'needs_season monthly codes drawn with a season';
 end $$;
 
+-- The season starts 25 Dec 2026; its first matchweek (to 3 Jan) is decided
+-- on Monday 4 Jan. December can draw m_up_5 but never m_h2h_3 or m_potw
+-- (no week is decided in it); January can draw all three. Each month is
+-- redrawn 40 times.
+do $$
+declare v_dec text[] := '{}'; v_jan text[] := '{}';
+begin
+  for i in 1..40 loop
+    delete from public.achievement_month_draws where month in ('2026-12', '2027-01');
+    perform public.ach_draw_month('2026-12');
+    perform public.ach_draw_month('2027-01');
+    v_dec := v_dec || array(select code from public.achievement_month_draws where month = '2026-12');
+    v_jan := v_jan || array(select code from public.achievement_month_draws where month = '2027-01');
+  end loop;
+  assert not (v_dec && array['m_h2h_3', 'm_potw']), 'no H2H or Player of the week month before a matchweek';
+  assert v_dec && array['m_up_5'], 'm_up_5 in the season''s first month';
+  assert v_jan && array['m_h2h_3'] and v_jan && array['m_potw'], 'both once a week is decided';
+  -- A start recorded ahead (1 Jul 2027): June has no season, so no
+  -- needs_season code at all.
+  update public.site_settings set value = '{"start":"2027-07-01T00:00:00Z"}'::jsonb where key = 'season';
+  v_dec := '{}';
+  for i in 1..40 loop
+    delete from public.achievement_month_draws where month = '2027-06';
+    perform public.ach_draw_month('2027-06');
+    v_dec := v_dec || array(select code from public.achievement_month_draws where month = '2027-06');
+  end loop;
+  assert not (v_dec && array['m_up_5', 'm_h2h_3', 'm_potw']), 'no needs_season month before a recorded start';
+  perform pg_temp.with_season();
+end $$;
+
+-- ach_draw_month_now draws the UK month holding the time given.
+do $$ begin
+  perform public.ach_draw_month_now(pg_temp.uk('2045-03-31 23:30'));
+  assert (select count(*) from public.achievement_month_draws where month = '2045-03') = 3, 'March drawn';
+  perform public.ach_draw_month_now('2045-05-31T23:30:00Z');
+  assert (select count(*) from public.achievement_month_draws where month = '2045-06') = 3, 'BST: June drawn';
+end $$;
+
 -- ---------- Who can see and call what ----------
 
 insert into public.achievements_earned (user_id, code, period_key, reward) values
@@ -362,6 +517,7 @@ do $$ begin
   assert pg_temp.err($q$ select public.ach_month(now()) $q$) like 'permission denied%', 'month internal';
   assert pg_temp.err($q$ select public.ach_draw_week(pg_temp.u(1), '2027-06-06') $q$) like 'permission denied%', 'draw_week internal';
   assert pg_temp.err($q$ select public.ach_draw_month('2027-06') $q$) like 'permission denied%', 'draw_month internal';
+  assert pg_temp.err($q$ select public.ach_first_matchweek() $q$) like 'permission denied%', 'first matchweek internal';
 end $$;
 reset role;
 

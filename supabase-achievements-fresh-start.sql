@@ -2,7 +2,10 @@
 -- PitchMarket achievements: the Christmas fresh start. ONE-OFF.
 --
 -- RUN THIS ONCE, TOGETHER WITH THE CHRISTMAS 2026 SEASON RESET
--- (supabase-season-reset.sql), AND NEVER AGAIN.
+-- (supabase-season-reset.sql), AND NEVER AGAIN. Paste the reset and then
+-- this file straight after it into the same SQL Editor tab and run them
+-- together: a check between the two would pay coins that stay in the new
+-- balances while their records are wiped, so they could be paid again.
 --
 -- Until Christmas only the owner is playing, so everything earned before
 -- the first season is cleared and achievements start again from now.
@@ -12,8 +15,8 @@
 -- until a reset).
 -- =====================================================================
 --
--- Run in the Supabase SQL Editor (paste all of it, click Run), after
--- supabase-achievements-1.sql.
+-- Run in the Supabase SQL Editor after supabase-achievements-1.sql, in the
+-- same paste as supabase-season-reset.sql (the reset first).
 --
 -- What it does:
 --   * deletes every row of achievements_earned (badges, milestone levels,
