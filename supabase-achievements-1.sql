@@ -361,28 +361,42 @@ as $function$
   ) z;
 $function$;
 
--- A closed week's league rankings: for each league, its members who count
--- that week (in the league from before its Monday 00:00 to after its Sunday
--- 23:59:59, UK time, as league_player_of_week) and have a week score, with
--- their rank (ties share it) and how many such members the league has.
-create or replace function public.ach_week_league_ranks(p_week date)
- returns table(league_id bigint, user_id uuid, rank integer, members integer)
+-- Indexes for the progress rules: a player's league stints (left ones
+-- too), a league's stints, a player's week scores and H2H matches.
+create index if not exists league_members_user_joined on public.league_members (user_id, joined_at);
+create index if not exists league_members_league on public.league_members (league_id);
+create index if not exists player_week_scores_user on public.player_week_scores (user_id, week_end);
+create index if not exists h2h_fixtures_home_user on public.h2h_fixtures (home_user);
+create index if not exists h2h_fixtures_away_user on public.h2h_fixtures (away_user);
+
+-- A player's place in each of their leagues for a closed week. Only the
+-- leagues where p_user counts that week (in the league from before its
+-- Monday 00:00 to after its Sunday 23:59:59, UK time, as
+-- league_player_of_week) are ranked, among the members who count and have
+-- a week score: rank is 1 + those strictly above (ties share it), members
+-- how many there are. No rows when p_user has no week score.
+drop function if exists public.ach_week_league_ranks(date);
+create or replace function public.ach_week_league_ranks(p_week date, p_user uuid)
+ returns table(league_id bigint, rank integer, members integer)
  language sql
  stable
  security definer
  set search_path = public
 as $function$
-  select x.league_id, x.user_id,
-         (rank() over (partition by x.league_id order by x.pct desc))::integer,
-         (count(*) over (partition by x.league_id))::integer
-  from (
-    select m.league_id, sc.user_id, sc.pct
-    from player_week_scores sc
-    join league_members m on m.user_id = sc.user_id
-      and m.joined_at < ach_uk_midnight(p_week - 6)
-      and (m.left_at is null or m.left_at > (p_week + time '23:59:59.999') at time zone 'Europe/London')
-    where sc.week_end = p_week
-  ) x;
+  select ml.league_id, (1 + r.above)::integer, r.members::integer
+  from player_week_scores me
+  join league_members ml on ml.user_id = me.user_id
+    and ml.joined_at < ach_uk_midnight(p_week - 6)
+    and (ml.left_at is null or ml.left_at > (p_week + time '23:59:59.999') at time zone 'Europe/London')
+  cross join lateral (
+    select count(*) filter (where o.pct > me.pct) as above, count(*) as members
+    from league_members om
+    join player_week_scores o on o.week_end = p_week and o.user_id = om.user_id
+    where om.league_id = ml.league_id
+      and om.joined_at < ach_uk_midnight(p_week - 6)
+      and (om.left_at is null or om.left_at > (p_week + time '23:59:59.999') at time zone 'Europe/London')
+  ) r
+  where me.week_end = p_week and me.user_id = p_user;
 $function$;
 
 -- One counting rule for a player between p_from (included) and p_to (not
@@ -402,8 +416,9 @@ $function$;
 --   targets          bets closed on their target
 --   called_it        Under bets closed in profit on the target or cashed
 --                    out ahead (never a stop)
---   sell_profit      sells above the average price the player paid for
---                    that club up to then
+--   sell_profit      sells above the average cost of the shares held at
+--                    that moment (a sell takes shares off at average cost;
+--                    the cost starts again once the player holds none)
 --   h2h_wins         H2H matches won, by when the week was decided (the
 --                    Monday 00:00 UK after its Sunday)
 --   potw             weeks the player was Player of the week (rank 1, ties
@@ -429,6 +444,11 @@ as $function$
 declare
   v_week date;
   v_n bigint;
+  v_team uuid;
+  v_shares numeric;
+  v_cost numeric;
+  v_avg numeric;
+  v_t record;
 begin
   if p_rule = 'trades' then
     return (select count(*) from trades where user_id = p_user and created_at >= p_from and created_at < p_to)
@@ -485,11 +505,36 @@ begin
               and closed_at >= p_from and closed_at < p_to);
 
   elsif p_rule = 'sell_profit' then
-    return (select count(*) from trades s
-            where s.user_id = p_user and s.side = 'sell' and s.created_at >= p_from and s.created_at < p_to
-              and s.price > (select sum(b.qty * b.price) / nullif(sum(b.qty), 0) from trades b
-                             where b.user_id = p_user and b.team_id = s.team_id and b.side = 'buy'
-                               and b.created_at <= s.created_at));
+    -- Replays the player's trades in each club they sold in the window.
+    v_n := 0;
+    for v_t in
+      select t.team_id, t.side, t.qty, t.price, t.created_at
+      from trades t
+      where t.user_id = p_user and t.created_at < p_to
+        and t.team_id in (select s.team_id from trades s
+                          where s.user_id = p_user and s.side = 'sell'
+                            and s.created_at >= p_from and s.created_at < p_to)
+      order by t.team_id, t.created_at, (t.side = 'sell')
+    loop
+      if v_team is distinct from v_t.team_id then
+        v_team := v_t.team_id; v_shares := 0; v_cost := 0;
+      end if;
+      if v_t.side = 'buy' then
+        v_shares := v_shares + v_t.qty;
+        v_cost := v_cost + v_t.qty * v_t.price;
+      elsif v_shares > 0 then
+        v_avg := v_cost / v_shares;
+        if v_t.created_at >= p_from and v_t.price > v_avg then
+          v_n := v_n + 1;
+        end if;
+        v_shares := v_shares - v_t.qty;
+        v_cost := v_cost - v_t.qty * v_avg;
+        if v_shares <= 0 then
+          v_shares := 0; v_cost := 0;
+        end if;
+      end if;
+    end loop;
+    return v_n;
 
   elsif p_rule = 'holdings' then
     return (select count(*) from holdings where user_id = p_user and shares > 0);
@@ -507,13 +552,15 @@ begin
               and ach_uk_midnight(f.week_end + 1) >= p_from and ach_uk_midnight(f.week_end + 1) < p_to);
 
   elsif p_rule = 'potw' then
+    -- Only weeks the player has a score for, ranking only their leagues.
     return (
       select count(*)
-      from matchweeks w
-      where w.status = 'scored'
-        and ach_uk_midnight(w.week_end + 1) >= p_from and ach_uk_midnight(w.week_end + 1) < p_to
-        and exists (select 1 from ach_week_league_ranks(w.week_end) r
-                    where r.user_id = p_user and r.rank = 1 and r.members >= 3));
+      from player_week_scores me
+      join matchweeks w on w.week_end = me.week_end and w.status = 'scored'
+      where me.user_id = p_user
+        and ach_uk_midnight(me.week_end + 1) >= p_from and ach_uk_midnight(me.week_end + 1) < p_to
+        and exists (select 1 from ach_week_league_ranks(me.week_end, p_user) r
+                    where r.rank = 1 and r.members >= 3));
 
   elsif p_rule = 'month_up_5' then
     -- Decided only once the month is over.
@@ -548,8 +595,8 @@ begin
         when p_rule = 'week_beat_avg' then
           me.pct > (select avg(a.pct) from player_week_scores a where a.week_end = v_week)
         when p_rule = 'week_up_3' then me.pct >= 3
-        else exists (select 1 from ach_week_league_ranks(v_week) r
-                     where r.user_id = p_user and r.rank <= 3 and r.members >= 4)
+        else exists (select 1 from ach_week_league_ranks(v_week, p_user) r
+                     where r.rank <= 3 and r.members >= 4)
         end::integer
       from player_week_scores me
       where me.week_end = v_week and me.user_id = p_user), 0);
@@ -561,7 +608,12 @@ $function$;
 
 -- A milestone ladder's value for a player, the same for every level:
 -- all-time counts start at the launch, season counts at the later of the
--- season start and the launch (the launch when there's no season).
+-- season start and the launch. With no season they count from the launch
+-- (counts the reset wipes anyway). While a recorded season start is still
+-- ahead they read 0, since they count from it and nothing has happened
+-- after it yet: the same as ach_period, which has no season period until
+-- then. The value is the same for every level, so a check should work it
+-- out once per ladder.
 create or replace function public.ach_ladder_metric(p_user uuid, p_ladder text)
  returns bigint
  language plpgsql
@@ -708,7 +760,7 @@ revoke execute on function public.ach_draw_week(uuid, date) from public, anon, a
 revoke execute on function public.ach_draw_month(text) from public, anon, authenticated;
 revoke execute on function public.ach_uk_midnight(date) from public, anon, authenticated;
 revoke execute on function public.ach_longest_run(date[]) from public, anon, authenticated;
-revoke execute on function public.ach_week_league_ranks(date) from public, anon, authenticated;
+revoke execute on function public.ach_week_league_ranks(date, uuid) from public, anon, authenticated;
 revoke execute on function public.ach_count(uuid, text, timestamptz, timestamptz) from public, anon, authenticated;
 revoke execute on function public.ach_ladder_metric(uuid, text) from public, anon, authenticated;
 revoke execute on function public.achievement_progress(uuid, text, timestamptz, timestamptz) from public, anon, authenticated;

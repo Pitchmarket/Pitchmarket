@@ -325,6 +325,22 @@ do $$ begin
   assert pg_temp.prog(18, 'w_sell_profit', '2027-06-13 12:00') = 1, 'sold above the average buy price';
   assert pg_temp.prog(19, 'w_hold_5', '2027-06-13 12:00') = 5, 'w_hold_5: 5 clubs held now';
 end $$;
+-- 40: buys 10 at 10, sells all at 12 (profit), buys 10 at 30, sells 5 at
+-- 25: a loss on the shares held, though 25 is above the average of all
+-- buys (20). The cost starts again once the player holds none.
+select pg_temp.trade(40, 'laliga', '2027-06-07 10:00', 'buy', 10, 10);
+select pg_temp.trade(40, 'laliga', '2027-06-08 10:00', 'sell', 12, 10);
+select pg_temp.trade(40, 'laliga', '2027-06-09 10:00', 'buy', 30, 10);
+select pg_temp.trade(40, 'laliga', '2027-06-10 10:00', 'sell', 25, 5);
+do $$ begin
+  assert pg_temp.prog(40, 'w_sell_profit', '2027-06-13 12:00') = 1, 'only the sell at 12 is in profit: '
+    || pg_temp.prog(40, 'w_sell_profit', '2027-06-13 12:00');
+end $$;
+-- Selling the rest at 31 is above the 30 they cost.
+select pg_temp.trade(40, 'laliga', '2027-06-11 10:00', 'sell', 31, 5);
+do $$ begin
+  assert pg_temp.prog(40, 'w_sell_profit', '2027-06-13 12:00') = 2, 'sell at 31 above a cost of 30';
+end $$;
 
 -- ---------- Week scores ----------
 
@@ -441,9 +457,31 @@ do $$ begin
   assert pg_temp.prog(36, 'w_top3', '2027-07-04 12:00') = 0, 'no top 3 with 2';
 end $$;
 
+-- ---------- A void week with scores ----------
+
+-- Week to 11 Jul is void, yet has week scores and a scored H2H fixture
+-- (the foreign keys allow it): the week-score codes still give 0.
+insert into public.matchweeks (week_end, season_start, status) values ('2027-07-11', public.season_start(), 'void');
+insert into public.player_week_scores (week_end, user_id, pct)
+select '2027-07-11', pg_temp.u(n), case when n = 20 then 10 else 0 end from generate_series(20, 24) n;
+insert into public.h2h_fixtures (league_id, season_start, week_end, cycle, home_user, away_user, status,
+                                 home_pct, away_pct, home_points, away_points) values
+  ((select id from l where k = 'H'), public.season_start(), '2027-07-11', 2, pg_temp.u(20), pg_temp.u(21), 'scored',
+   10, 0, 3, 0);
+do $$ begin
+  assert pg_temp.prog(20, 'w_up_3', '2027-07-11 12:00') = 0, 'void week: no up 3%';
+  assert pg_temp.prog(20, 'w_beat_avg', '2027-07-11 12:00') = 0, 'void week: no beat average';
+  assert pg_temp.prog(20, 'w_top3', '2027-07-11 12:00') = 0, 'void week: no top 3';
+  assert pg_temp.prog(20, 'w_h2h_win', '2027-07-11 12:00') = 0, 'void week: no H2H win';
+  assert pg_temp.prog(20, 'm_potw', '2027-07-20 12:00') = 0, 'void week: no Player of the week';
+end $$;
+delete from public.h2h_fixtures where week_end = '2027-07-11';
+
 -- ---------- Month up 5% (decided once the month is over) ----------
 
--- These need months already over, so the launch moves to 1 Oct 2026 here.
+-- These depend on the real clock: "over" means before now(). November
+-- 2026 is over from 1 Dec 2026 on, and "this month" is built from now().
+-- So the launch moves to 1 Oct 2026 here.
 update public.site_settings set value = to_jsonb('2026-10-01T00:00:00Z'::timestamptz)
 where key = 'achievements_launch';
 -- November 2026. 26: up 6% mid-month, finishes up 2%. 27: finishes up
@@ -539,6 +577,17 @@ update public.site_settings set value = '{"start":""}'::jsonb where key = 'seaso
 do $$ begin
   assert pg_temp.metric(34, 'trades') = 5, 'no season: trades from the launch';
 end $$;
+-- A season start still ahead (after every fixture here): season ladders
+-- read 0 and there's no season period, until it starts.
+update public.site_settings set value = '{"start":"2030-01-01T00:00:00Z"}'::jsonb where key = 'season';
+do $$ begin
+  assert pg_temp.metric(34, 'trades') = 0, 'future season: trades 0';
+  assert pg_temp.metric(34, 'targets') = 0, 'future season: targets 0';
+  assert pg_temp.metric(17, 'called_it') = 0, 'future season: called it 0';
+  assert pg_temp.metric(34, 'kick_wins') = 2, 'future season: all-time ladders unchanged';
+  assert not exists (select 1 from public.ach_period('s_targets_10', pg_temp.uk('2029-06-01 12:00'))),
+    'future season: no season period';
+end $$;
 update public.site_settings set value = '{"start":"2027-04-01T00:00:00Z"}'::jsonb where key = 'season';
 
 -- ---------- Every code has a rule ----------
@@ -559,7 +608,7 @@ declare f text;
 begin
   foreach f in array array['achievement_progress(uuid,text,timestamptz,timestamptz)', 'ach_period(text,timestamptz)',
                            'ach_ladder_metric(uuid,text)', 'ach_count(uuid,text,timestamptz,timestamptz)',
-                           'ach_uk_midnight(date)', 'ach_longest_run(date[])', 'ach_week_league_ranks(date)'] loop
+                           'ach_uk_midnight(date)', 'ach_longest_run(date[])', 'ach_week_league_ranks(date,uuid)'] loop
     assert not has_function_privilege('anon', 'public.' || f, 'execute'), 'anon cannot run ' || f;
     assert not has_function_privilege('authenticated', 'public.' || f, 'execute'), 'authenticated cannot run ' || f;
   end loop;
