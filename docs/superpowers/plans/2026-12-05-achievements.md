@@ -69,14 +69,15 @@
 - **`achievements` catalogue:**
   - Columns:
     - `code text pk`
-    - `kind text check in ('weekly','monthly','season','badge','trophy')`
+    - `kind text check in ('weekly','monthly','season','start','milestone','trophy')`
+    - `ladder text null`: for milestones, the ladder name (e.g. `net_worth`); each level is its own row with `target` = the level
     - `tier text null check in ('easy','medium','hard')`
     - `title text not null`, `description text not null`
     - `target int not null default 1`, `reward int not null`
     - `needs_season boolean not null default false`
     - `needs_h2h boolean not null default false`
     - `sort int not null`
-  - Filled from the spec's lists with `insert … on conflict (code) do update`, so it's safe to run twice. Codes are short snake_case, e.g. `w_trades_3`, `w_called_it`, `m_up_5`, `s_double_up`, `b_first_trade`, `t_top10`.
+  - Filled from the spec's lists with `insert … on conflict (code) do update`, so it's safe to run twice. Codes are short snake_case, e.g. `w_trades_3`, `w_called_it`, `m_up_5`, `s_double_up`, `b_first_trade`, `ms_net_worth_100k`, `t_top10`.
   - Week-score items are `needs_season`: the weekly beat-average, up 3%, H2H win and league top 3, plus the monthly H2H and Player of the week ones.
 - **`achievements_earned`:** `(id bigserial pk, user_id uuid not null → auth.users on delete cascade, code text not null → achievements, period_key text not null, reward int not null, earned_at timestamptz not null default now(), unique (user_id, code, period_key))`.
   - Period keys: `'W'||week_end`, `'M'||YYYY-MM`, `'S'||season_start iso`, `'B'` for badges, `'T'||season_start iso` for trophies.
@@ -101,9 +102,10 @@
     - 6 easy, 6 medium, 6 hard weekly
     - 8 monthly
     - 6 season
-    - 18 badges
+    - 7 getting-started badges
+    - 31 milestone levels across 9 ladders
     - 3 trophies
-    - rewards as in the spec, e.g. `w_called_it` 35, `s_double_up` 250, `b_value_50k` 50
+    - rewards as in the spec, e.g. `w_called_it` 35, `s_double_up` 250, `ms_net_worth_1m` 250
   - A week draw gives exactly one per tier, and calling it again changes nothing (Review Focus 3).
   - No `needs_season` codes are drawn while `season_start()` is null.
   - No `needs_h2h` codes are drawn without an H2H stint.
@@ -123,9 +125,13 @@
 - **`achievement_progress(p_user uuid, p_code text, p_from timestamptz, p_to timestamptz) returns integer` (internal):** the progress count for one code between two instants (`p_from` already includes the launch floor). Compare it with `target`.
   - Week-score codes return 0 until that week's `matchweeks` row exists. For them, `p_to` is the week's end.
   - Season `s_double_up`: 1 when `player_value` ≥ 4000.
-  - Value badges: 1 when `player_value` ≥ the amount.
+  - **Milestones:** return the ladder's metric (the same for every level of a ladder); a level is done when the metric ≥ its `target`:
+    - net worth = floor(`player_value`)
+    - login streak = the best run of consecutive UK days with a signed-in `site_visits` row
+    - Kickabout streak = the best run of play days
+    - the counts are as the spec's table says (season or all time)
+  - Also `ach_ladder_metric(p_user uuid, p_ladder text) returns bigint`, used by `my_achievements` to show progress to the next level.
   - Streak codes: the longest run of consecutive UK play days in the window.
-  - `b_four_week_sweep`: 1 when the player earned all three weekly draws in each of 4 consecutive weeks.
 - **`ach_period(p_code text, p_now timestamptz) returns table(period_key text, starts timestamptz, ends timestamptz)` (internal):** the code's current period, with `starts` already the later of the period start and the launch. It returns no row for a season code when there's no season.
 
 - [ ] **Test** (one case per code at least, with fixtures inserted directly; season start set as existing tests do):
@@ -144,10 +150,8 @@
     - Beat-average, up 3%, H2H win and top 3 in a league after it closes.
   - The monthly up 5% from the month's first and last snapshots.
   - `s_all_leagues` needs all 9 keys.
-  - The value badges at 3k and 50k.
-  - `b_first_practice` from `practice_games`.
-  - `b_join_h2h` from an H2H stint.
-  - `b_four_week_sweep`.
+  - Every getting-started badge, e.g. `b_first_practice` from `practice_games`, `b_join_h2h` from an H2H stint, `b_watchlist` from `watchlist.created_at`.
+  - Every ladder metric: login streak (a gap resets the run, but the best is kept), net worth at 10k/100k, a season count restarting after a new season start.
   - `ach_period` for weekly, monthly, season (none without a season) and badge.
 - [ ] Run (fail), implement, run all SQL tests (pass), commit.
 
@@ -172,6 +176,7 @@
  "monthly": {"month": "YYYY-MM", "ends": "YYYY-MM-DD", "items": [...]},
  "season":  {"started": bool, "items": [...]},
  "badges":  [{code, title, description, reward, earned_at|null}],
+ "milestones": [{ladder, title, value, levels: [{code, target, reward, earned_at|null}], next_target|null}],
  "trophies": [{code, title, season_start, earned_at}]}
 ```
 
@@ -223,7 +228,7 @@
   - When done, it shows ✓ and the date.
   - Undecided week-score items show "Decided Monday morning".
   - Without a season, Season shows "Starts with the new season".
-  - Badges are a grid: earned ones in colour with the date, unearned ones grey with their description. Trophies are listed under Badges by season.
+  - The Badges tab has getting-started badges as a grid (earned in colour with the date, unearned grey with how to get them), then the milestones as a list. Each milestone shows its level badges (earned in colour) and a progress bar to the next level, e.g. `Net worth 64,200 / 100,000`; with all levels done it shows `All levels done`. Trophies are listed under Badges by season.
 - **After the player's own actions** (trade confirmed, bet placed, cash-out, Kickabout game finished, practice started): call `check_my_achievements` quietly. For each earned item:
   - show a pop-up `🏅 <title>! +<reward> coins` for about 4 seconds, one after another when there are several
   - refresh the wallet
@@ -238,7 +243,7 @@
   - The signed-out teaser and its Sign in button.
   - All four tabs render items with progress `2 / 3`, the reward, the end text and done ✓.
   - The "Decided Monday morning" and "Starts with the new season" states.
-  - The badge grid shows earned versus grey.
+  - The badge grid shows earned versus grey; a milestone shows `64,200 / 100,000` and its earned levels.
   - A trade confirmation calls `check_my_achievements` once and shows the pop-up text with `+35`.
   - The bell text for `achievement`.
   - Titles are escaped (`<b>`).

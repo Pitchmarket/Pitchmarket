@@ -11,7 +11,7 @@ Reward players who keep coming back and put in effort: a few coins and a badge f
   - **Monthly:** the same for everyone.
   - **Season:** the same for everyone.
   - **Badges:** permanent.
-- Each completed challenge or badge pays **real coins** into the player's balance, so they count on the leaderboard, and gives a badge.
+- Each completed challenge, badge or milestone level pays **real coins** into the player's balance, so they count on the leaderboard. Only badges and milestone levels give a badge; challenges give a ✓.
 - Progress is shown, e.g. "2 / 3 trades", and completing something is celebrated on the site and in the bell.
 - A large pool of challenges, about 50 in all, so weeks rarely repeat.
 
@@ -81,30 +81,37 @@ The amounts are a builder's call, kept as easy-to-change constants:
 - Win 10 H2H matches (150)
 - Player of the week 3 times (150)
 
-**Trophies, badge only, given at the season reset:** top 10 overall, a private league won, an H2H league won.
+**Trophies (badges, shown with the Badges), given at the season reset:** top 10 overall, a private league won, an H2H league won.
 - These pay no coins, because the reset puts every balance back to 2,000 (builder's call).
 
-### Badges: once ever, kept through resets
-| Badge | Coins |
-|---|---|
-| First trade | 10 |
-| First trade with levels | 10 |
-| First target hit | 20 |
-| First Under bet in profit | 20 |
-| First Kickabout win | 10 |
-| First practice game | 10 |
-| Join a league | 10 |
-| Join an H2H league | 10 |
-| First H2H win | 20 |
-| Player of the week | 30 |
-| Value passed 3k | 20 |
-| Value passed 5k | 30 |
-| Value passed 10k | 40 |
-| Value passed 20k | 50 |
-| Value passed 50k | 50 |
-| 100 trades in one season | 30 |
-| Kickabout won on 50 days | 40 |
-| All weekly challenges done 4 weeks running | 50 |
+### Badges: kept for ever, through every reset (owner's decision, 5 Dec)
+Challenges pay coins and a ✓ only, with **no badge**. Badges are separate: small "getting started" ones and long-term **milestones** with a progress bar towards the next level. Every badge and every milestone level pays a few coins once.
+
+**Getting started** (one-off, 10 coins each):
+- First trade
+- First Kickabout game
+- First trade with levels
+- First practice game
+- Join a league
+- Join an H2H league
+- Add a club to your watchlist
+
+**Milestones.** Each level is its own badge. The site shows progress to the next level, e.g. "Net worth 64,200 / 100,000".
+
+| Milestone | Levels | Coins per level | Counts |
+|---|---|---|---|
+| Login streak (days in a row on the site) | 7 · 30 · 100 · 365 | 20 · 50 · 100 · 200 | all time; best streak |
+| Net worth (total value) | 10k · 100k · 1M | 50 · 100 · 250 | current value, which resets each season |
+| Trades made | 10 · 100 · 1,000 | 20 · 50 · 100 | this season (trades are deleted at the reset) |
+| Kickabout wins (days won) | 10 · 50 · 250 | 20 · 50 · 100 | all time |
+| Kickabout streak | 7 · 30 · 100 | 20 · 50 · 100 | all time; best streak |
+| Targets hit with levels | 1 · 10 · 50 | 20 · 50 · 100 | this season |
+| Called it (Under bets in profit) | 1 · 10 · 50 | 20 · 50 · 100 | this season |
+| H2H wins | 1 · 10 · 50 | 20 · 50 · 100 | all time (results are kept) |
+| Player of the week | 1 · 5 · 20 | 30 · 75 · 150 | all time |
+
+- Levels already earned are kept, even when a season count starts again.
+- "All time" counts start from launch, or from the Christmas fresh start (no backdating).
 
 ## How it behaves
 - **Where:** a new **Achievements** link in the menu for signed-in players, like Portfolio. It opens a section with four tabs, Weekly · Monthly · Season · Badges. Each challenge shows:
