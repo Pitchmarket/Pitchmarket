@@ -25,7 +25,12 @@
 --   * Internal functions (not callable by players): achievements_launch(),
 --     ach_week_end(time) (the UK Sunday that ends its week), ach_month(time)
 --     ('YYYY-MM' in UK time), ach_draw_week(player, week) and
---     ach_draw_month(month), which draw a set once and then leave it alone.
+--     ach_draw_month(month), which draw a set once and then leave it alone;
+--     achievement_progress(player, code, from, to), a player's progress on
+--     one code, worked out from the records the game already keeps (with
+--     ach_count, the counting rules, and ach_ladder_metric(player, ladder),
+--     a milestone ladder's value); ach_period(code, time), a code's current
+--     period key, start and end.
 
 begin;
 
@@ -327,6 +332,360 @@ begin
 end;
 $function$;
 
+-- ---------- Progress ----------
+
+-- Midnight (UK) at the start of p_day.
+create or replace function public.ach_uk_midnight(p_day date)
+ returns timestamptz
+ language sql
+ stable
+ set search_path = public
+as $function$
+  select (p_day + time '00:00') at time zone 'Europe/London';
+$function$;
+
+-- The longest run of consecutive days in p_days (0 when empty).
+create or replace function public.ach_longest_run(p_days date[])
+ returns integer
+ language sql
+ immutable
+ set search_path = public
+as $function$
+  select coalesce(max(n), 0)::integer
+  from (
+    select count(*) as n
+    from (select d, d - (row_number() over (order by d))::integer as g
+          from (select distinct unnest(p_days) as d) x
+          where d is not null) y
+    group by g
+  ) z;
+$function$;
+
+-- One counting rule for a player between p_from (included) and p_to (not
+-- included). Each action counts by when it happened:
+--   trades           trades rows plus bets placed
+--   leagues          different teams.league traded (trades or bets placed)
+--   club_leagues     the same, counting only the nine club leagues
+--   play_days        UK days with a finished Kickabout game
+--   win_days         UK days with a won Kickabout game
+--   play_streak      the longest run of consecutive play days
+--   visit_days       UK days with a signed-in visit
+--   visit_streak     the longest run of consecutive visit days
+--   practice         practice games started
+--   watch            clubs added to the watchlist
+--   league_joins     league stints begun (any type); h2h_joins: H2H only
+--   levels           bets placed with a target and a stop
+--   targets          bets closed on their target
+--   called_it        Under bets closed in profit on the target or cashed
+--                    out ahead (never a stop)
+--   sell_profit      sells above the average price the player paid for
+--                    that club up to then
+--   h2h_wins         H2H matches won, by when the week was decided (the
+--                    Monday 00:00 UK after its Sunday)
+--   potw             weeks the player was Player of the week in any league
+--                    (top week score among the members who count that
+--                    week, as league_player_of_week), likewise by when
+--                    decided
+--   month_up_5       1 when the period's last snapshot is 5% or more above
+--                    its first
+-- These ignore the window: holdings (clubs held now), value (whole coins
+-- of player_value), double_up (1 at 4,000 or more).
+-- Week-score rules are for the week ending in p_to and give 0 until that
+-- week has a scored matchweeks row: week_beat_avg (above the average week
+-- score of all players), week_up_3 (3% or more), week_h2h_win (won an H2H
+-- match that week), week_top3 (rank 3 or better among the members who
+-- count in one of the player's leagues).
+create or replace function public.ach_count(p_user uuid, p_rule text, p_from timestamptz, p_to timestamptz)
+ returns bigint
+ language plpgsql
+ stable
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_week date;
+  v_n bigint;
+begin
+  if p_rule = 'trades' then
+    return (select count(*) from trades where user_id = p_user and created_at >= p_from and created_at < p_to)
+         + (select count(*) from bets where user_id = p_user and opened_at >= p_from and opened_at < p_to);
+
+  elsif p_rule in ('leagues', 'club_leagues') then
+    select count(distinct t.league) into v_n
+    from (select team_id from trades where user_id = p_user and created_at >= p_from and created_at < p_to
+          union all
+          select team_id from bets where user_id = p_user and opened_at >= p_from and opened_at < p_to) x
+    join teams t on t.id = x.team_id
+    where p_rule = 'leagues'
+       or t.league in ('epl', 'laliga', 'seriea', 'bundesliga', 'ligue1', 'championship', 'portugal', 'eredivisie', 'brazil');
+    return v_n;
+
+  elsif p_rule in ('play_days', 'win_days', 'play_streak') then
+    -- updated_at is when the last guess was made, i.e. when it finished.
+    return (
+      select case when p_rule = 'play_streak' then ach_longest_run(array_agg(day))
+                  else count(distinct day) end
+      from game_plays
+      where user_id = p_user and finished and (won or p_rule <> 'win_days')
+        and updated_at >= p_from and updated_at < p_to);
+
+  elsif p_rule in ('visit_days', 'visit_streak') then
+    return (
+      select case when p_rule = 'visit_streak' then ach_longest_run(array_agg(day))
+                  else count(distinct day) end
+      from site_visits
+      where user_id = p_user and at >= p_from and at < p_to);
+
+  elsif p_rule = 'practice' then
+    return (select count(*) from practice_games where user_id = p_user and started_at >= p_from and started_at < p_to);
+
+  elsif p_rule = 'watch' then
+    return (select count(*) from watchlist where user_id = p_user and created_at >= p_from and created_at < p_to);
+
+  elsif p_rule in ('league_joins', 'h2h_joins') then
+    return (select count(*) from league_members m join leagues l on l.id = m.league_id
+            where m.user_id = p_user and m.joined_at >= p_from and m.joined_at < p_to
+              and (p_rule = 'league_joins' or l.type = 'h2h'));
+
+  elsif p_rule = 'levels' then
+    return (select count(*) from bets where user_id = p_user and target is not null and stop is not null
+              and opened_at >= p_from and opened_at < p_to);
+
+  elsif p_rule = 'targets' then
+    return (select count(*) from bets where user_id = p_user and closed_how = 'target'
+              and closed_at >= p_from and closed_at < p_to);
+
+  elsif p_rule = 'called_it' then
+    return (select count(*) from bets where user_id = p_user and direction = 'down'
+              and closed_how in ('target', 'cashed_out') and payout > stake
+              and closed_at >= p_from and closed_at < p_to);
+
+  elsif p_rule = 'sell_profit' then
+    return (select count(*) from trades s
+            where s.user_id = p_user and s.side = 'sell' and s.created_at >= p_from and s.created_at < p_to
+              and s.price > (select sum(b.qty * b.price) / nullif(sum(b.qty), 0) from trades b
+                             where b.user_id = p_user and b.team_id = s.team_id and b.side = 'buy'
+                               and b.created_at <= s.created_at));
+
+  elsif p_rule = 'holdings' then
+    return (select count(*) from holdings where user_id = p_user and shares > 0);
+
+  elsif p_rule = 'value' then
+    return coalesce(floor(player_value(p_user)), 0);
+
+  elsif p_rule = 'double_up' then
+    return case when coalesce(player_value(p_user), 0) >= 4000 then 1 else 0 end;
+
+  elsif p_rule = 'h2h_wins' then
+    return (select count(*) from h2h_fixtures f
+            where f.status = 'scored'
+              and ((f.home_user = p_user and f.home_points = 3) or (f.away_user = p_user and f.away_points = 3))
+              and ach_uk_midnight(f.week_end + 1) >= p_from and ach_uk_midnight(f.week_end + 1) < p_to);
+
+  elsif p_rule = 'potw' then
+    return (
+      select count(*)
+      from matchweeks w
+      join player_week_scores me on me.week_end = w.week_end and me.user_id = p_user
+      where w.status = 'scored'
+        and ach_uk_midnight(w.week_end + 1) >= p_from and ach_uk_midnight(w.week_end + 1) < p_to
+        and exists (
+          select 1 from league_members ml
+          where ml.user_id = p_user
+            and ml.joined_at < ach_uk_midnight(w.week_end - 6)
+            and (ml.left_at is null or ml.left_at > (w.week_end + time '23:59:59.999') at time zone 'Europe/London')
+            and not exists (
+              select 1 from player_week_scores o
+              join league_members om on om.league_id = ml.league_id and om.user_id = o.user_id
+                and om.joined_at < ach_uk_midnight(w.week_end - 6)
+                and (om.left_at is null or om.left_at > (w.week_end + time '23:59:59.999') at time zone 'Europe/London')
+              where o.week_end = w.week_end and o.pct > me.pct)));
+
+  elsif p_rule = 'month_up_5' then
+    return (
+      select case when count(*) >= 2
+                       and (array_agg(value order by day))[1] > 0
+                       and (array_agg(value order by day desc))[1] >= (array_agg(value order by day))[1] * 1.05
+                  then 1 else 0 end
+      from portfolio_snapshots
+      where user_id = p_user
+        and day >= (p_from at time zone 'Europe/London')::date
+        and day < (p_to at time zone 'Europe/London')::date);
+
+  elsif p_rule in ('week_beat_avg', 'week_up_3', 'week_h2h_win', 'week_top3') then
+    v_week := ach_week_end(p_to - interval '1 microsecond');
+    if p_from >= p_to
+       or not exists (select 1 from matchweeks where week_end = v_week and status = 'scored') then
+      return 0;
+    end if;
+    if p_rule = 'week_h2h_win' then
+      return case when exists (
+        select 1 from h2h_fixtures f
+        where f.week_end = v_week and f.status = 'scored'
+          and ((f.home_user = p_user and f.home_points = 3) or (f.away_user = p_user and f.away_points = 3)))
+        then 1 else 0 end;
+    end if;
+    return coalesce((
+      select case
+        when p_rule = 'week_beat_avg' then
+          me.pct > (select avg(a.pct) from player_week_scores a where a.week_end = v_week)
+        when p_rule = 'week_up_3' then me.pct >= 3
+        else exists (
+          select 1 from league_members ml
+          where ml.user_id = p_user
+            and ml.joined_at < ach_uk_midnight(v_week - 6)
+            and (ml.left_at is null or ml.left_at > (v_week + time '23:59:59.999') at time zone 'Europe/London')
+            and (select count(*) from player_week_scores o
+                 join league_members om on om.league_id = ml.league_id and om.user_id = o.user_id
+                   and om.joined_at < ach_uk_midnight(v_week - 6)
+                   and (om.left_at is null or om.left_at > (v_week + time '23:59:59.999') at time zone 'Europe/London')
+                 where o.week_end = v_week and o.pct > me.pct) < 3)
+        end::integer
+      from player_week_scores me
+      where me.week_end = v_week and me.user_id = p_user), 0);
+  end if;
+
+  raise exception 'Unknown achievement rule %', p_rule;
+end;
+$function$;
+
+-- A milestone ladder's value for a player, the same for every level:
+-- all-time counts start at the launch, season counts at the later of the
+-- season start and the launch (the launch when there's no season).
+create or replace function public.ach_ladder_metric(p_user uuid, p_ladder text)
+ returns bigint
+ language plpgsql
+ stable
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_launch timestamptz := achievements_launch();
+  v_season timestamptz := greatest(coalesce(season_start(), achievements_launch()), achievements_launch());
+begin
+  if p_ladder is null or p_ladder not in ('login_streak', 'net_worth', 'trades', 'kick_wins', 'kick_streak',
+                                          'targets', 'called_it', 'h2h_wins', 'potw') then
+    raise exception 'Unknown milestone ladder %', p_ladder;
+  end if;
+  return case p_ladder
+    when 'login_streak' then ach_count(p_user, 'visit_streak', v_launch, 'infinity')
+    when 'net_worth'    then ach_count(p_user, 'value', v_launch, 'infinity')
+    when 'trades'       then ach_count(p_user, 'trades', v_season, 'infinity')
+    when 'kick_wins'    then ach_count(p_user, 'win_days', v_launch, 'infinity')
+    when 'kick_streak'  then ach_count(p_user, 'play_streak', v_launch, 'infinity')
+    when 'targets'      then ach_count(p_user, 'targets', v_season, 'infinity')
+    when 'called_it'    then ach_count(p_user, 'called_it', v_season, 'infinity')
+    when 'h2h_wins'     then ach_count(p_user, 'h2h_wins', v_launch, 'infinity')
+    when 'potw'         then ach_count(p_user, 'potw', v_launch, 'infinity')
+  end;
+end;
+$function$;
+
+-- A player's progress on one code between p_from (already the later of
+-- the period start and the launch) and p_to (the period's end); done when
+-- it reaches the code's target. Milestones give their ladder's value and
+-- ignore the window. Trophies (given at the season reset) give 0.
+create or replace function public.achievement_progress(p_user uuid, p_code text, p_from timestamptz, p_to timestamptz)
+ returns integer
+ language plpgsql
+ stable
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_kind text;
+  v_ladder text;
+  v_rule text;
+begin
+  select kind, ladder into v_kind, v_ladder from achievements where code = p_code;
+  if not found then
+    raise exception 'Unknown achievement %', p_code;
+  end if;
+  if v_kind = 'milestone' then
+    return least(ach_ladder_metric(p_user, v_ladder), 2147483647);
+  elsif v_kind = 'trophy' then
+    return 0;
+  end if;
+  v_rule := case p_code
+    when 'w_trades_3' then 'trades'         when 'w_trades_8' then 'trades'
+    when 'm_trades_25' then 'trades'        when 'b_first_trade' then 'trades'
+    when 'w_leagues_2' then 'leagues'       when 'm_leagues_5' then 'leagues'
+    when 's_all_leagues' then 'club_leagues'
+    when 'w_kick_3' then 'play_days'        when 'm_kick_20' then 'play_days'
+    when 'b_first_kickabout' then 'play_days'
+    when 'w_kick_win_3' then 'win_days'
+    when 'w_kick_7' then 'play_streak'      when 's_kick_streak_30' then 'play_streak'
+    when 'w_visit_4' then 'visit_days'
+    when 'w_practice' then 'practice'       when 'b_first_practice' then 'practice'
+    when 'w_watch_2' then 'watch'           when 'b_watchlist' then 'watch'
+    when 'b_join_league' then 'league_joins' when 'b_join_h2h' then 'h2h_joins'
+    when 'w_levels' then 'levels'           when 'b_first_levels' then 'levels'
+    when 'w_hit_target' then 'targets'      when 'm_targets_3' then 'targets'
+    when 's_targets_10' then 'targets'
+    when 'w_called_it' then 'called_it'     when 'm_called_it_3' then 'called_it'
+    when 'w_sell_profit' then 'sell_profit'
+    when 'w_hold_5' then 'holdings'
+    when 'm_h2h_3' then 'h2h_wins'          when 's_h2h_10' then 'h2h_wins'
+    when 'm_potw' then 'potw'               when 's_potw_3' then 'potw'
+    when 'm_up_5' then 'month_up_5'
+    when 's_double_up' then 'double_up'
+    when 'w_beat_avg' then 'week_beat_avg'  when 'w_up_3' then 'week_up_3'
+    when 'w_h2h_win' then 'week_h2h_win'    when 'w_top3' then 'week_top3'
+  end;
+  if v_rule is null then
+    raise exception 'No progress rule for %', p_code;
+  end if;
+  return least(ach_count(p_user, v_rule, p_from, p_to), 2147483647);
+end;
+$function$;
+
+-- A code's current period at p_now: its key in achievements_earned, and
+-- when it starts (the later of the period start and the launch) and ends
+-- (not included). Weekly 'W' + the UK Sunday, Monday 00:00 to the next
+-- Monday 00:00 (UK); monthly 'M' + 'YYYY-MM', from the 1st 00:00 (UK);
+-- season 'S' + the season start's UK date, open-ended, and no row before
+-- the season has started; badges and milestones 'B', from the launch,
+-- open-ended. Trophies have no period here (the season reset gives them).
+create or replace function public.ach_period(p_code text, p_now timestamptz)
+ returns table(period_key text, starts timestamptz, ends timestamptz)
+ language plpgsql
+ stable
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_kind text;
+  v_launch timestamptz := achievements_launch();
+  v_week date;
+  v_month date;
+  v_season timestamptz;
+begin
+  select kind into v_kind from achievements where code = p_code;
+  if not found then
+    raise exception 'Unknown achievement %', p_code;
+  end if;
+  if v_kind = 'weekly' then
+    v_week := ach_week_end(p_now);
+    return query select 'W' || to_char(v_week, 'YYYY-MM-DD'),
+                        greatest(ach_uk_midnight(v_week - 6), v_launch), ach_uk_midnight(v_week + 1);
+  elsif v_kind = 'monthly' then
+    v_month := to_date(ach_month(p_now) || '-01', 'YYYY-MM-DD');
+    return query select 'M' || ach_month(p_now),
+                        greatest(ach_uk_midnight(v_month), v_launch),
+                        ach_uk_midnight((v_month + interval '1 month')::date);
+  elsif v_kind = 'season' then
+    v_season := season_start();
+    if v_season is null or v_season > p_now then
+      return;
+    end if;
+    return query select 'S' || to_char(v_season at time zone 'Europe/London', 'YYYY-MM-DD'),
+                        greatest(v_season, v_launch), 'infinity'::timestamptz;
+  elsif v_kind in ('start', 'milestone') then
+    return query select 'B'::text, v_launch, 'infinity'::timestamptz;
+  end if;
+end;
+$function$;
+
 -- ---------- Who can call what ----------
 
 revoke execute on function public.achievements_launch() from public, anon, authenticated;
@@ -334,5 +693,11 @@ revoke execute on function public.ach_week_end(timestamptz) from public, anon, a
 revoke execute on function public.ach_month(timestamptz) from public, anon, authenticated;
 revoke execute on function public.ach_draw_week(uuid, date) from public, anon, authenticated;
 revoke execute on function public.ach_draw_month(text) from public, anon, authenticated;
+revoke execute on function public.ach_uk_midnight(date) from public, anon, authenticated;
+revoke execute on function public.ach_longest_run(date[]) from public, anon, authenticated;
+revoke execute on function public.ach_count(uuid, text, timestamptz, timestamptz) from public, anon, authenticated;
+revoke execute on function public.ach_ladder_metric(uuid, text) from public, anon, authenticated;
+revoke execute on function public.achievement_progress(uuid, text, timestamptz, timestamptz) from public, anon, authenticated;
+revoke execute on function public.ach_period(text, timestamptz) from public, anon, authenticated;
 
 commit;

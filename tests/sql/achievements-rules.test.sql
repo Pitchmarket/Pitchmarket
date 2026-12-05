@@ -1,0 +1,525 @@
+-- Achievements part 2 (supabase-achievements-1.sql): the progress rules
+-- (achievement_progress, ach_ladder_metric) and each code's current period
+-- (ach_period). Fixtures are inserted directly. Runs in one transaction and
+-- rolls back, so it leaves nothing behind.
+begin;
+
+-- Launch: Monday 1 Mar 2027 12:00 UK. Season from 1 Apr 2027.
+update public.site_settings set value = to_jsonb('2027-03-01T12:00:00Z'::timestamptz)
+where key = 'achievements_launch';
+insert into public.site_settings (key, value) values ('season', '{"start":"2027-04-01T00:00:00Z"}'::jsonb)
+on conflict (key) do update set value = excluded.value;
+
+-- Players 1..40 (profiles come from the on_auth_user_created trigger).
+insert into auth.users (id, email)
+select (lpad(n::text, 6, '0') || 'ad-0000-0000-0000-00000000000b')::uuid, 'rules' || n || '@example.com'
+from generate_series(1, 40) n;
+create function pg_temp.u(n int) returns uuid language sql immutable as
+$$ select (lpad(n::text, 6, '0') || 'ad-0000-0000-0000-00000000000b')::uuid $$;
+create function pg_temp.err(p_sql text) returns text language plpgsql as
+$$ begin execute p_sql; return '(none)'; exception when others then return sqlerrm; end $$;
+-- A London wall-clock time as a timestamptz.
+create function pg_temp.uk(p text) returns timestamptz language sql immutable as
+$$ select p::timestamp at time zone 'Europe/London' $$;
+-- Progress on a code in its period at the UK time p_at.
+create function pg_temp.prog(n int, p_code text, p_at text) returns integer language sql as
+$$ select public.achievement_progress(pg_temp.u(n), p_code, p.starts, p.ends)
+   from public.ach_period(p_code, pg_temp.uk(p_at)) p $$;
+create function pg_temp.metric(n int, p_ladder text) returns bigint language sql as
+$$ select public.ach_ladder_metric(pg_temp.u(n), p_ladder) $$;
+
+-- One club per league: the nine club leagues and the Champions League.
+create temp table tm (league text primary key, id uuid);
+insert into tm
+select l, gen_random_uuid()
+from unnest(array['epl', 'laliga', 'seriea', 'bundesliga', 'ligue1', 'championship',
+                  'portugal', 'eredivisie', 'brazil', 'ucl']) l;
+insert into public.teams (id, name, league, league_label, tier, price)
+select id, 'Club ' || league, league, upper(league), 'mid', 10 from tm;
+create function pg_temp.t(p_league text) returns uuid language sql as
+$$ select id from tm where league = p_league $$;
+create function pg_temp.trade(n int, p_league text, p_at text, p_side text default 'buy',
+                              p_price numeric default 10, p_qty numeric default 1) returns void language sql as
+$$ insert into public.trades (user_id, team_id, side, qty, price, created_at)
+   values (pg_temp.u(n), pg_temp.t(p_league), p_side, p_qty, p_price, pg_temp.uk(p_at)) $$;
+create function pg_temp.bet(n int, p_league text, p_at text, p_dir text default 'up',
+                            p_target numeric default null, p_stop numeric default null,
+                            p_closed text default null, p_how text default null,
+                            p_payout numeric default null) returns void language sql as
+$$ insert into public.bets (user_id, team_id, direction, stake, entry_price, target, stop,
+                            opened_at, closed_at, payout, closed_how)
+   values (pg_temp.u(n), pg_temp.t(p_league), p_dir, 100, 10, p_target, p_stop, pg_temp.uk(p_at),
+           case when p_closed is not null then pg_temp.uk(p_closed) end, p_payout, p_how) $$;
+create function pg_temp.play(n int, p_day date, p_game text, p_finished boolean, p_won boolean) returns void
+language sql as
+$$ insert into public.game_plays (user_id, day, game, finished, won, updated_at)
+   values (pg_temp.u(n), p_day, p_game, p_finished, p_won, pg_temp.uk(p_day || ' 12:00')) $$;
+create function pg_temp.visit(n int, p_at text) returns void language sql as
+$$ insert into public.site_visits (at, day, user_id)
+   values (pg_temp.uk(p_at), (pg_temp.uk(p_at) at time zone 'Europe/London')::date, pg_temp.u(n)) $$;
+create temp table l (k text primary key, id bigint);
+create function pg_temp.league(p_key text, p_type text, p_owner int) returns bigint language plpgsql as $$
+declare v_id bigint;
+begin
+  insert into public.leagues (name, type, owner_id, invite_code)
+  values (p_key, p_type, pg_temp.u(p_owner), upper(substr(md5('rules' || p_key), 1, 6)))
+  returning id into v_id;
+  insert into l values (p_key, v_id);
+  return v_id;
+end $$;
+create function pg_temp.member(p_key text, n int, p_joined text, p_left text default null) returns void
+language sql as
+$$ insert into public.league_members (league_id, user_id, joined_at, left_at, join_value)
+   values ((select id from l where k = p_key), pg_temp.u(n), pg_temp.uk(p_joined),
+           case when p_left is not null then pg_temp.uk(p_left) end, 2000) $$;
+
+-- ---------- Periods ----------
+
+do $$
+declare r record;
+begin
+  -- Weekly: Monday 00:00 to the next Monday 00:00 (UK), in summer time.
+  select * into r from public.ach_period('w_trades_3', pg_temp.uk('2027-06-10 12:00'));
+  assert r.period_key = 'W2027-06-13', 'week key ' || r.period_key;
+  assert r.starts = pg_temp.uk('2027-06-07 00:00'), 'week starts ' || r.starts;
+  assert r.ends = pg_temp.uk('2027-06-14 00:00'), 'week ends ' || r.ends;
+  -- Sunday 23:30 UK is still that week; Monday 00:10 is the next.
+  assert (select period_key from public.ach_period('w_trades_3', pg_temp.uk('2027-06-13 23:30'))) = 'W2027-06-13',
+    'Sunday 23:30 BST in its week';
+  assert (select period_key from public.ach_period('w_trades_3', pg_temp.uk('2027-06-14 00:10'))) = 'W2027-06-20',
+    'Monday 00:10 BST in the next week';
+  -- The launch week starts at the launch.
+  select * into r from public.ach_period('w_kick_3', pg_temp.uk('2027-03-03 12:00'));
+  assert r.period_key = 'W2027-03-07' and r.starts = '2027-03-01T12:00:00Z'::timestamptz, 'launch week starts at launch';
+
+  -- Monthly: from the 1st 00:00 (UK).
+  select * into r from public.ach_period('m_trades_25', pg_temp.uk('2027-06-10 12:00'));
+  assert r.period_key = 'M2027-06', 'month key ' || r.period_key;
+  assert r.starts = pg_temp.uk('2027-06-01 00:00') and r.ends = pg_temp.uk('2027-07-01 00:00'), 'month bounds';
+  select * into r from public.ach_period('m_trades_25', pg_temp.uk('2027-03-20 12:00'));
+  assert r.period_key = 'M2027-03' and r.starts = '2027-03-01T12:00:00Z'::timestamptz, 'launch month starts at launch';
+  assert (select period_key from public.ach_period('m_up_5', pg_temp.uk('2027-06-30 23:30'))) = 'M2027-06',
+    '30 Jun 23:30 BST is June';
+
+  -- Season: from the season start, keyed by its UK date.
+  select * into r from public.ach_period('s_double_up', pg_temp.uk('2027-06-10 12:00'));
+  assert r.period_key = 'S2027-04-01', 'season key ' || r.period_key;
+  assert r.starts = '2027-04-01T00:00:00Z'::timestamptz and r.ends = 'infinity', 'season bounds';
+  -- Not before the season has started.
+  assert not exists (select 1 from public.ach_period('s_double_up', pg_temp.uk('2027-03-20 12:00'))),
+    'no season period before it starts';
+
+  -- Badges and milestones: 'B', from the launch, for ever.
+  select * into r from public.ach_period('b_first_trade', pg_temp.uk('2027-06-10 12:00'));
+  assert r.period_key = 'B' and r.starts = '2027-03-01T12:00:00Z'::timestamptz and r.ends = 'infinity', 'badge period';
+  select * into r from public.ach_period('ms_net_worth_10k', pg_temp.uk('2027-06-10 12:00'));
+  assert r.period_key = 'B' and r.starts = '2027-03-01T12:00:00Z'::timestamptz, 'milestone period';
+
+  -- Trophies have none; an unknown code is refused.
+  assert not exists (select 1 from public.ach_period('t_top10', pg_temp.uk('2027-06-10 12:00'))), 'no trophy period';
+  assert pg_temp.err($q$ select * from public.ach_period('nope', now()) $q$) like 'Unknown achievement%', 'unknown period';
+  assert pg_temp.err($q$ select public.achievement_progress(pg_temp.u(1), 'nope', now(), now()) $q$)
+    like 'Unknown achievement%', 'unknown progress';
+  assert pg_temp.err($q$ select public.ach_ladder_metric(pg_temp.u(1), 'nope') $q$)
+    like 'Unknown milestone ladder%', 'unknown ladder';
+end $$;
+
+-- Without a season: no season period.
+update public.site_settings set value = '{"start":""}'::jsonb where key = 'season';
+do $$ begin
+  assert not exists (select 1 from public.ach_period('s_all_leagues', pg_temp.uk('2027-06-10 12:00'))),
+    'no season period without a season';
+end $$;
+update public.site_settings set value = '{"start":"2027-04-01T00:00:00Z"}'::jsonb where key = 'season';
+
+-- ---------- Trades ----------
+
+-- 1: two trades and a bet in the week to 13 Jun.
+select pg_temp.trade(1, 'epl', '2027-06-08 10:00');
+select pg_temp.trade(1, 'epl', '2027-06-09 10:00', 'sell');
+select pg_temp.bet(1, 'laliga', '2027-06-10 10:00');
+-- 2: a trade before the launch, in the launch week, and one after it.
+select pg_temp.trade(2, 'epl', '2027-03-01 09:00');
+select pg_temp.trade(2, 'epl', '2027-03-01 13:00');
+-- 3: Sunday 23:30 and Monday 00:10 (UK, summer time).
+select pg_temp.trade(3, 'epl', '2027-06-13 23:30');
+select pg_temp.trade(3, 'epl', '2027-06-14 00:10');
+-- 4: only before the launch.
+select pg_temp.trade(4, 'epl', '2027-02-01 10:00');
+select pg_temp.bet(4, 'epl', '2027-02-02 10:00', 'up', 12, 8);
+
+do $$ begin
+  assert pg_temp.prog(1, 'w_trades_3', '2027-06-13 12:00') = 3, 'w_trades_3: 2 trades + 1 bet';
+  assert pg_temp.prog(1, 'w_trades_8', '2027-06-13 12:00') = 3, 'w_trades_8 counts the same';
+  assert pg_temp.prog(1, 'w_trades_3', '2027-06-20 12:00') = 0, 'nothing the next week';
+  assert pg_temp.prog(1, 'm_trades_25', '2027-06-20 12:00') = 3, 'm_trades_25 in June';
+  assert pg_temp.prog(1, 'b_first_trade', '2027-06-20 12:00') = 3, 'b_first_trade';
+  assert pg_temp.prog(2, 'w_trades_3', '2027-03-03 12:00') = 1, 'trade before launch not counted: '
+    || pg_temp.prog(2, 'w_trades_3', '2027-03-03 12:00');
+  assert pg_temp.prog(3, 'w_trades_3', '2027-06-13 12:00') = 1, 'Sunday 23:30 BST counts for its week';
+  assert pg_temp.prog(3, 'w_trades_3', '2027-06-14 12:00') = 1, 'Monday 00:10 BST counts for the next week';
+  assert pg_temp.prog(4, 'b_first_trade', '2027-06-14 12:00') = 0, 'no badge for a pre-launch trade';
+  assert pg_temp.prog(4, 'b_first_levels', '2027-06-14 12:00') = 0, 'no badge for a pre-launch bet with levels';
+end $$;
+
+-- ---------- Leagues traded ----------
+
+-- 5: epl twice, laliga, and a bet on a Champions League club.
+select pg_temp.trade(5, 'epl', '2027-06-08 10:00');
+select pg_temp.trade(5, 'epl', '2027-06-08 11:00');
+select pg_temp.trade(5, 'laliga', '2027-06-09 10:00');
+-- 6: all nine club leagues and the Champions League this season; 7: eight.
+select pg_temp.trade(6, league, '2027-05-10 10:00') from tm;
+select pg_temp.trade(7, league, '2027-05-10 10:00') from tm where league not in ('brazil', 'ucl');
+select pg_temp.bet(7, 'ucl', '2027-05-11 10:00');
+
+do $$ begin
+  assert pg_temp.prog(5, 'w_leagues_2', '2027-06-13 12:00') = 2, 'w_leagues_2: epl and laliga';
+end $$;
+select pg_temp.bet(5, 'ucl', '2027-06-10 10:00');
+do $$ begin
+  assert pg_temp.prog(5, 'w_leagues_2', '2027-06-13 12:00') = 3, 'a bet counts its league';
+  assert pg_temp.prog(5, 'm_leagues_5', '2027-06-13 12:00') = 3, 'm_leagues_5';
+  assert pg_temp.prog(6, 's_all_leagues', '2027-06-13 12:00') = 9, 's_all_leagues: the nine, not the UCL';
+  assert pg_temp.prog(7, 's_all_leagues', '2027-06-13 12:00') = 8, 's_all_leagues: eight of nine';
+end $$;
+
+-- ---------- Kickabout ----------
+
+-- 8: two wins on 7 Jun (one win day), a loss on 8 Jun, an unfinished game on 9 Jun.
+select pg_temp.play(8, '2027-06-07', 'scouted', true, true);
+select pg_temp.play(8, '2027-06-07', 'journeyman', true, true);
+select pg_temp.play(8, '2027-06-08', 'scouted', true, false);
+select pg_temp.play(8, '2027-06-09', 'scouted', false, false);
+-- 9: every day 7..13 Jun, a gap, then 15 and 16 Jun; and every day
+-- 20..28 Feb, before the launch.
+select pg_temp.play(9, d::date, 'scouted', true, false) from generate_series('2027-06-07'::date, '2027-06-13', '1 day') d;
+select pg_temp.play(9, d::date, 'scouted', true, false) from generate_series('2027-06-15'::date, '2027-06-16', '1 day') d;
+select pg_temp.play(9, d::date, 'linkup', true, false) from generate_series('2027-02-20'::date, '2027-02-28', '1 day') d;
+-- 10: won Kickabout on 3 different days.
+select pg_temp.play(10, d::date, 'linkup', true, true) from generate_series('2027-06-07'::date, '2027-06-11', '2 days') d;
+
+do $$ begin
+  assert pg_temp.prog(8, 'w_kick_win_3', '2027-06-13 12:00') = 1, '2 wins on one day = 1 win day';
+  assert pg_temp.prog(8, 'w_kick_3', '2027-06-13 12:00') = 2, 'play days: finished games only';
+  assert pg_temp.prog(8, 'b_first_kickabout', '2027-06-13 12:00') = 2, 'b_first_kickabout';
+  assert pg_temp.prog(8, 'w_kick_7', '2027-06-13 12:00') = 2, 'w_kick_7 for 2 days in a row';
+  assert pg_temp.prog(9, 'w_kick_7', '2027-06-13 12:00') = 7, 'every day this week';
+  assert pg_temp.prog(9, 'w_kick_7', '2027-06-20 12:00') = 2, 'next week 2 days';
+  assert pg_temp.prog(9, 's_kick_streak_30', '2027-06-20 12:00') = 7, 'season streak: 7, gap, 2';
+  assert pg_temp.prog(9, 'm_kick_20', '2027-06-20 12:00') = 9, 'm_kick_20: 9 play days in June';
+  assert pg_temp.prog(10, 'w_kick_win_3', '2027-06-13 12:00') = 3, '3 win days';
+  assert pg_temp.metric(8, 'kick_wins') = 1, 'kick_wins ladder';
+  assert pg_temp.metric(10, 'kick_wins') = 3, 'kick_wins ladder 3';
+  assert pg_temp.metric(9, 'kick_streak') = 7, 'kick_streak ladder: best run since launch';
+  assert pg_temp.prog(9, 'ms_kick_streak_7', '2027-06-20 12:00') = 7, 'ms_kick_streak_7 gives the ladder value';
+end $$;
+
+-- ---------- Visits and the login streak ----------
+
+-- 11: 7 Jun twice, 8 Jun, 10 Jun. Login days 2..11 Mar (10 in a row) after
+-- visits on 28 Feb and 1 Mar 09:00 (before the launch), a gap, then June.
+select pg_temp.visit(11, '2027-06-07 09:00');
+select pg_temp.visit(11, '2027-06-07 19:00');
+select pg_temp.visit(11, '2027-06-08 09:00');
+select pg_temp.visit(11, '2027-06-10 09:00');
+select pg_temp.visit(11, '2027-02-28 09:00');
+select pg_temp.visit(11, '2027-03-01 09:00');
+select pg_temp.visit(11, d::text) from generate_series('2027-03-02 09:00'::timestamp, '2027-03-11 09:00', '1 day') d;
+-- Anonymous visits count for nobody.
+insert into public.site_visits (at, day) values (pg_temp.uk('2027-06-09 09:00'), '2027-06-09');
+
+do $$ begin
+  assert pg_temp.prog(11, 'w_visit_4', '2027-06-13 12:00') = 3, 'w_visit_4: 3 different days';
+  assert pg_temp.metric(11, 'login_streak') = 10, 'login streak: best run kept after a gap, nothing before launch: '
+    || pg_temp.metric(11, 'login_streak');
+  assert pg_temp.prog(11, 'ms_login_streak_7', '2027-06-13 12:00') = 10, 'ms_login_streak_7 done';
+  assert pg_temp.prog(11, 'ms_login_streak_30', '2027-06-13 12:00') = 10, 'same value for every level';
+end $$;
+-- Visiting on 12 Mar makes the run 11.
+select pg_temp.visit(11, '2027-03-12 22:00');
+do $$ begin
+  assert pg_temp.metric(11, 'login_streak') = 11, 'login streak grows';
+end $$;
+
+-- ---------- Practice, watchlist, joining leagues ----------
+
+-- 12: a practice game and 2 watchlist clubs this week; 13: a watchlist
+-- club from before the launch only.
+insert into public.practice_games (user_id, started_at) values (pg_temp.u(12), pg_temp.uk('2027-06-08 10:00'));
+insert into public.watchlist (user_id, team_id, created_at) values
+  (pg_temp.u(12), pg_temp.t('epl'), pg_temp.uk('2027-06-08 10:00')),
+  (pg_temp.u(12), pg_temp.t('laliga'), pg_temp.uk('2027-06-09 10:00')),
+  (pg_temp.u(13), pg_temp.t('epl'), pg_temp.uk('2027-02-08 10:00'));
+insert into public.practice_games (user_id, started_at) values (pg_temp.u(13), pg_temp.uk('2027-02-08 10:00'));
+-- 14: joins a Classic league in May; 15: a Classic league before the launch.
+select pg_temp.league('classic14', 'classic', 14);
+select pg_temp.member('classic14', 14, '2027-05-01 10:00');
+select pg_temp.league('classic15', 'classic', 15);
+select pg_temp.member('classic15', 15, '2027-02-01 10:00');
+
+do $$ begin
+  assert pg_temp.prog(12, 'w_practice', '2027-06-13 12:00') = 1, 'w_practice';
+  assert pg_temp.prog(12, 'w_practice', '2027-06-20 12:00') = 0, 'w_practice next week';
+  assert pg_temp.prog(12, 'b_first_practice', '2027-06-20 12:00') = 1, 'b_first_practice from practice_games';
+  assert pg_temp.prog(13, 'b_first_practice', '2027-06-20 12:00') = 0, 'no practice badge before launch';
+  assert pg_temp.prog(12, 'w_watch_2', '2027-06-13 12:00') = 2, 'w_watch_2';
+  assert pg_temp.prog(12, 'b_watchlist', '2027-06-13 12:00') = 2, 'b_watchlist from watchlist.created_at';
+  assert pg_temp.prog(13, 'b_watchlist', '2027-06-13 12:00') = 0, 'no watchlist badge before launch';
+  assert pg_temp.prog(14, 'b_join_league', '2027-06-13 12:00') = 1, 'b_join_league';
+  assert pg_temp.prog(14, 'b_join_h2h', '2027-06-13 12:00') = 0, 'a Classic league is not H2H';
+  assert pg_temp.prog(15, 'b_join_league', '2027-06-13 12:00') = 0, 'joined before launch';
+end $$;
+select pg_temp.league('h2h14', 'h2h', 14);
+select pg_temp.member('h2h14', 14, '2027-06-02 10:00', '2027-06-03 10:00');
+do $$ begin
+  assert pg_temp.prog(14, 'b_join_h2h', '2027-06-13 12:00') = 1, 'b_join_h2h from an H2H stint (even one left)';
+  assert pg_temp.prog(14, 'b_join_league', '2027-06-13 12:00') = 2, 'b_join_league counts every stint';
+end $$;
+
+-- ---------- Bets: levels, targets, called it ----------
+
+-- 16: a bet with levels; one with a target only; target hit; stopped.
+select pg_temp.bet(16, 'epl', '2027-06-08 10:00', 'up', 12, 8);
+select pg_temp.bet(16, 'epl', '2027-06-08 11:00', 'up', 12, null);
+select pg_temp.bet(16, 'laliga', '2027-05-20 10:00', 'up', 12, 8, '2027-06-09 10:00', 'target', 150);
+select pg_temp.bet(16, 'seriea', '2027-06-08 10:00', 'up', 12, 8, '2027-06-09 11:00', 'stop', 60);
+-- 17: Under bets: on target in profit, cashed out ahead, cashed out behind,
+-- stopped, and an Over bet on target.
+select pg_temp.bet(17, 'epl', '2027-06-01 10:00', 'down', 8, 12, '2027-06-08 10:00', 'target', 130);
+select pg_temp.bet(17, 'epl', '2027-06-01 10:00', 'down', null, null, '2027-06-09 10:00', 'cashed_out', 110);
+select pg_temp.bet(17, 'epl', '2027-06-01 10:00', 'down', null, null, '2027-06-10 10:00', 'cashed_out', 90);
+select pg_temp.bet(17, 'epl', '2027-06-01 10:00', 'down', 8, 12, '2027-06-10 11:00', 'stop', 101);
+select pg_temp.bet(17, 'epl', '2027-06-01 10:00', 'up', 12, 8, '2027-06-11 10:00', 'target', 150);
+
+do $$ begin
+  assert pg_temp.prog(16, 'w_levels', '2027-06-13 12:00') = 2, 'w_levels: target and stop: '
+    || pg_temp.prog(16, 'w_levels', '2027-06-13 12:00');
+  assert pg_temp.prog(16, 'b_first_levels', '2027-06-13 12:00') = 3, 'b_first_levels';
+  assert pg_temp.prog(16, 'w_hit_target', '2027-06-13 12:00') = 1, 'w_hit_target: closed on target this week';
+  assert pg_temp.prog(16, 'm_targets_3', '2027-06-13 12:00') = 1, 'm_targets_3';
+  assert pg_temp.prog(16, 's_targets_10', '2027-06-13 12:00') = 1, 's_targets_10';
+  assert pg_temp.metric(16, 'targets') = 1, 'targets ladder';
+  assert pg_temp.prog(16, 'w_called_it', '2027-06-13 12:00') = 0, 'an Over bet is not called it';
+  assert pg_temp.prog(17, 'w_called_it', '2027-06-13 12:00') = 2, 'w_called_it: target or cashed out ahead, not a stop';
+  assert pg_temp.prog(17, 'm_called_it_3', '2027-06-13 12:00') = 2, 'm_called_it_3';
+  assert pg_temp.metric(17, 'called_it') = 2, 'called_it ladder';
+  assert pg_temp.prog(17, 'w_hit_target', '2027-06-13 12:00') = 2, 'both target closes count';
+end $$;
+
+-- ---------- Selling in profit, holding 5 ----------
+
+-- 18: buys epl at 10 and 20 (average 15); sells at 14, then at 16.
+select pg_temp.trade(18, 'epl', '2027-06-01 10:00', 'buy', 10, 10);
+select pg_temp.trade(18, 'epl', '2027-06-02 10:00', 'buy', 20, 10);
+select pg_temp.trade(18, 'epl', '2027-06-08 10:00', 'sell', 14, 5);
+do $$ begin
+  assert pg_temp.prog(18, 'w_sell_profit', '2027-06-13 12:00') = 0, 'sold below the average buy price';
+end $$;
+select pg_temp.trade(18, 'epl', '2027-06-09 10:00', 'sell', 16, 5);
+-- 19: 5 clubs held, one emptied.
+insert into public.holdings (user_id, team_id, shares)
+select pg_temp.u(19), id, case when league = 'brazil' then 0 else 3 end
+from tm where league in ('epl', 'laliga', 'seriea', 'bundesliga', 'ligue1', 'brazil');
+do $$ begin
+  assert pg_temp.prog(18, 'w_sell_profit', '2027-06-13 12:00') = 1, 'sold above the average buy price';
+  assert pg_temp.prog(19, 'w_hold_5', '2027-06-13 12:00') = 5, 'w_hold_5: 5 clubs held now';
+end $$;
+
+-- ---------- Week scores ----------
+
+-- League P (Classic): 20..24 from April, 25 joined Wednesday 9 Jun.
+-- League H (H2H): 20 v 21 each week.
+select pg_temp.league('P', 'classic', 20);
+select pg_temp.member('P', n, '2027-04-02 10:00') from generate_series(20, 24) n;
+select pg_temp.member('P', 25, '2027-06-09 10:00');
+select pg_temp.league('H', 'h2h', 20);
+select pg_temp.member('H', n, '2027-04-02 10:00') from generate_series(20, 21) n;
+insert into public.h2h_fixtures (league_id, season_start, week_end, cycle, home_user, away_user, status) values
+  ((select id from l where k = 'H'), public.season_start(), '2027-06-13', 1, pg_temp.u(20), pg_temp.u(21), 'pending');
+
+do $$ begin
+  assert pg_temp.prog(20, 'w_beat_avg', '2027-06-13 12:00') = 0, 'beat avg 0 before close';
+  assert pg_temp.prog(20, 'w_up_3', '2027-06-13 12:00') = 0, 'up 3 0 before close';
+  assert pg_temp.prog(20, 'w_h2h_win', '2027-06-13 12:00') = 0, 'h2h 0 before close';
+  assert pg_temp.prog(20, 'w_top3', '2027-06-13 12:00') = 0, 'top 3 0 before close';
+end $$;
+
+-- The week to 13 Jun closes: 20 +5, 21 +1, 22 +4, 23 -2, 24 +4.5, 25 +10
+-- (average 3.75).
+insert into public.matchweeks (week_end, season_start, status) values ('2027-06-13', public.season_start(), 'scored');
+insert into public.player_week_scores (week_end, user_id, pct) values
+  ('2027-06-13', pg_temp.u(20), 5), ('2027-06-13', pg_temp.u(21), 1), ('2027-06-13', pg_temp.u(22), 4),
+  ('2027-06-13', pg_temp.u(23), -2), ('2027-06-13', pg_temp.u(24), 4.5), ('2027-06-13', pg_temp.u(25), 10);
+update public.h2h_fixtures set status = 'scored', home_pct = 5, away_pct = 1, home_points = 3, away_points = 0
+where week_end = '2027-06-13';
+
+do $$ begin
+  assert pg_temp.prog(20, 'w_beat_avg', '2027-06-13 12:00') = 1, '20 beats the average';
+  assert pg_temp.prog(22, 'w_beat_avg', '2027-06-13 12:00') = 1, '22 beats the average';
+  assert pg_temp.prog(21, 'w_beat_avg', '2027-06-13 12:00') = 0, '21 below the average';
+  assert pg_temp.prog(20, 'w_up_3', '2027-06-13 12:00') = 1, '20 up 3%';
+  assert pg_temp.prog(21, 'w_up_3', '2027-06-13 12:00') = 0, '21 not up 3%';
+  assert pg_temp.prog(20, 'w_h2h_win', '2027-06-13 12:00') = 1, '20 won H2H';
+  assert pg_temp.prog(21, 'w_h2h_win', '2027-06-13 12:00') = 0, '21 lost H2H';
+  -- League P counts 20 (5), 24 (4.5), 22 (4), 21 (1), 23 (-2): 25 joined midweek.
+  assert pg_temp.prog(20, 'w_top3', '2027-06-13 12:00') = 1, '20 top 3';
+  assert pg_temp.prog(22, 'w_top3', '2027-06-13 12:00') = 1, '22 third';
+  assert pg_temp.prog(23, 'w_top3', '2027-06-13 12:00') = 0, '23 fifth';
+  -- 21 is fourth in P, but second of two in H: one league is enough.
+  assert pg_temp.prog(21, 'w_top3', '2027-06-13 12:00') = 1, '21 top 3 in H';
+  assert pg_temp.prog(25, 'w_top3', '2027-06-13 12:00') = 0, '25 not counted (joined midweek)';
+  -- Not for another week.
+  assert pg_temp.prog(20, 'w_up_3', '2027-06-20 12:00') = 0, 'next week not closed';
+end $$;
+
+-- The week to 20 Jun: 20 +3 and top again, and wins H2H; a void week to 27 Jun.
+insert into public.matchweeks (week_end, season_start, status) values
+  ('2027-06-20', public.season_start(), 'scored'), ('2027-06-27', public.season_start(), 'void');
+insert into public.player_week_scores (week_end, user_id, pct) values
+  ('2027-06-20', pg_temp.u(20), 3), ('2027-06-20', pg_temp.u(21), 2), ('2027-06-20', pg_temp.u(22), 3);
+insert into public.h2h_fixtures (league_id, season_start, week_end, cycle, home_user, away_user, status,
+                                 home_pct, away_pct, home_points, away_points) values
+  ((select id from l where k = 'H'), public.season_start(), '2027-06-20', 1, pg_temp.u(21), pg_temp.u(20), 'scored',
+   2, 3, 0, 3),
+  ((select id from l where k = 'H'), public.season_start(), '2027-06-27', 1, pg_temp.u(20), pg_temp.u(21), 'void',
+   null, null, null, null);
+
+do $$ begin
+  assert pg_temp.prog(20, 'w_h2h_win', '2027-06-20 12:00') = 1, 'won as the away side';
+  assert pg_temp.prog(20, 'w_up_3', '2027-06-20 12:00') = 1, 'exactly 3% counts';
+  assert pg_temp.prog(20, 'w_up_3', '2027-06-27 12:00') = 0, 'void week: nothing';
+  assert pg_temp.prog(20, 'w_h2h_win', '2027-06-27 12:00') = 0, 'void week: no H2H win';
+  -- Player of the week: 20 both weeks (tied with 22 on 20 Jun: both).
+  assert pg_temp.prog(20, 'm_potw', '2027-06-20 12:00') = 2, 'm_potw: 2 weeks in June';
+  assert pg_temp.prog(22, 'm_potw', '2027-06-20 12:00') = 1, 'm_potw: a tie shares it';
+  assert pg_temp.prog(25, 'm_potw', '2027-06-20 12:00') = 0, 'not counted in its joining week';
+  assert pg_temp.prog(20, 's_potw_3', '2027-06-20 12:00') = 2, 's_potw_3';
+  assert pg_temp.metric(20, 'potw') = 2, 'potw ladder';
+  assert pg_temp.prog(20, 'm_h2h_3', '2027-06-20 12:00') = 2, 'm_h2h_3';
+  assert pg_temp.prog(20, 's_h2h_10', '2027-06-20 12:00') = 2, 's_h2h_10';
+  assert pg_temp.metric(20, 'h2h_wins') = 2, 'h2h_wins ladder';
+  assert pg_temp.metric(21, 'h2h_wins') = 0, 'h2h_wins ladder for the loser';
+end $$;
+
+-- A week ending on the last Sunday of a month is decided on the Monday,
+-- so it counts in the next month: week to Sunday 31 Oct 2027.
+insert into public.matchweeks (week_end, season_start, status) values ('2027-10-31', public.season_start(), 'scored');
+insert into public.player_week_scores (week_end, user_id, pct) values
+  ('2027-10-31', pg_temp.u(20), 3), ('2027-10-31', pg_temp.u(21), 2);
+insert into public.h2h_fixtures (league_id, season_start, week_end, cycle, home_user, away_user, status,
+                                 home_pct, away_pct, home_points, away_points) values
+  ((select id from l where k = 'H'), public.season_start(), '2027-10-31', 2, pg_temp.u(20), pg_temp.u(21), 'scored',
+   3, 2, 3, 0);
+do $$ begin
+  assert pg_temp.prog(20, 'm_h2h_3', '2027-10-20 12:00') = 0, 'decided in November, not October';
+  assert pg_temp.prog(20, 'm_h2h_3', '2027-11-01 12:00') = 1, 'counts in November';
+  assert pg_temp.prog(20, 'm_potw', '2027-11-01 12:00') = 1, 'potw in November';
+  assert pg_temp.prog(20, 'w_h2h_win', '2027-10-31 12:00') = 1, 'its own week';
+end $$;
+
+-- ---------- Month up 5% ----------
+
+-- 26: 1000 on 1 Jun, 1020, 1050 on 30 Jun. 27: 1000 to 1040. 28: one
+-- snapshot. 26 also had 500 in May (another month).
+insert into public.portfolio_snapshots (user_id, day, value) values
+  (pg_temp.u(26), '2027-05-31', 500), (pg_temp.u(26), '2027-06-01', 1000), (pg_temp.u(26), '2027-06-15', 1020),
+  (pg_temp.u(26), '2027-06-30', 1050), (pg_temp.u(26), '2027-07-01', 900),
+  (pg_temp.u(27), '2027-06-01', 1000), (pg_temp.u(27), '2027-06-30', 1040),
+  (pg_temp.u(28), '2027-06-30', 5000);
+do $$ begin
+  assert pg_temp.prog(26, 'm_up_5', '2027-06-20 12:00') = 1, 'up exactly 5% from the first to the last';
+  assert pg_temp.prog(27, 'm_up_5', '2027-06-20 12:00') = 0, 'up 4%';
+  assert pg_temp.prog(28, 'm_up_5', '2027-06-20 12:00') = 0, 'one snapshot';
+  assert pg_temp.prog(26, 'm_up_5', '2027-05-20 12:00') = 0, 'May has one snapshot';
+end $$;
+
+-- ---------- Value ----------
+
+update public.profiles set coin_balance = 3999.5 where id = pg_temp.u(29);
+update public.profiles set coin_balance = 4000 where id = pg_temp.u(30);
+update public.profiles set coin_balance = 9999.99 where id = pg_temp.u(31);
+update public.profiles set coin_balance = 10000.7 where id = pg_temp.u(32);
+update public.profiles set coin_balance = 90000 where id = pg_temp.u(33);
+-- 33 also holds 10,000 coins of shares (1,000 at 10).
+insert into public.holdings (user_id, team_id, shares) values (pg_temp.u(33), pg_temp.t('epl'), 1000);
+do $$ begin
+  assert pg_temp.prog(29, 's_double_up', '2027-06-20 12:00') = 0, 'just under 4,000';
+  assert pg_temp.prog(30, 's_double_up', '2027-06-20 12:00') = 1, '4,000 doubles up';
+  assert pg_temp.metric(31, 'net_worth') = 9999, 'net worth floored';
+  assert pg_temp.metric(32, 'net_worth') = 10000, 'net worth 10k';
+  assert pg_temp.prog(32, 'ms_net_worth_10k', '2027-06-20 12:00') >= 10000, '10k level done';
+  assert pg_temp.prog(32, 'ms_net_worth_100k', '2027-06-20 12:00') < 100000, '100k level not done';
+  assert pg_temp.metric(33, 'net_worth') = 100000, 'net worth 100k with holdings';
+  assert pg_temp.prog(33, 'ms_net_worth_100k', '2027-06-20 12:00') >= 100000, '100k level done';
+end $$;
+
+-- ---------- Season counts restart with a new season ----------
+
+-- 34: 2 trades and a bet in May (season from 1 Apr), 1 trade on 2 Aug; a
+-- target hit and a called-it in May, another target in August.
+select pg_temp.trade(34, 'epl', '2027-05-03 10:00');
+select pg_temp.trade(34, 'epl', '2027-05-04 10:00');
+select pg_temp.bet(34, 'epl', '2027-05-05 10:00', 'down', 8, 12, '2027-05-06 10:00', 'target', 130);
+select pg_temp.trade(34, 'epl', '2027-08-02 10:00');
+select pg_temp.bet(34, 'epl', '2027-08-02 11:00', 'up', 12, 8, '2027-08-03 10:00', 'target', 130);
+-- Kickabout win days and H2H wins are all time: 34 won on 2 May and 2 Aug.
+select pg_temp.play(34, '2027-05-02', 'scouted', true, true);
+select pg_temp.play(34, '2027-08-02', 'scouted', true, true);
+do $$ begin
+  assert pg_temp.metric(34, 'trades') = 5, 'trades this season: 5';
+  assert pg_temp.metric(34, 'targets') = 2, 'targets this season: 2';
+  assert pg_temp.metric(34, 'called_it') = 1, 'called it this season: 1';
+  assert pg_temp.metric(34, 'kick_wins') = 2, 'kick wins: 2';
+  assert pg_temp.prog(34, 's_targets_10', '2027-08-05 12:00') = 2, 's_targets_10 old season';
+end $$;
+update public.site_settings set value = '{"start":"2027-08-01T00:00:00Z"}'::jsonb where key = 'season';
+do $$ begin
+  assert pg_temp.metric(34, 'trades') = 2, 'trades restart with the new season: ' || pg_temp.metric(34, 'trades');
+  assert pg_temp.metric(34, 'targets') = 1, 'targets restart';
+  assert pg_temp.metric(34, 'called_it') = 0, 'called it restarts';
+  assert pg_temp.metric(34, 'kick_wins') = 2, 'kick wins are all time';
+  assert pg_temp.metric(20, 'h2h_wins') = 3, 'H2H wins are all time';
+  assert pg_temp.metric(20, 'potw') = 3, 'potw is all time';
+  assert pg_temp.prog(34, 's_targets_10', '2027-08-05 12:00') = 1, 's_targets_10 restarts';
+  assert (select period_key from public.ach_period('s_targets_10', pg_temp.uk('2027-08-05 12:00'))) = 'S2027-08-01',
+    'new season key';
+  -- Season codes in the new season: 20's old H2H wins and POTW don't count,
+  -- the October week does.
+  assert pg_temp.prog(20, 's_h2h_10', '2027-11-05 12:00') = 1, 's_h2h_10 new season';
+  assert pg_temp.prog(20, 's_potw_3', '2027-11-05 12:00') = 1, 's_potw_3 new season';
+  assert pg_temp.prog(6, 's_all_leagues', '2027-11-05 12:00') = 0, 's_all_leagues new season';
+  assert pg_temp.prog(9, 's_kick_streak_30', '2027-11-05 12:00') = 0, 's_kick_streak_30 new season';
+end $$;
+-- Without a season, season ladders count from the launch.
+update public.site_settings set value = '{"start":""}'::jsonb where key = 'season';
+do $$ begin
+  assert pg_temp.metric(34, 'trades') = 5, 'no season: trades from the launch';
+end $$;
+update public.site_settings set value = '{"start":"2027-04-01T00:00:00Z"}'::jsonb where key = 'season';
+
+-- ---------- Every code has a rule ----------
+
+do $$
+declare r record; v integer;
+begin
+  for r in select code from public.achievements order by code loop
+    v := public.achievement_progress(pg_temp.u(1), r.code, '2027-03-01T12:00:00Z', 'infinity');
+    assert v is not null and v >= 0, 'progress for ' || r.code;
+  end loop;
+end $$;
+
+-- ---------- Players can't call these ----------
+
+do $$
+declare f text;
+begin
+  foreach f in array array['achievement_progress(uuid,text,timestamptz,timestamptz)', 'ach_period(text,timestamptz)',
+                           'ach_ladder_metric(uuid,text)', 'ach_count(uuid,text,timestamptz,timestamptz)',
+                           'ach_uk_midnight(date)', 'ach_longest_run(date[])'] loop
+    assert not has_function_privilege('anon', 'public.' || f, 'execute'), 'anon cannot run ' || f;
+    assert not has_function_privilege('authenticated', 'public.' || f, 'execute'), 'authenticated cannot run ' || f;
+  end loop;
+end $$;
+
+rollback;
