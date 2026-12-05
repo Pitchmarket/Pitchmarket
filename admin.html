@@ -424,6 +424,7 @@ tbody tr:last-child td{ border-bottom:none; }
       <div class="editor-block" data-key="hero">
         <div class="editor-block-head"><div class="editor-block-label">Hero</div><div><button class="editor-save">Save</button><span class="editor-status"></span></div></div>
         <div class="editor-frame hero-prev" id="heroEditor"></div>
+        <div class="pay-note">The first two numbers (clubs listed, markets) are counted live from the clubs on sale; the site ignores what's typed here. Their labels and the third stat are yours to edit.</div>
       </div>
 
       <!-- AD TOP -->
@@ -454,6 +455,7 @@ tbody tr:last-child td{ border-bottom:none; }
       <div class="editor-block" data-key="classes" data-isarray="true">
         <div class="editor-block-head"><div class="editor-block-label">Asset class cards</div><div><button class="editor-save">Save</button><span class="editor-status"></span></div></div>
         <div class="editor-frame" id="classesEditor"></div>
+        <div class="pay-note">On the Club equities (EQ) and Champions League (CL) cards the two numbers and their labels are filled in live from the clubs on sale. The National team card shows what you type.</div>
       </div>
 
       <!-- LEAGUE ORDER -->
@@ -640,9 +642,9 @@ function escHtml(s){ return (s==null?'':String(s)).replace(/&/g,'&amp;').replace
 function escAttr(s){ return escHtml(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
 const settingsDefaults = {
-  hero: { eyebrow:'LIVE MARKET · 47,208 traders online', line1:'Every club', line2:'has a price.', line3:'Trade the table.',
+  hero: { eyebrow:'FREE TO PLAY · SEASON-LONG COMPETITION', line1:'Every club', line2:'has a price.', line3:'Trade the table.',
     subhead:"Trade equity in Europe's top five leagues, hold Champions League runs as their own instrument, and back national teams like steady bonds — free to play, with a season-long ranked competition every entrant starts on equal footing.",
-    stat1_n:'82', stat1_l:'Listed clubs & teams', stat2_n:'9', stat2_l:'Markets covered', stat3_n:'2,000', stat3_l:'Starting coins, everyone' },
+    stat1_n:'—', stat1_l:'Listed clubs & teams', stat2_n:'—', stat2_l:'Markets covered', stat3_n:'2,000', stat3_l:'Starting coins, everyone' },
   ad_top: { tag:'Sponsored', copy:"<b>Nike Football</b> — new boots for the pitch, built for whoever's rocketing up your watchlist.", cta_text:'Shop now ↗', cta_url:'#' },
   ad_native: { tag:'Sponsored', copy:'<b>Bet Insights Pro</b> — match previews and injury news for every club on your watchlist, daily.', cta_text:'Try free ↗', cta_url:'#' },
   leaderboard: { eyebrow:'RANKED COMPETITION', title:'Same coins. Same odds. Real prizes.',
@@ -661,9 +663,9 @@ const settingsDefaults = {
       { tier:'Ultimate Annual', price:'$50', period:'/yr' },
     ] },
   classes: [
-    { icon:'EQ', title:'Club equities', desc:'Ordinary shares in a football club. Price moves with results, transfers, managerial news and European qualification. High liquidity, high volatility, no maturity date.', stat1_n:'±4.8%', stat1_l:'Avg. matchday move', stat2_n:'2,140', stat2_l:'Clubs listed' },
-    { icon:'NT', title:'National team bonds', desc:'Fixed-tenor instruments that mature at the end of each major tournament. Low volatility, steady coupon-like appreciation as a squad advances through the knockout rounds.', stat1_n:'±0.6%', stat1_l:'Avg. daily move', stat2_n:'86', stat2_l:'Federations listed' },
-    { icon:'CL', title:'Continental campaigns', desc:"A club's Champions League run trades as its own instrument, separate from its domestic price. Event-driven — each knockout leg can move it sharply either way.", stat1_n:'±18%', stat1_l:'Avg. move per leg', stat2_n:'32', stat2_l:'UCL instruments live' },
+    { icon:'EQ', title:'Club equities', desc:'Ordinary shares in a football club. Price moves with results, transfers, managerial news and European qualification. High liquidity, high volatility, no maturity date.', stat1_n:'—', stat1_l:'Avg. latest move', stat2_n:'—', stat2_l:'League clubs listed' },
+    { icon:'NT', title:'National team bonds', desc:'Fixed-tenor instruments that mature at the end of each major tournament. Low volatility, steady coupon-like appreciation as a squad advances through the knockout rounds.', stat1_n:'Soon', stat1_l:'Opening date', stat2_n:'Senior', stat2_l:"Men's national teams" },
+    { icon:'CL', title:'Continental campaigns', desc:"A club's Champions League run trades as its own instrument, separate from its domestic price. Event-driven — each knockout leg can move it sharply either way.", stat1_n:'—', stat1_l:'Avg. latest move', stat2_n:'—', stat2_l:'Clubs still in' },
   ],
   disclaimer: { text:"PitchMarket is a game. Fan Coins have no cash value, prices are not real quotes, and nothing on the site is financial, investment or betting advice." },
   brand:{ mark:'P', name_1:'Pitch', name_2:'Market',

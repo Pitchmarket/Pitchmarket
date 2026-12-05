@@ -141,6 +141,8 @@ body{
 a{color:inherit; text-decoration:none;}
 button, input, select{font-family:inherit;}
 img,svg{display:block;}
+/* A chart that hasn't drawn yet is 300 px wide by default; never wider than its box. */
+canvas{max-width:100%;}
 
 /* ===== Ticker tape ===== */
 .ticker-wrap{
@@ -1720,8 +1722,8 @@ html{ scroll-padding-top:56px; }
       <a href="#classes" class="btn-ghost" id="heroBtn2">How it works</a>
     </div>
     <div class="hero-stats">
-      <div class="hstat"><div class="n mono" id="heroStat1N">82</div><div class="l" id="heroStat1L">Listed clubs & teams</div></div>
-      <div class="hstat"><div class="n mono" id="heroStat2N">9</div><div class="l" id="heroStat2L">Markets covered</div></div>
+      <div class="hstat"><div class="n mono" id="heroStat1N">—</div><div class="l" id="heroStat1L">Listed clubs & teams</div></div>
+      <div class="hstat"><div class="n mono" id="heroStat2N">—</div><div class="l" id="heroStat2L">Markets covered</div></div>
       <div class="hstat"><div class="n mono" id="heroStat3N">2,000</div><div class="l" id="heroStat3L">Starting coins, everyone</div></div>
     </div>
   </div>
@@ -2574,8 +2576,8 @@ let siteContent = {
     eyebrow:'FREE TO PLAY · SEASON-LONG COMPETITION',
     line1:'Every club', line2:'has a price.', line3:'Trade the table.',
     subhead:"Trade equity in Europe's top five leagues, hold Champions League runs as their own instrument, and back national teams like steady bonds — free to play, with a season-long ranked competition every entrant starts on equal footing.",
-    stat1_n:'82', stat1_l:'Listed clubs & teams',
-    stat2_n:'9', stat2_l:'Markets covered',
+    stat1_n:'—', stat1_l:'Listed clubs & teams',
+    stat2_n:'—', stat2_l:'Markets covered',
     stat3_n:'2,000', stat3_l:'Starting coins, everyone',
   },
   ad_top: { tag:'Sponsored', copy:'', cta_text:'', cta_url:'#' },
@@ -2606,9 +2608,9 @@ let siteContent = {
   // portal link and a Payment Link per price.
   payments: { mode:'test', portal_url:'', links:{} },
   classes:[
-    { icon:'EQ', title:'Club equities', desc:'Ordinary shares in a football club. Price moves with results, transfers, managerial news and European qualification. High liquidity, high volatility, no maturity date.', stat1_n:'±4.8%', stat1_l:'Avg. matchday move', stat2_n:'2,140', stat2_l:'Clubs listed' },
-    { icon:'NT', title:'National team bonds', desc:'Fixed-tenor instruments that mature at the end of each major tournament. Low volatility, steady coupon-like appreciation as a squad advances through the knockout rounds.', stat1_n:'±0.6%', stat1_l:'Avg. daily move', stat2_n:'86', stat2_l:'Federations listed' },
-    { icon:'CL', title:'Continental campaigns', desc:"A club's Champions League run trades as its own instrument, separate from its domestic price. Event-driven — each knockout leg can move it sharply either way.", stat1_n:'±18%', stat1_l:'Avg. move per leg', stat2_n:'32', stat2_l:'UCL instruments live' },
+    { icon:'EQ', title:'Club equities', desc:'Ordinary shares in a football club. Price moves with results, transfers, managerial news and European qualification. High liquidity, high volatility, no maturity date.', stat1_n:'—', stat1_l:'Avg. latest move', stat2_n:'—', stat2_l:'League clubs listed' },
+    { icon:'NT', title:'National team bonds', desc:'Fixed-tenor instruments that mature at the end of each major tournament. Low volatility, steady coupon-like appreciation as a squad advances through the knockout rounds.', stat1_n:'Soon', stat1_l:'Opening date', stat2_n:'Senior', stat2_l:"Men's national teams" },
+    { icon:'CL', title:'Continental campaigns', desc:"A club's Champions League run trades as its own instrument, separate from its domestic price. Event-driven — each knockout leg can move it sharply either way.", stat1_n:'—', stat1_l:'Avg. latest move', stat2_n:'—', stat2_l:'Clubs still in' },
   ],
   brand:{
     mark:'P', name_1:'Pitch', name_2:'Market',
@@ -2772,6 +2774,26 @@ async function loadPlan(){
   if(planStatus !== 'ok') applyPlan(null, 'error');
 }
 
+// Real figures from the clubs on sale, in place of typed-in numbers: the
+// hero's "listed" and "markets" counts, and the Club equities (EQ) and
+// Champions League (CL) cards. Shown as "—" until the clubs have loaded.
+// Admin still sets the labels on the hero; the card labels are fixed so
+// they always describe the number shown.
+const LIVE_LEAGUE_KEYS = ['epl','laliga','seriea','bundesliga','ligue1','championship','portugal','eredivisie','brazil'];
+function renderLiveStats(){
+  const live = typeof teamsLoaded !== 'undefined' && teamsLoaded;
+  const open = (keys)=> (keys || Object.keys(leagues)).flatMap(k=> leagues[k] ? leagues[k].teams : []).filter(t=> !t.closed);
+  const avgMove = (ts)=> ts.length ? '±'+(ts.reduce((a,t)=> a + Math.abs(Number(t.chg) || 0), 0) / ts.length).toFixed(1)+'%' : '—';
+  const num = (n)=> live ? Number(n).toLocaleString('en-GB') : '—';
+  const set = (sel, val)=>{ document.querySelectorAll(sel).forEach(el=>{ el.textContent = val; }); };
+  set('#heroStat1N', num(open().length));
+  set('#heroStat2N', num(Object.keys(leagues).filter(k=> open([k]).length).length));
+  const clubs = open(LIVE_LEAGUE_KEYS), ucl = open(['championsleague']);
+  set('[data-live="EQ1"]', live ? avgMove(clubs) : '—');      set('[data-live-l="EQ1"]', 'Avg. latest move');
+  set('[data-live="EQ2"]', num(clubs.length));                 set('[data-live-l="EQ2"]', 'League clubs listed');
+  set('[data-live="CL1"]', live ? avgMove(ucl) : '—');        set('[data-live-l="CL1"]', 'Avg. latest move');
+  set('[data-live="CL2"]', num(ucl.length));                   set('[data-live-l="CL2"]', 'Clubs still in');
+}
 function renderSiteContent(){
   const c = siteContent;
   // hero
@@ -2817,11 +2839,12 @@ function renderSiteContent(){
       '<h3>'+safeHtml(cl.title)+'</h3>'+
       '<p>'+safeHtml(cl.desc)+'</p>'+
       '<div class="cc-stats">'+
-        '<div class="cc-stat"><div class="n">'+safeHtml(cl.stat1_n)+'</div><div class="l">'+safeHtml(cl.stat1_l)+'</div></div>'+
-        '<div class="cc-stat"><div class="n">'+safeHtml(cl.stat2_n)+'</div><div class="l">'+safeHtml(cl.stat2_l)+'</div></div>'+
+        '<div class="cc-stat"><div class="n" data-live="'+escapeHtml(cl.icon)+'1">'+safeHtml(cl.stat1_n)+'</div><div class="l" data-live-l="'+escapeHtml(cl.icon)+'1">'+safeHtml(cl.stat1_l)+'</div></div>'+
+        '<div class="cc-stat"><div class="n" data-live="'+escapeHtml(cl.icon)+'2">'+safeHtml(cl.stat2_n)+'</div><div class="l" data-live-l="'+escapeHtml(cl.icon)+'2">'+safeHtml(cl.stat2_l)+'</div></div>'+
       '</div>'+
     '</div>'
   ).join('');
+  renderLiveStats();
   // disclaimer
   // The full text is on the Risk disclosure page; this line always links to it.
   document.getElementById('disclaimerText').innerHTML = safeHtml(c.disclaimer.text) + ' <a href="#risk">Read the full risk disclosure</a>';
@@ -2889,7 +2912,8 @@ function buildTicker(){
     return;
   }
   const tickerItems = [];
-  Object.values(leagues).forEach(l=> l.teams.forEach(t=> tickerItems.push(t)));
+  // Knocked-out and finished clubs can't be traded, so they stay off the tape.
+  Object.values(leagues).forEach(l=> l.teams.forEach(t=>{ if(!closedLabel(t)) tickerItems.push(t); }));
   const html = tickerItems.map(t=>
     '<span class="tick"><span class="sym">'+escapeHtml(t.name.toUpperCase().slice(0,4))+'</span><span class="px">'+coin(t.price)+'</span><span class="'+(up(t.chg)?'up':'down')+'">'+fmtChg(t.chg)+'</span></span>'
   ).join('');
@@ -2994,6 +3018,25 @@ let tradeTeam = null; // { id, name, price }
 
 function supaConfigured(){
   return !(SUPABASE_URL.includes('PASTE_') || SUPABASE_ANON_KEY.includes('PASTE_'));
+}
+
+// An email link that has expired or was already used comes back with
+// #error=...&error_code=otp_expired in the address. Read it before Supabase
+// sees the address, then explain and offer a new link.
+const authLinkError = (()=>{
+  const p = new URLSearchParams(location.hash.slice(1));
+  return p.get('error_code') || p.get('error') ? (p.get('error_code') || p.get('error')) : null;
+})();
+function showAuthLinkError(){
+  if(!authLinkError) return;
+  clearHash();
+  if(authMode !== 'signin') document.getElementById('authToggle').click();
+  const msg = document.getElementById('authMsg');
+  msg.textContent = authLinkError === 'otp_expired'
+    ? 'That email link has expired or was already used. Enter your email and click "Forgot password?" for a new one.'
+    : "That email link didn't work. Enter your email and click \"Forgot password?\" for a new one.";
+  msg.className = 'm-msg err';
+  openAuth();
 }
 
 function initSupabase(){
@@ -3937,6 +3980,7 @@ function applyTeams(data){
   // keep whichever tab was active (by key) if it still exists, else first tab
   const activeKey = tabBar.querySelector('.tab-btn.active')?.dataset.key;
   buildTicker();
+  renderLiveStats();
   buildTabs();
   if(activeKey && leagues[activeKey]){
     const btn = tabBar.querySelector('.tab-btn[data-key="'+activeKey+'"]');
@@ -5669,6 +5713,7 @@ document.getElementById('proPractise').addEventListener('click', openPractice);
 practiceButtons();
 
 initSupabase();
+showAuthLinkError();
 loadTeamsFromDB();
 loadPriceHistory();
 loadLockedTeams();
