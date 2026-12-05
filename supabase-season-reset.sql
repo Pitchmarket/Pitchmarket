@@ -6,13 +6,17 @@
 -- trade history and portfolio snapshots are deleted and every balance
 -- goes back to 2,000 Fan Coins. It also records the season start
 -- (site_settings key "season"): portfolio snapshots and season stats
--- count from then.
+-- count from then. Before that, it gives the ending season's trophies
+-- (top 10 overall, top of a Classic league, top of an H2H league), if
+-- supabase-achievements-1.sql has been run.
 -- Needs supabase-pro-1.sql to have been run first.
 --
 -- Kept as they are: club prices, price history (so every chart keeps
 -- its data), match events, site content, accounts, display names,
 -- Pro and Ultimate plans (subscriptions and grants), watchlists, price
--- alerts, and private leagues, their members and past weekly results.
+-- alerts, private leagues, their members and past weekly results, and
+-- achievements already earned (badges, trophies and completed challenges;
+-- the new season's challenges start fresh).
 -- The H2H week in progress is cancelled: its pairings are never scored.
 --
 -- This can't be undone. To keep a record of the old season first,
@@ -28,6 +32,65 @@ begin
 end $$;
 
 begin;
+
+-- Season trophies (0 coins), under the season that's ending ('T' + its
+-- start's UK date, worked out before the new start is recorded below):
+--   t_top10   the overall top 10 by total value (hidden accounts left out;
+--             ties at 10th all get it)
+--   t_league  top (ties share it) of any Classic league table
+--   t_h2h     top (ties share it) of any H2H league table
+-- The league tables are read through their own functions, as a member of
+-- each league would see them. Badges and everything earned are kept.
+-- Skipped if supabase-achievements-1.sql hasn't been run, or before the
+-- first season. If giving trophies fails, the reset still goes ahead (with
+-- a warning) and no trophies are given.
+do $$
+declare
+  v_start timestamptz;
+  v_key text;
+  v_league record;
+  v_claims text := current_setting('request.jwt.claims', true);
+begin
+  if to_regclass('public.achievements_earned') is null then
+    return;
+  end if;
+  v_start := public.season_start();
+  if v_start is null or v_start > now() then
+    return;
+  end if;
+  v_key := 'T' || to_char(v_start at time zone 'Europe/London', 'YYYY-MM-DD');
+  begin
+    perform public.ach_award(x.id, 't_top10', v_key)
+    from (select p.id, rank() over (order by public.player_value(p.id) desc) as r
+          from public.profiles p
+          where not p.hidden_from_leaderboard) x
+    where x.r <= 10;
+
+    for v_league in
+      select l.id, l.type, (select m.user_id from public.league_members m
+                            where m.league_id = l.id and m.left_at is null limit 1) as member
+      from public.leagues l
+    loop
+      continue when v_league.member is null;
+      perform set_config('request.jwt.claims', json_build_object('sub', v_league.member)::text, true);
+      if v_league.type = 'classic' then
+        perform public.ach_award(m.user_id, 't_league', v_key)
+        from public.league_classic_table(v_league.id) t
+        join public.league_members m on m.id = t.member_id
+        where t.rank = 1;
+      else
+        perform public.ach_award(m.user_id, 't_h2h', v_key)
+        from public.league_h2h_table(v_league.id) t
+        join public.league_members m on m.id = t.member_id
+        where t.rank = 1;
+      end if;
+    end loop;
+    perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+  exception when others then
+    perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+    raise warning 'Season trophies not given: %', sqlerrm;
+  end;
+end $$;
 
 -- Bets go with holdings: open stakes are not refunded (balances reset
 -- below). Skipped if supabase-bets-1.sql hasn't been run.

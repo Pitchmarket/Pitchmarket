@@ -170,6 +170,34 @@ async function closeMatchweeks(supabase){
   }
 }
 
+// Check achievements for everyone active in the last 8 days and pay what's
+// done (sweep_achievements): week-score challenges once the week has
+// closed, so this runs after closeMatchweeks. It doesn't need tonight's
+// snapshots, so it runs even when they failed. A failure here is logged and
+// the backup carries on.
+async function sweepAchievements(supabase){
+  try{
+    const { data, error } = await supabase.rpc('sweep_achievements');
+    if(error) throw new Error(error.message);
+    console.log(`Achievements earned: ${Number(data) || 0}.`);
+  }catch(err){
+    const msg = errorText(err);
+    console.error('Achievements sweep failed (backup continues):', msg);
+    console.log(`::warning::Achievements sweep failed: ${msg}`);
+  }
+}
+
+// Tonight's database jobs, in order. Each logs its own failure and the
+// next one still runs (matchweeks only close when the snapshots were saved).
+export async function runNightlyJobs(supabase){
+  if(await takePortfolioSnapshots(supabase)){
+    await closeMatchweeks(supabase);
+  }else{
+    console.log('Matchweeks not closed tonight (snapshots failed).');
+  }
+  await sweepAchievements(supabase);
+}
+
 async function main(){
   const outDir = process.argv[2];
   const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
@@ -180,11 +208,7 @@ async function main(){
   }
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-  if(await takePortfolioSnapshots(supabase)){
-    await closeMatchweeks(supabase);
-  }else{
-    console.log('Matchweeks not closed tonight (snapshots failed).');
-  }
+  await runNightlyJobs(supabase);
 
   const data = {};
   for(const t of TABLES){

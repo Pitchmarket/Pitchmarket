@@ -31,6 +31,13 @@
 --     ach_count, the counting rules, and ach_ladder_metric(player, ladder),
 --     a milestone ladder's value); ach_period(code, time), a code's current
 --     period key, start and end.
+--   * Checking and paying: check_achievements(player) (internal) works out
+--     the player's progress and pays what's newly done, once: the coins go
+--     into the balance and a bell notification (new kind 'achievement') is
+--     added. Players call my_achievements() (the Achievements section,
+--     after a check) and check_my_achievements() (after a trade, bet or
+--     game). The nightly job (backup-data.js) calls sweep_achievements()
+--     for everyone active in the last 8 days; only the service role can.
 
 begin;
 
@@ -751,6 +758,359 @@ begin
 end;
 $function$;
 
+-- ---------- Checking and paying ----------
+
+-- Achievement notifications: threshold is the reward, price 0, team_name
+-- the title, no club.
+alter table public.notifications drop constraint if exists notifications_kind_check;
+alter table public.notifications add constraint notifications_kind_check
+  check (kind in ('below', 'above', 'cashout', 'refund', 'bet_target', 'bet_stop', 'achievement'));
+
+-- Records that p_user earned p_code in period p_key and pays its reward,
+-- once: the unique key turns a second insert (another check at the same
+-- moment, or a re-check) into nothing, and only an insert that happened
+-- pays and notifies. Returns whether it paid.
+create or replace function public.ach_award(p_user uuid, p_code text, p_key text)
+ returns boolean
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_title text;
+  v_reward integer;
+  v_id bigint;
+begin
+  select title, reward into v_title, v_reward from achievements where code = p_code;
+  if not found then
+    raise exception 'Unknown achievement %', p_code;
+  end if;
+  insert into achievements_earned (user_id, code, period_key, reward)
+  values (p_user, p_code, p_key, v_reward)
+  on conflict (user_id, code, period_key) do nothing
+  returning id into v_id;
+  if v_id is null then
+    return false;
+  end if;
+  update profiles set coin_balance = coin_balance + v_reward where id = p_user;
+  insert into notifications (user_id, team_id, kind, threshold, price, team_name)
+  values (p_user, null, 'achievement', v_reward, 0, v_title);
+  return true;
+end;
+$function$;
+
+-- The check behind check_achievements and my_achievements, at p_now.
+-- Draws this week's and this month's sets if missing, then works out and
+-- pays: this week's draw, this month's, the season codes (once a season
+-- has started), the getting-started badges and the milestone levels; and
+-- settles last week's draw and last month's (a week score is only known
+-- once the week has closed, an action late on Sunday may come after the
+-- nightly check, and m_up_5 is decided at the month's end). Codes that read
+-- the present rather than a period (w_hold_5, s_double_up) are never
+-- settled for a past period. Each draw, item and ladder is tried on its
+-- own: one that fails is skipped with a warning and the rest go on.
+-- Returns {"earned": [{code, title, reward}], "progress": {code: n} for
+-- this week, month, season and badges, "ladders": {ladder: value}}.
+create or replace function public.ach_run_check(p_user uuid, p_now timestamptz)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_week date := ach_week_end(p_now);
+  v_month text := ach_month(p_now);
+  v_last_week_at timestamptz := ach_uk_midnight(v_week - 6) - interval '1 second';
+  v_last_month_at timestamptz := ach_uk_midnight(to_date(v_month || '-01', 'YYYY-MM-DD')) - interval '1 second';
+  v_earned jsonb := '[]'::jsonb;
+  v_progress jsonb := '{}'::jsonb;
+  v_ladders jsonb := '{}'::jsonb;
+  v_item record;
+  v_level record;
+  v_n bigint;
+begin
+  if p_user is null or not exists (select 1 from profiles where id = p_user) then
+    return jsonb_build_object('earned', v_earned, 'progress', v_progress, 'ladders', v_ladders);
+  end if;
+
+  begin
+    perform ach_draw_week(p_user, v_week);
+  exception when others then
+    raise warning 'Achievements: weekly draw failed for %: %', p_user, sqlerrm;
+  end;
+  begin
+    perform ach_draw_month(v_month);
+  exception when others then
+    raise warning 'Achievements: monthly draw failed for %: %', p_user, sqlerrm;
+  end;
+
+  for v_item in
+    with items as (
+      select d.code, true as current, p.period_key, p.starts, p.ends
+      from achievement_week_draws d cross join lateral ach_period(d.code, p_now) p
+      where d.user_id = p_user and d.week_end = v_week
+      union all
+      select d.code, false, p.period_key, p.starts, p.ends
+      from achievement_week_draws d cross join lateral ach_period(d.code, v_last_week_at) p
+      where d.user_id = p_user and d.week_end = v_week - 7 and d.code not in ('w_hold_5')
+      union all
+      select m.code, true, p.period_key, p.starts, p.ends
+      from achievement_month_draws m cross join lateral ach_period(m.code, p_now) p
+      where m.month = v_month
+      union all
+      select m.code, false, p.period_key, p.starts, p.ends
+      from achievement_month_draws m cross join lateral ach_period(m.code, v_last_month_at) p
+      where m.month = ach_month(v_last_month_at)
+      union all
+      select a.code, true, p.period_key, p.starts, p.ends
+      from achievements a cross join lateral ach_period(a.code, p_now) p
+      where a.kind in ('season', 'start')
+    )
+    select i.code, i.current, i.period_key, i.starts, i.ends, a.title, a.reward, a.target, a.sort
+    from items i join achievements a on a.code = i.code
+    where not exists (select 1 from achievements_earned e
+                      where e.user_id = p_user and e.code = i.code and e.period_key = i.period_key)
+    order by a.sort, i.current
+  loop
+    begin
+      v_n := achievement_progress(p_user, v_item.code, v_item.starts, v_item.ends);
+      if v_item.current then
+        v_progress := v_progress || jsonb_build_object(v_item.code, v_n);
+      end if;
+      if v_n >= v_item.target and ach_award(p_user, v_item.code, v_item.period_key) then
+        v_earned := v_earned || jsonb_build_array(jsonb_build_object(
+          'code', v_item.code, 'title', v_item.title, 'reward', v_item.reward));
+      end if;
+    exception when others then
+      raise warning 'Achievements: % failed for %: %', v_item.code, p_user, sqlerrm;
+    end;
+  end loop;
+
+  -- Milestones: each ladder's value once, then every level it reaches.
+  for v_item in
+    select ladder from achievements where kind = 'milestone' group by ladder order by min(sort)
+  loop
+    begin
+      v_n := ach_ladder_metric(p_user, v_item.ladder);
+    exception when others then
+      raise warning 'Achievements: ladder % failed for %: %', v_item.ladder, p_user, sqlerrm;
+      continue;
+    end;
+    v_ladders := v_ladders || jsonb_build_object(v_item.ladder, v_n);
+    for v_level in
+      select a.code, a.title, a.reward
+      from achievements a
+      where a.ladder = v_item.ladder and a.target <= v_n
+        and not exists (select 1 from achievements_earned e
+                        where e.user_id = p_user and e.code = a.code and e.period_key = 'B')
+      order by a.target
+    loop
+      begin
+        if ach_award(p_user, v_level.code, 'B') then
+          v_earned := v_earned || jsonb_build_array(jsonb_build_object(
+            'code', v_level.code, 'title', v_level.title, 'reward', v_level.reward));
+        end if;
+      exception when others then
+        raise warning 'Achievements: % failed for %: %', v_level.code, p_user, sqlerrm;
+      end;
+    end loop;
+  end loop;
+
+  return jsonb_build_object('earned', v_earned, 'progress', v_progress, 'ladders', v_ladders);
+end;
+$function$;
+
+-- Checks p_user at p_now and pays whatever is newly done (see
+-- ach_run_check). Returns {"earned": [{code, title, reward}]}.
+create or replace function public.check_achievements(p_user uuid, p_now timestamptz default now())
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+begin
+  return jsonb_build_object('earned', ach_run_check(p_user, p_now)->'earned');
+end;
+$function$;
+
+-- The signed-in player's check, for the site after a trade, bet, cash-out,
+-- Kickabout play or practice start. Returns {"earned": [...]}.
+create or replace function public.check_my_achievements()
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'Sign in required';
+  end if;
+  return check_achievements(v_uid);
+end;
+$function$;
+
+-- The signed-in player's Achievements section, after a check:
+--   earned_now  what that check just paid, [{code, title, reward}]
+--   weekly      {week_end, items}: this week's draw
+--   monthly     {month, ends (its last day), items}: this month's draw
+--   season      {started, items}: every season code (idle before a season)
+--   badges      the getting-started badges, [{code, title, description,
+--               reward, earned_at}]
+--   milestones  [{ladder, title, value, levels: [{code, target, reward,
+--               earned_at}], next_target}] (next_target null once all are
+--               earned)
+--   trophies    the trophies earned, [{code, title, season_start, earned_at}]
+-- Items are {code, title, description, tier, reward, progress, target,
+-- done, earned_at, decided_monday}; a done item shows progress = target;
+-- decided_monday marks a week-score code whose week hasn't closed yet.
+create or replace function public.my_achievements()
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_now timestamptz := now();
+  v_week date := ach_week_end(v_now);
+  v_month text := ach_month(v_now);
+  v_check jsonb;
+  v_started boolean;
+begin
+  if v_uid is null then
+    raise exception 'Sign in required';
+  end if;
+  v_check := ach_run_check(v_uid, v_now);
+  v_started := exists (select 1 from achievements a cross join lateral ach_period(a.code, v_now) p
+                       where a.kind = 'season');
+
+  return jsonb_build_object(
+    'earned_now', v_check->'earned',
+    'weekly', jsonb_build_object(
+      'week_end', to_char(v_week, 'YYYY-MM-DD'),
+      'items', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+                 'code', a.code, 'title', a.title, 'description', a.description, 'tier', a.tier,
+                 'reward', a.reward,
+                 'progress', case when e.id is not null then a.target
+                                  else coalesce((v_check->'progress'->>a.code)::bigint, 0) end,
+                 'target', a.target, 'done', e.id is not null, 'earned_at', e.earned_at,
+                 'decided_monday', e.id is null
+                                   and a.code in ('w_beat_avg', 'w_up_3', 'w_h2h_win', 'w_top3')
+                                   and not exists (select 1 from matchweeks w where w.week_end = v_week))
+               order by a.sort), '[]'::jsonb)
+        from achievement_week_draws d
+        join achievements a on a.code = d.code
+        cross join lateral ach_period(a.code, v_now) p
+        left join achievements_earned e on e.user_id = v_uid and e.code = a.code and e.period_key = p.period_key
+        where d.user_id = v_uid and d.week_end = v_week)),
+    'monthly', jsonb_build_object(
+      'month', v_month,
+      'ends', to_char(to_date(v_month || '-01', 'YYYY-MM-DD') + interval '1 month' - interval '1 day', 'YYYY-MM-DD'),
+      'items', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+                 'code', a.code, 'title', a.title, 'description', a.description, 'tier', a.tier,
+                 'reward', a.reward,
+                 'progress', case when e.id is not null then a.target
+                                  else coalesce((v_check->'progress'->>a.code)::bigint, 0) end,
+                 'target', a.target, 'done', e.id is not null, 'earned_at', e.earned_at,
+                 'decided_monday', false)
+               order by a.sort), '[]'::jsonb)
+        from achievement_month_draws m
+        join achievements a on a.code = m.code
+        cross join lateral ach_period(a.code, v_now) p
+        left join achievements_earned e on e.user_id = v_uid and e.code = a.code and e.period_key = p.period_key
+        where m.month = v_month)),
+    'season', jsonb_build_object(
+      'started', v_started,
+      'items', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+                 'code', a.code, 'title', a.title, 'description', a.description, 'tier', a.tier,
+                 'reward', a.reward,
+                 'progress', case when e.id is not null then a.target
+                                  else coalesce((v_check->'progress'->>a.code)::bigint, 0) end,
+                 'target', a.target, 'done', e.id is not null, 'earned_at', e.earned_at,
+                 'decided_monday', false)
+               order by a.sort), '[]'::jsonb)
+        from achievements a
+        left join lateral ach_period(a.code, v_now) p on true
+        left join achievements_earned e on e.user_id = v_uid and e.code = a.code and e.period_key = p.period_key
+        where a.kind = 'season')),
+    'badges', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'code', a.code, 'title', a.title, 'description', a.description, 'reward', a.reward,
+               'earned_at', e.earned_at)
+             order by a.sort), '[]'::jsonb)
+      from achievements a
+      left join achievements_earned e on e.user_id = v_uid and e.code = a.code and e.period_key = 'B'
+      where a.kind = 'start'),
+    'milestones', (
+      select coalesce(jsonb_agg(x.j order by x.sort), '[]'::jsonb)
+      from (
+        select min(a.sort) as sort,
+               jsonb_build_object(
+                 'ladder', a.ladder,
+                 'title', split_part(min(a.title), ':', 1),
+                 'value', coalesce((v_check->'ladders'->>a.ladder)::bigint, 0),
+                 'levels', jsonb_agg(jsonb_build_object(
+                             'code', a.code, 'target', a.target, 'reward', a.reward, 'earned_at', e.earned_at)
+                           order by a.target),
+                 'next_target', min(a.target) filter (where e.id is null)) as j
+        from achievements a
+        left join achievements_earned e on e.user_id = v_uid and e.code = a.code and e.period_key = 'B'
+        where a.kind = 'milestone'
+        group by a.ladder
+      ) x),
+    'trophies', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'code', a.code, 'title', a.title, 'season_start', substr(e.period_key, 2),
+               'earned_at', e.earned_at)
+             order by e.period_key desc, a.sort), '[]'::jsonb)
+      from achievements_earned e
+      join achievements a on a.code = e.code
+      where e.user_id = v_uid and a.kind = 'trophy'));
+end;
+$function$;
+
+-- The nightly check (backup-data.js, after closing the matchweeks): every
+-- player active in the 8 days to p_now (a visit, trade, bet or Kickabout
+-- game), each in its own block so one failure never stops the others.
+-- Returns how many items were earned.
+create or replace function public.sweep_achievements(p_now timestamptz default now())
+ returns integer
+ language plpgsql
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_from timestamptz := p_now - interval '8 days';
+  v_user uuid;
+  v_n integer := 0;
+begin
+  for v_user in
+    select x.user_id
+    from (select user_id from site_visits where at >= v_from and at <= p_now and user_id is not null
+          union
+          select user_id from trades where created_at >= v_from and created_at <= p_now
+          union
+          select user_id from bets where opened_at >= v_from and opened_at <= p_now
+          union
+          select user_id from game_plays where updated_at >= v_from and updated_at <= p_now) x
+    join profiles p on p.id = x.user_id
+    order by x.user_id
+  loop
+    begin
+      v_n := v_n + coalesce(jsonb_array_length(check_achievements(v_user, p_now)->'earned'), 0);
+    exception when others then
+      raise warning 'Achievements: check failed for %: %', v_user, sqlerrm;
+    end;
+  end loop;
+  return v_n;
+end;
+$function$;
+
 -- ---------- Who can call what ----------
 
 revoke execute on function public.achievements_launch() from public, anon, authenticated;
@@ -765,5 +1125,14 @@ revoke execute on function public.ach_count(uuid, text, timestamptz, timestamptz
 revoke execute on function public.ach_ladder_metric(uuid, text) from public, anon, authenticated;
 revoke execute on function public.achievement_progress(uuid, text, timestamptz, timestamptz) from public, anon, authenticated;
 revoke execute on function public.ach_period(text, timestamptz) from public, anon, authenticated;
+revoke execute on function public.ach_award(uuid, text, text) from public, anon, authenticated;
+revoke execute on function public.ach_run_check(uuid, timestamptz) from public, anon, authenticated;
+revoke execute on function public.check_achievements(uuid, timestamptz) from public, anon, authenticated;
+revoke execute on function public.sweep_achievements(timestamptz) from public, anon, authenticated;
+grant execute on function public.sweep_achievements(timestamptz) to service_role;
+revoke execute on function public.check_my_achievements() from public, anon;
+revoke execute on function public.my_achievements() from public, anon;
+grant execute on function public.check_my_achievements() to authenticated;
+grant execute on function public.my_achievements() to authenticated;
 
 commit;
