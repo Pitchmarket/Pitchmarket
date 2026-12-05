@@ -533,7 +533,9 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .ach-badge.earned .ach-medal{ filter:none; opacity:1; }
 .ach-badge.earned .ach-desc{ color:var(--steel); }
 .ach-levels{ display:flex; flex-wrap:wrap; gap:6px; }
-.ach-level{ font-family:var(--font-mono); font-size:11px; font-weight:700; padding:3px 8px; border-radius:999px; border:1px dashed var(--border); color:var(--steel-dim); white-space:nowrap; }
+.ach-level{ font-family:var(--font-mono); font-size:11px; padding:5px 9px; border-radius:var(--r-md); border:1px dashed var(--border); color:var(--steel-dim); display:flex; flex-direction:column; align-items:flex-start; gap:1px; white-space:nowrap; }
+.ach-lv-n{ font-weight:700; font-size:12px; }
+.ach-lv-r, .ach-lv-d{ font-size:10.5px; }
 .ach-level.earned{ border:1px solid transparent; background:var(--gilt); color:var(--on-gilt); }
 .ach-teaser{ display:flex; flex-direction:column; align-items:center; gap:14px; padding:36px 16px; text-align:center; }
 .ach-pop{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:400; max-width:calc(100vw - 32px); box-sizing:border-box; background:var(--panel); color:var(--chalk); border:1px solid color-mix(in srgb, var(--gilt) 60%, transparent); border-radius:var(--r-lg); box-shadow:var(--shadow); padding:12px 18px; font-weight:700; font-size:14.5px; overflow-wrap:anywhere; text-align:center; }
@@ -2160,6 +2162,7 @@ html{ scroll-padding-top:56px; }
       <div class="m-msg" id="emailMsg" role="status"></div>
     </div>
     <button class="m-btn ghost" id="namePractise" type="button" style="margin-top:16px;">Practise</button>
+    <button class="m-btn ghost" id="nameAchievements" type="button" style="margin-top:10px;" hidden>Achievements</button>
     <button class="m-btn" id="nameSignOut" type="button" style="margin-top:16px;">Sign out</button>
   </div>
 </div>
@@ -3600,17 +3603,23 @@ function renderWatchlistCards(byTeam){
 // ACHIEVEMENTS
 // ============================================================
 // Challenges and badges are worked out and paid in the database
-// (supabase-achievements-1.sql). Opening the section calls my_achievements,
-// which checks first, so anything it just paid (earned_now) pops up. After
-// the player's own trade, bet, cash-out, finished Kickabout game or practice
-// start, check_my_achievements runs quietly; a failure there is ignored and
-// never touches the action itself. Before the SQL has run, the link and the
-// section stay hidden.
+// (supabase-achievements-1.sql). Whether the feature exists is read from
+// the public achievements catalogue (one row), for signed-in and signed-out
+// visitors alike, so a page load runs no check. my_achievements (which
+// checks first, so anything it just paid, earned_now, pops up) is called
+// only when the section is opened: its menu link, the account box button,
+// or the section scrolling into view. After the player's own trade, bet,
+// cash-out, finished Kickabout game or practice start, check_my_achievements
+// runs quietly; a failure there is ignored and never touches the action
+// itself. Before the SQL has run, the link and the section stay hidden.
 const ACH_POP_MS = 4000;
-let achState = null;    // null (not loaded yet) | 'ok' | 'error' | 'missing'
+let achAvail = false;   // the catalogue answered with a row (the SQL has run)
+let achState = null;    // my_achievements: null (not opened) | 'loading' | 'ok' | 'error'
 let achData = null;     // the last my_achievements reply
 let achTab = 'weekly';
-let achSeq = 0;
+let achGen = 0;         // bumped on every sign-in change
+let achLoadSeq = 0;
+let achInView = false;  // the section is on screen
 const achPopQueue = [];
 let achPopBusy = false;
 
@@ -3632,46 +3641,48 @@ function achMissing(error, status){
 function achShow(mode){
   const on = mode !== 'hidden';
   document.getElementById('navAchievements').style.display = on ? '' : 'none';
+  document.getElementById('nameAchievements').hidden = mode !== 'body';
   document.getElementById('achievements').style.display = on ? 'block' : 'none';
   document.getElementById('achTeaser').hidden = mode !== 'teaser';
   document.getElementById('achBody').hidden = mode !== 'body';
 }
+function achPanelNote(html){ document.getElementById('achPanel').innerHTML = '<p class="ach-note">' + html + '</p>'; }
 
-// Called whenever the signed-in player changes.
-function achAuthChanged(){
-  achSeq++;
-  achData = null; achState = null;
+// Called whenever the signed-in player changes: probe the catalogue.
+async function achAuthChanged(){
+  const gen = ++achGen;
+  achAvail = false; achData = null; achState = null;
   achPopQueue.length = 0;
-  if(currentSession) return achLoad();
   achShow('hidden');
-  achProbe();
-}
-// Signed out: show the teaser once the catalogue exists.
-async function achProbe(){
-  const seq = achSeq;
   let rows = null, error = null;
   try { ({ data: rows, error } = await sb.from('achievements').select('code').limit(1)); } catch(e){ error = e; }
-  if(seq !== achSeq || currentSession) return;
-  achShow(!error && Array.isArray(rows) && rows.length ? 'teaser' : 'hidden');
+  if(gen !== achGen) return;
+  achAvail = !error && Array.isArray(rows) && rows.length > 0;
+  if(!achAvail) return;
+  if(!currentSession) return achShow('teaser');
+  achShow('body');
+  achPanelNote('Loading your achievements…');
+  if(achInView) achLoad();
 }
+// Opens the section: my_achievements, then the tabs.
 async function achLoad(){
-  if(!sb || !currentSession) return;
-  const seq = ++achSeq;
+  if(!sb || !currentSession || !achAvail) return;
+  const gen = achGen, seq = ++achLoadSeq;
+  if(!achData) achState = 'loading';
   let data = null, error = null, status = null;
   try { ({ data, error, status } = await sb.rpc('my_achievements')); } catch(e){ error = e; }
-  if(seq !== achSeq) return;
-  if(!error && !(data && typeof data === 'object' && !Array.isArray(data) && data.weekly)) error = { code:'PGRST202' };
-  if(error){
-    if(achMissing(error, status)){ achState = 'missing'; achShow('hidden'); return; }
+  if(gen !== achGen || seq !== achLoadSeq) return;
+  if(error && achMissing(error, status)){
+    // The catalogue is there but not the function: as if the SQL hadn't run.
+    achAvail = false; achState = null; achShow('hidden'); return;
+  }
+  if(error || !(data && typeof data === 'object' && !Array.isArray(data) && data.weekly)){
     achState = 'error';
-    achShow('body');
-    if(!achData) document.getElementById('achPanel').innerHTML =
-      '<p class="ach-note">Achievements couldn\'t load right now. <button type="button" class="lg-btn small ghost" id="achRetry">Try again</button></p>';
+    if(!achData) achPanelNote('Couldn\'t load achievements right now. <button type="button" class="lg-btn small ghost" id="achRetry">Try again</button>');
     return;
   }
   achState = 'ok';
   achData = data;
-  achShow('body');
   achRender();
   const earned = Array.isArray(data.earned_now) ? data.earned_now : [];
   if(earned.length){ earned.forEach(achPop); refreshWallet(); }
@@ -3680,7 +3691,7 @@ async function achLoad(){
 // SQL has run.
 async function achCheck(){
   try {
-    if(!sb || !currentSession || (achState !== 'ok' && achState !== 'error')) return;
+    if(!sb || !currentSession || !achAvail) return;
     const uid = currentSession.user.id;
     const { data, error } = await sb.rpc('check_my_achievements');
     if(error || !currentSession || currentSession.user.id !== uid) return;
@@ -3688,7 +3699,7 @@ async function achCheck(){
     if(!earned.length) return;
     earned.forEach(achPop);
     refreshWallet();
-    achLoad();
+    if(achData) achLoad();   // the section is open: show the new progress
   } catch(e){}
 }
 
@@ -3749,8 +3760,11 @@ function achBadgesHtml(d){
     return '<li class="ach-ms" data-ladder="' + escapeHtml(m.ladder) + '">' +
       '<div class="ach-title">' + escapeHtml(m.title) + '</div>' +
       '<div class="ach-levels">' + levels.map(l=>
-        '<span class="ach-level' + (l.earned_at ? ' earned' : '') + '" title="' + escapeHtml('+' + achNum(l.reward) + ' coins' + (l.earned_at ? ', earned ' + achDay(l.earned_at) : '')) + '">' +
-          achNum(l.target) + '</span>').join('') + '</div>' +
+        '<span class="ach-level' + (l.earned_at ? ' earned' : '') + '">' +
+          '<span class="ach-lv-n">' + achNum(l.target) + '</span>' +
+          '<span class="ach-lv-r">+' + achNum(l.reward) + ' coins</span>' +
+          (l.earned_at ? '<span class="ach-lv-d">✓ ' + escapeHtml(achDay(l.earned_at)) + '</span>' : '') +
+        '</span>').join('') + '</div>' +
       '<div class="ach-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + (next || value) + '" aria-valuenow="' + (next ? Math.min(value, next) : value) + '" aria-label="' + escapeHtml(m.title) + '">' +
         '<span style="width:' + pct + '%"></span></div>' +
       '<div class="ach-foot"><span class="ach-count">' + escapeHtml(label) + '</span></div>' +
@@ -3802,8 +3816,21 @@ document.getElementById('achTabs').addEventListener('click', (e)=>{
 });
 document.getElementById('achSignIn').addEventListener('click', ()=> openAuth());
 document.getElementById('achPanel').addEventListener('click', (e)=>{ if(e.target.closest('#achRetry')) achLoad(); });
-// Opening the section checks again.
-document.getElementById('navAchievements').addEventListener('click', ()=>{ if(currentSession && achState !== 'missing') achLoad(); });
+// Opening the section (the link, the account box, or scrolling to it).
+document.getElementById('navAchievements').addEventListener('click', ()=>{ if(currentSession) achLoad(); });
+document.getElementById('nameAchievements').addEventListener('click', ()=>{
+  closeNameModal();
+  document.getElementById('achievements').scrollIntoView({ behavior:'smooth' });
+  achLoad();
+});
+if('IntersectionObserver' in window){
+  new IntersectionObserver((entries)=>{
+    achInView = entries.some(e=> e.isIntersecting);
+    if(achInView && currentSession && achAvail && achState === null) achLoad();
+  }).observe(document.getElementById('achievements'));
+} else {
+  achInView = true;   // no observer: load as soon as the catalogue answers
+}
 
 // ============================================================
 // PRICE ALERT NOTIFICATIONS

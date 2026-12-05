@@ -241,11 +241,11 @@ Players earn a few real Fan Coins for coming back and putting effort in. Everyth
 
 How it works:
 - Progress is worked out in the database from what the game already records (trades, bets, Kickabout plays, visits, portfolio snapshots, league results), so it can't be faked. Each challenge is paid once per period (a unique key), with its coins, a bell notification ("🏅 Called it: +35 coins") and a pop-up on the site.
-- **When it checks:** opening the site or the section (`my_achievements()`), quietly after the player's own trade, bet, cash-out, finished Kickabout game or practice start (`check_my_achievements()`; a failure there never affects the action), and for everyone active in the last 8 days in the nightly job after the weeks close (`sweep_achievements()`, in its own step).
+- **When it checks:** opening the section (`my_achievements()`: the menu link, **Achievements** in the account box on phones, or scrolling to the section; a page load on its own runs no check), quietly after the player's own trade, bet, cash-out, finished Kickabout game or practice start (`check_my_achievements()`; a failure there never affects the action), and for everyone active in the last 8 days in the nightly job after the weeks close (`sweep_achievements()`, in its own step).
 - **No backdating:** only things done after the SQL was first run count (site_settings `achievements_launch`).
 - Every plan gets exactly the same challenges and amounts, with no cap. Hidden accounts can earn too.
 
-**Setting it up:** run `supabase-achievements-1.sql` in the SQL Editor after `supabase-practice-1.sql` (safe to run twice; `supabase-schema.sql` includes it). The challenge list and amounts are at the top of that file. Until it has run, the Achievements link and section stay hidden. Signed out, the section shows "Sign in to earn coins and badges".
+**Setting it up:** run `supabase-achievements-1.sql` in the SQL Editor after `supabase-practice-1.sql` (safe to run twice; `supabase-schema.sql` includes it). The challenge list and amounts are at the top of that file. Whether the link and section show is read from the public `achievements` catalogue, so until the file has run they stay hidden. Signed out, the section shows "Sign in to earn coins and badges".
 
 **Christmas fresh start (one-off):** with the Christmas 2026 reset, right after `supabase-season-reset.sql`, run `supabase-achievements-fresh-start.sql` once. It clears everything earned before the first season (badges, completed challenges, draws and achievement bell notifications) and sets the launch time to now. Never run it again: later season resets keep badges and earned records.
 
