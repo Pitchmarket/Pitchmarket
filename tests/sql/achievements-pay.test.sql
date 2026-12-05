@@ -222,6 +222,10 @@ end $$;
 
 -- ---------- A failing rule or draw doesn't stop the rest ----------
 
+-- The failures below raise warnings on purpose: hide them (until the
+-- sweep's test is done) so any other warning stands out.
+set local client_min_messages = error;
+
 update public.site_settings set value = to_jsonb('2027-03-01T12:00:00Z'::timestamptz) where key = 'achievements_launch';
 -- Player 9's week holds a code with no rule (a test-only catalogue row).
 insert into public.achievements (code, kind, tier, title, description, target, reward, sort)
@@ -306,6 +310,7 @@ end $$;
 
 drop function public.check_achievements(uuid, timestamptz);
 alter function public.check_achievements_real(uuid, timestamptz) rename to check_achievements;
+set local client_min_messages = warning;
 
 -- ---------- my_achievements and check_my_achievements ----------
 
@@ -424,6 +429,32 @@ end $$;
 
 rollback;
 
+-- ---------- A check takes no draw lock once the draws exist ----------
+
+-- So a site check never queues behind (or deadlocks with) the nightly
+-- sweep, which holds the locks it took until it ends.
+begin;
+insert into auth.users (id, email) values
+  ('000001ae-0000-0000-0000-0000000000ff', 'lock1@example.com'),
+  ('000002ae-0000-0000-0000-0000000000ff', 'lock2@example.com');
+delete from public.achievement_month_draws where month = public.ach_month(now());
+insert into public.achievement_month_draws (month, code)
+values (public.ach_month(now()), 'm_trades_25'), (public.ach_month(now()), 'm_kick_20'),
+       (public.ach_month(now()), 'm_leagues_5');
+insert into public.achievement_week_draws (user_id, week_end, code)
+select '000001ae-0000-0000-0000-0000000000ff', public.ach_week_end(now()), c
+from unnest(array['w_trades_3', 'w_levels', 'w_kick_7']) c;
+do $$ begin
+  perform public.check_achievements('000001ae-0000-0000-0000-0000000000ff');
+  assert not exists (select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()),
+    'no advisory lock when both draws exist';
+  -- A player not drawn yet: the week lock is taken (and the month's isn't).
+  perform public.check_achievements('000002ae-0000-0000-0000-0000000000ff');
+  assert (select count(*) from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()) = 1,
+    'one lock for a new weekly draw';
+end $$;
+rollback;
+
 -- ---------- Season reset (commits) ----------
 
 -- Season from 1 Sep 2026 (UK), launched before it. 12 players with big
@@ -461,7 +492,39 @@ insert into public.achievements_earned (user_id, code, period_key, reward) value
   ('000005af-0000-0000-0000-00000000000d', 'b_first_trade', 'B', 10),
   ('000005af-0000-0000-0000-00000000000d', 's_targets_10', 'S2026-09-01', 150);
 
+-- A second H2H league whose table fails (test-only replacement): only its
+-- trophy is skipped. The caller's request.jwt.claims are put back.
+insert into public.leagues (name, type, owner_id, invite_code)
+values ('Reset broken', 'h2h', '000006af-0000-0000-0000-00000000000d', 'RSTBRK');
+insert into public.league_members (league_id, user_id, joined_at, join_value)
+select id, '000006af-0000-0000-0000-00000000000d', '2026-08-01T00:00:00Z', 2000
+from public.leagues where invite_code = 'RSTBRK';
+alter function public.league_h2h_table(bigint) rename to league_h2h_table_real;
+create function public.league_h2h_table(p_league bigint)
+ returns table(rank integer, member_id bigint, display_name text, tier text, played integer, won integer,
+               drawn integer, lost integer, points integer, pct_total numeric)
+ language plpgsql security definer set search_path = public as $f$
+begin
+  if (select invite_code from leagues where id = p_league) = 'RSTBRK' then
+    raise exception 'test failure';
+  end if;
+  return query select * from league_h2h_table_real(p_league);
+end $f$;
+select set_config('request.jwt.claims', '{"role":"reset-test"}', false);
+set client_min_messages = error;
+
 \ir ../../supabase-season-reset.sql
+
+set client_min_messages = warning;
+drop function public.league_h2h_table(bigint);
+alter function public.league_h2h_table_real(bigint) rename to league_h2h_table;
+do $$ begin
+  assert current_setting('request.jwt.claims', true) = '{"role":"reset-test"}',
+    'claims put back: ' || current_setting('request.jwt.claims', true);
+  assert not exists (select 1 from public.achievements_earned
+                     where code = 't_h2h' and user_id = '000006af-0000-0000-0000-00000000000d'), 'failed league skipped';
+end $$;
+select set_config('request.jwt.claims', '', false);
 
 do $$
 declare

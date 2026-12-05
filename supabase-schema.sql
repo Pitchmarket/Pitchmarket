@@ -4792,7 +4792,9 @@ $function$;
 -- player has an H2H stint, and the league code unless they have any league
 -- stint (open, and begun before the week's Monday 00:00 UK). A code from the previous week is
 -- only drawn when its tier has nothing else. Once drawn, the set never
--- changes. The advisory lock makes two calls at once take turns.
+-- changes. The advisory lock makes two calls at once take turns; it's only
+-- taken when the set isn't there yet, so a check that finds it drawn never
+-- waits on (or holds) the lock, e.g. while the nightly sweep runs.
 create or replace function public.ach_draw_week(p_user uuid, p_week_end date)
  returns void
  language plpgsql
@@ -4808,6 +4810,9 @@ declare
 begin
   if p_week_end is null or extract(isodow from p_week_end) <> 7 then
     raise exception 'Weekly draw needs a Sunday, got %', p_week_end;
+  end if;
+  if exists (select 1 from achievement_week_draws where user_id = p_user and week_end = p_week_end) then
+    return;
   end if;
   perform pg_advisory_xact_lock(hashtextextended('ach-week:' || p_user::text || ':' || p_week_end::text, 0));
   if exists (select 1 from achievement_week_draws where user_id = p_user and week_end = p_week_end) then
@@ -4847,7 +4852,8 @@ end;
 $function$;
 
 -- Draws the month's 3 codes once, the same for everyone. Codes that need a
--- season are left out before one exists.
+-- season are left out before one exists. As for the weekly draw, the lock
+-- is only taken when the month isn't drawn yet.
 create or replace function public.ach_draw_month(p_month text)
  returns void
  language plpgsql
@@ -4859,6 +4865,9 @@ declare
 begin
   if p_month is null or p_month !~ '^\d{4}-(0[1-9]|1[0-2])$' then
     raise exception 'Bad month %', p_month;
+  end if;
+  if exists (select 1 from achievement_month_draws where month = p_month) then
+    return;
   end if;
   perform pg_advisory_xact_lock(hashtextextended('ach-month:' || p_month, 0));
   if exists (select 1 from achievement_month_draws where month = p_month) then
@@ -5344,6 +5353,11 @@ $function$;
 -- the present rather than a period (w_hold_5, s_double_up) are never
 -- settled for a past period. Each draw, item and ladder is tried on its
 -- own: one that fails is skipped with a warning and the rest go on.
+-- Only last week is looked at: if the matchweeks job doesn't close a week
+-- before the next one ends, that week's week-score items are never paid.
+-- The month is drawn before the week, always in that order: the nightly
+-- sweep is one transaction, and two checks taking the two draw locks in
+-- opposite orders could deadlock.
 -- Returns {"earned": [{code, title, reward}], "progress": {code: n} for
 -- this week, month, season and badges, "ladders": {ladder: value}}.
 create or replace function public.ach_run_check(p_user uuid, p_now timestamptz)
@@ -5369,14 +5383,14 @@ begin
   end if;
 
   begin
-    perform ach_draw_week(p_user, v_week);
-  exception when others then
-    raise warning 'Achievements: weekly draw failed for %: %', p_user, sqlerrm;
-  end;
-  begin
     perform ach_draw_month(v_month);
   exception when others then
     raise warning 'Achievements: monthly draw failed for %: %', p_user, sqlerrm;
+  end;
+  begin
+    perform ach_draw_week(p_user, v_week);
+  exception when others then
+    raise warning 'Achievements: weekly draw failed for %: %', p_user, sqlerrm;
   end;
 
   for v_item in

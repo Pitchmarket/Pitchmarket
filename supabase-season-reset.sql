@@ -42,14 +42,14 @@ begin;
 -- The league tables are read through their own functions, as a member of
 -- each league would see them. Badges and everything earned are kept.
 -- Skipped if supabase-achievements-1.sql hasn't been run, or before the
--- first season. If giving trophies fails, the reset still goes ahead (with
--- a warning) and no trophies are given.
+-- first season. The top 10 and each league are given on their own: if one
+-- fails, it's skipped with a warning and the rest (and the reset) go ahead.
 do $$
 declare
   v_start timestamptz;
   v_key text;
   v_league record;
-  v_claims text := current_setting('request.jwt.claims', true);
+  v_claims text := coalesce(current_setting('request.jwt.claims', true), '');
 begin
   if to_regclass('public.achievements_earned') is null then
     return;
@@ -65,13 +65,17 @@ begin
           from public.profiles p
           where not p.hidden_from_leaderboard) x
     where x.r <= 10;
+  exception when others then
+    raise warning 'Top 10 trophies not given: %', sqlerrm;
+  end;
 
-    for v_league in
-      select l.id, l.type, (select m.user_id from public.league_members m
-                            where m.league_id = l.id and m.left_at is null limit 1) as member
-      from public.leagues l
-    loop
-      continue when v_league.member is null;
+  for v_league in
+    select l.id, l.type, (select m.user_id from public.league_members m
+                          where m.league_id = l.id and m.left_at is null limit 1) as member
+    from public.leagues l
+  loop
+    continue when v_league.member is null;
+    begin
       perform set_config('request.jwt.claims', json_build_object('sub', v_league.member)::text, true);
       if v_league.type = 'classic' then
         perform public.ach_award(m.user_id, 't_league', v_key)
@@ -84,12 +88,12 @@ begin
         join public.league_members m on m.id = t.member_id
         where t.rank = 1;
       end if;
-    end loop;
-    perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
-  exception when others then
-    perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
-    raise warning 'Season trophies not given: %', sqlerrm;
-  end;
+      perform set_config('request.jwt.claims', v_claims, true);
+    exception when others then
+      perform set_config('request.jwt.claims', v_claims, true);
+      raise warning 'Trophy for league % not given: %', v_league.id, sqlerrm;
+    end;
+  end loop;
 end $$;
 
 -- Bets go with holdings: open stakes are not refunded (balances reset
