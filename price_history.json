@@ -31689,5 +31689,170 @@
   "label": "@ CR Flamengo 0-0",
   "result": "D",
   "changed_at": "2026-12-03T00:30:00+00:00"
+ },
+ {
+  "id": "4feaa9e6-57e0-4c9e-810e-b865471db99b",
+  "team_id": "f9c19fa8-69af-4b5d-9b25-35aae2ec006e",
+  "price": 242.06,
+  "delta_pct": -3.2,
+  "source": "match",
+  "match_event_id": "bd15f19e-320f-456e-bcc4-a2721f6569ff",
+  "label": "v Fulham FC 1-1",
+  "result": "D",
+  "changed_at": "2026-12-03T20:00:00+00:00"
+ },
+ {
+  "id": "cda20455-b70c-41a9-82b8-fa94df661080",
+  "team_id": "0afaf104-cca0-44cf-8789-0477dd2e7951",
+  "price": 127.08,
+  "delta_pct": 2.1,
+  "source": "match",
+  "match_event_id": "bd15f19e-320f-456e-bcc4-a2721f6569ff",
+  "label": "@ Tottenham Hotspur FC 1-1",
+  "result": "D",
+  "changed_at": "2026-12-03T20:00:00+00:00"
+ },
+ {
+  "id": "75de31fc-26ce-49ba-bf18-507b5794a5a1",
+  "team_id": "1ed9e6ee-63ac-4992-a3d6-e7b72c0106e0",
+  "price": 36.69,
+  "delta_pct": -2.2,
+  "source": "match",
+  "match_event_id": "71f8139b-4bd0-42c8-8e37-e56236c47cc7",
+  "label": "@ Telstar 1963 1-1",
+  "result": "D",
+  "changed_at": "2026-12-04T19:00:00+00:00"
+ },
+ {
+  "id": "35a2e6c2-9378-411d-995d-67cb2bda3727",
+  "team_id": "efeeacfa-3f3f-4bc0-842e-36decfc63398",
+  "price": 75.32,
+  "delta_pct": 1.2,
+  "source": "match",
+  "match_event_id": "3452927b-198e-44cf-bbbc-46cba59f28e5",
+  "label": "@ FC Bayern München 0-1",
+  "result": "L",
+  "changed_at": "2026-12-04T19:30:00+00:00"
+ },
+ {
+  "id": "eb41af58-a12d-48de-933e-1b24cf384f48",
+  "team_id": "b1a03e30-b082-4b14-bd72-6967525a4587",
+  "price": 448.24,
+  "delta_pct": 0.8,
+  "source": "match",
+  "match_event_id": "3452927b-198e-44cf-bbbc-46cba59f28e5",
+  "label": "v SC Paderborn 07 1-0",
+  "result": "W",
+  "changed_at": "2026-12-04T19:30:00+00:00"
+ },
+ {
+  "id": "000fc33b-ff14-4218-b2d8-a0592ece23ed",
+  "team_id": "ca8f4b2f-0983-4361-b2c5-68f24b849e6e",
+  "price": 186.68,
+  "delta_pct": 5.8,
+  "source": "match",
+  "match_event_id": "2c304e3f-e2c3-459a-ad70-5d7f3130871b",
+  "label": "v AS Roma 1-0",
+  "result": "W",
+  "changed_at": "2026-12-04T19:45:00+00:00"
+ },
+ {
+  "id": "1d0a6cd9-32fc-4791-87d4-22557126ccec",
+  "team_id": "1bc489cf-e6dd-44b4-b636-1d04bfa6c4a9",
+  "price": 305.75,
+  "delta_pct": -4.2,
+  "source": "match",
+  "match_event_id": "2c304e3f-e2c3-459a-ad70-5d7f3130871b",
+  "label": "@ Bologna FC 1909 0-1",
+  "result": "L",
+  "changed_at": "2026-12-04T19:45:00+00:00"
+ },
+ {
+  "id": "47377235-a1c6-4bfe-8a19-3ee9fb2bcc23",
+  "team_id": "ca58a256-1322-4227-a70b-42f060762830",
+  "price": 476.92,
+  "delta_pct": 1.4,
+  "source": "match",
+  "match_event_id": "188397a2-90f2-483e-9cd9-d7103d47186f",
+  "label": "@ Toulouse FC 2-0",
+  "result": "W",
+  "changed_at": "2026-12-04T19:45:00+00:00"
+ },
+ {
+  "id": "ad4eb209-1df1-4caf-9b4a-d14b4311f8b5",
+  "team_id": "ad91918c-ae08-4690-ac7c-19373a24dd97",
+  "price": 97.73,
+  "delta_pct": -2.1,
+  "source": "match",
+  "match_event_id": "188397a2-90f2-483e-9cd9-d7103d47186f",
+  "label": "v Paris Saint-Germain FC 0-2",
+  "result": "L",
+  "changed_at": "2026-12-04T19:45:00+00:00"
+ },
+ {
+  "id": "ade59e6d-7b3c-4177-9395-5c646578ef27",
+  "team_id": "c0063e7d-d9ce-4c7e-a8d3-b18663b67fae",
+  "price": 85.41,
+  "delta_pct": -2.1,
+  "source": "match",
+  "match_event_id": "40d2b360-dd83-4613-b5bc-2dbc6addf354",
+  "label": "v RCD Espanyol de Barcelona 2-2",
+  "result": "D",
+  "changed_at": "2026-12-04T20:00:00+00:00"
+ },
+ {
+  "id": "e7dc08d8-b331-410a-8bc6-e033872c1d06",
+  "team_id": "9b662444-2f4d-43a6-bdc3-5181761ae05e",
+  "price": 87.51,
+  "delta_pct": 1.4,
+  "source": "match",
+  "match_event_id": "40d2b360-dd83-4613-b5bc-2dbc6addf354",
+  "label": "@ Deportivo Alavés 2-2",
+  "result": "D",
+  "changed_at": "2026-12-04T20:00:00+00:00"
+ },
+ {
+  "id": "f3a358af-c6f9-4eb8-96ee-16b966eb2a13",
+  "team_id": "1a2861e6-e0a8-44d4-b1f0-fafce344e688",
+  "price": 40.28,
+  "delta_pct": -0.8,
+  "source": "match",
+  "match_event_id": "9b6227cb-35a4-4376-babf-14d6d1439dc4",
+  "label": "v West Ham United FC 1-1",
+  "result": "D",
+  "changed_at": "2026-12-04T20:00:00+00:00"
+ },
+ {
+  "id": "f47d0d28-8aac-435d-95c8-c8803099de53",
+  "team_id": "82a8afdb-7b2d-42f1-b5a5-e1d108cc6ee3",
+  "price": 54.66,
+  "delta_pct": 0.5,
+  "source": "match",
+  "match_event_id": "9b6227cb-35a4-4376-babf-14d6d1439dc4",
+  "label": "@ Sheffield United FC 1-1",
+  "result": "D",
+  "changed_at": "2026-12-04T20:00:00+00:00"
+ },
+ {
+  "id": "ae5886de-5522-4432-b48c-4c5640593720",
+  "team_id": "1c85ff76-bc83-4525-8be8-887dc4e6e9b1",
+  "price": 158.09,
+  "delta_pct": 0.8,
+  "source": "match",
+  "match_event_id": "3e9077d0-21b3-4cdd-b561-91144f3d41a3",
+  "label": "v CS Marítimo 3-2",
+  "result": "W",
+  "changed_at": "2026-12-04T20:15:00+00:00"
+ },
+ {
+  "id": "f313c169-9cd6-46eb-8bf1-ee71d74380cb",
+  "team_id": "2b605d74-1c3f-45b5-99e3-78f2f3a5c4eb",
+  "price": 27.6,
+  "delta_pct": -1.5,
+  "source": "match",
+  "match_event_id": "3e9077d0-21b3-4cdd-b561-91144f3d41a3",
+  "label": "@ Sporting Clube de Portugal 2-3",
+  "result": "L",
+  "changed_at": "2026-12-04T20:15:00+00:00"
  }
 ]
