@@ -102,9 +102,12 @@ export function buildMoments(facts, kind, now) {
   }
 
   // The recap's achievements box. The renderer draws it from the facts; the
-  // moment makes an achievements-only week worth sending.
-  if (recap && facts?.achievements && typeof facts.achievements === 'object') {
-    add('achievements', 55, { achievements: facts.achievements });
+  // moment makes an achievements-only week worth sending. Weekly draws alone
+  // don't count: it needs a badge, a challenge done or coins.
+  const ach = facts?.achievements;
+  if (recap && ach && typeof ach === 'object'
+      && ((Array.isArray(ach.badges) && ach.badges.length) || Number(ach.weekly_done) > 0 || Number(ach.coins) > 0)) {
+    add('achievements', 55, { achievements: ach });
   }
 
   if (!recap && isNum(facts?.kickabout_won_today) && facts.kickabout_won_today < KICKABOUT_WINS_PER_DAY) {

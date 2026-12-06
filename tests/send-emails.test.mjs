@@ -87,7 +87,7 @@ const busyFacts = (name = 'Sam') => ({
 const quietFacts = () => ({ ...busyFacts(), holdings: [{ ...busyFacts().holdings[0], chg_week_pct: 1, price_week_ago: 12.3 }] });
 
 function fakeDb({ enabled = true, recipients = [], facts = {}, sentToday = 0, dailyLimit = 100, reserve = 20, logSent, sweep } = {}) {
-  const calls = { logSent: [], finishRun: [], facts: [], startRun: [], sweep: [], order: [] };
+  const calls = { logSent: [], finishRun: [], facts: [], startRun: [], dropRun: [], sweep: [], order: [] };
   const db = {
     calls,
     async settings() { return { enabled, daily_limit: dailyLimit, reserve, news: 'Big news' }; },
@@ -112,6 +112,7 @@ function fakeDb({ enabled = true, recipients = [], facts = {}, sentToday = 0, da
     async sentToday() { return sentToday; },
     async startRun(kind) { calls.startRun.push(kind); return 42; },
     async finishRun(id, summary) { calls.finishRun.push([id, summary]); },
+    async dropRun(id) { calls.dropRun.push(id); },
     async userByEmail(email) {
       calls.userByEmail = email;
       return email === 'me@example.com' ? { user_id: 'u-me', email: 'me@example.com', display_name: 'Me' } : null;
@@ -155,6 +156,48 @@ test('nobody left to email: sends nothing and the log says so neutrally', async 
   assert.equal(sent.length, 0);
   assert.ok(lines.some((l) => /Nothing to send: no player is left to email for the recap of 2026-12-07/.test(l)), lines.join('|'));
   assert.ok(!lines.some((l) => /outside the .*window/i.test(l)));
+});
+
+test('an in-window run where everyone has nothing to say keeps no run row and says so', async () => {
+  const db = fakeDb({ recipients: people(3), facts: { u1: quietFacts(), u2: quietFacts(), u3: quietFacts() } });
+  const { sent, sendEmail } = fakeSender();
+  const lines = [];
+  const r = await run({ db, sendEmail, log: (l) => lines.push(l) });
+  assert.equal(sent.length, 0);
+  assert.equal(r.notes.nothing, 3);
+  assert.deepEqual(db.calls.finishRun, []);
+  assert.deepEqual(db.calls.dropRun, [42]);
+  assert.ok(lines.includes('Nothing new to send: everyone due has had it or has nothing to say.'), lines.join('|'));
+});
+
+test('an empty recipient list keeps no run row', async () => {
+  const db = fakeDb({ recipients: [] });
+  const { sendEmail } = fakeSender();
+  await run({ db, sendEmail });
+  assert.deepEqual(db.calls.finishRun, []);
+  assert.deepEqual(db.calls.dropRun, [42]);
+});
+
+test('a run that sends, fails or hits the limit keeps and finishes its row', async () => {
+  for (const [name, over, sender] of [
+    ['sends', { recipients: people(2) }, fakeSender()],
+    ['fails', { recipients: people(1) }, fakeSender({ failFor: ['p1@example.com'] })],
+    ['limit', { recipients: people(2), sentToday: 80 }, fakeSender()],
+  ]) {
+    const db = fakeDb(over);
+    const r = await run({ db, sendEmail: sender.sendEmail });
+    assert.deepEqual(db.calls.startRun, ['recap'], name);
+    assert.deepEqual(db.calls.finishRun, [[42, r]], name);
+    assert.deepEqual(db.calls.dropRun, [], name);
+  }
+});
+
+test('a test run that sends nothing still keeps its row', async () => {
+  const db = fakeDb();
+  const { sendEmail } = fakeSender();
+  await run({ db, sendEmail, testTo: 'nobody@example.com' });
+  assert.equal(db.calls.finishRun.length, 1);
+  assert.deepEqual(db.calls.dropRun, []);
 });
 
 test('7 recipients, budget 5, one with nothing: 5 sent in order, 2 skipped', async () => {

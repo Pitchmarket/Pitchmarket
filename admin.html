@@ -1719,6 +1719,8 @@ function emailRunNotes(r){
   if(n.limit) parts.push(n.limit + ' over the daily limit');
   if(n.already_sent) parts.push(n.already_sent + ' already sent');
   if(n.stopped) parts.push('Stopped early: ' + n.stopped + ' left unsent');
+  if(n.ai_written || n.ai_fallback) parts.push((n.ai_written || 0) + ' with AI wording, ' + (n.ai_fallback || 0) + ' plain');
+  if(n.achievements_refresh_failed) parts.push('achievements refresh failed for ' + n.achievements_refresh_failed);
   const fails = Array.isArray(n.failures) ? n.failures : Array.isArray(n.errors) ? n.errors : [];
   if(fails.length){
     const first = fails[0] && typeof fails[0] === 'object' ? fails[0].reason : fails[0];

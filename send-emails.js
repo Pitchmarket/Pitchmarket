@@ -2,17 +2,21 @@
 //
 // Run by GitHub Actions (.github/workflows/send-emails.yml). Sends the
 // weekly emails through Resend:
-//   recap    Monday, from 07:00 UK time
-//   preview  Thursday, from 18:00 UK time
+//   recap    Monday 07:00-21:00 UK time
+//   preview  Thursday 18:00-midnight UK time, with a catch-up on Friday
+//            07:00-14:00
+// The workflow runs it every hour; runs outside those windows do nothing.
 //
 // Each run asks the database who opted in and hasn't had this week's email
 // yet (most recent visitors first), works out each player's moments from
 // their facts, and sends only to players with something worth saying. It
 // keeps `reserve` of Resend's daily limit free for password resets; anyone
-// past the limit is skipped and dropped, not carried over. Every send is
-// recorded in email_log, and each run's counts in email_runs (shown in
-// admin). The admin kill switch (site_settings `emails`.enabled) stops
-// everything except test sends.
+// past the limit is skipped for the day: a later run that day has no more
+// room, so a missed recap waits for next week, while a missed Thursday
+// preview goes in the Friday catch-up. Every send is recorded in email_log,
+// and each run's counts in email_runs (shown in admin), except a run with
+// nothing to do, which keeps no row. The admin kill switch (site_settings
+// `emails`.enabled) stops everything except test sends.
 //
 // Usage:
 //   node send-emails.js recap|preview            only inside the send window
@@ -157,7 +161,8 @@ const isMissingFunction = (err) => err?.code === 'PGRST202' || err?.code === '42
 // One run of the job. db wraps the database (see makeDb), sendEmail sends
 // one message and returns { id }, ai is the AI caller (see aiCaller) or null
 // for template wording, as is noAi. Returns { sent, skipped, failed, notes },
-// also saved with db.finishRun (except when switched off: no run row).
+// also saved with db.finishRun, except when switched off (no run row) or
+// when a scheduled run had nothing to do (its row is dropped).
 export async function runSend({ kind, now = new Date(), db, sendEmail, secret, testTo, ai = null, noAi = false, log = console.log, supabaseUrl = process.env.SUPABASE_URL, wait = sleep }) {
   const summary = { sent: 0, skipped: 0, failed: 0, notes: {} };
   const { notes } = summary;
@@ -334,8 +339,20 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
         }
       }
     }
+    if (recipients.length && !summary.sent && !summary.failed && !notes.limit && !notes.already_sent) {
+      log('Nothing new to send: everyone due has had it or has nothing to say.');
+    }
   }
 
+  // A scheduled run where nothing happened (everyone due has had it or has
+  // nothing to say) keeps no row, so the hourly runs don't push the real
+  // sends out of admin's last 10. A crash leaves its row unfinished.
+  const quiet = !testTo && summary.sent === 0 && summary.failed === 0 && !notes.limit
+    && !notes.already_sent && !notes.achievements_refresh_failed;
+  if (quiet) {
+    await db.dropRun(runId);
+    return summary;
+  }
   await db.finishRun(runId, summary);
   return summary;
 }
@@ -406,6 +423,10 @@ function makeDb(supabase) {
       const { data, error } = await supabase.from('email_runs').insert({ kind }).select('id').single();
       if (error) throw new Error(`email_runs: ${error.message}`);
       return data.id;
+    },
+    async dropRun(id) {
+      const { error } = await supabase.from('email_runs').delete().eq('id', id);
+      if (error) throw new Error(`email_runs: ${error.message}`);
     },
     async finishRun(id, { sent, skipped, failed, notes }) {
       const { error } = await supabase.from('email_runs')

@@ -222,3 +222,17 @@ test('achievements: a recap with achievement facts gets the moment, and it alone
   assert.deepEqual(buildMoments({ ...f, achievements: undefined }, 'recap', new Date('2026-12-07T08:00:00Z')), []);
   assert.ok(!buildMoments(f, 'preview', new Date('2026-12-07T08:00:00Z')).some((m) => m.kind === 'achievements'));
 });
+
+test('achievements: an inactive player with draws but nothing done, no badges and no coins is not worth sending', () => {
+  // Seen 66 days ago, no holdings: away has nothing to say, and the draws alone don't count.
+  const ach = { badges: [], weekly_done: 0, weekly_of: 3, coins: 0 };
+  const ms = buildMoments(facts({ last_seen_at: ago(66), holdings: [], achievements: ach }), 'recap', NOW);
+  assert.ok(!ms.some((m) => m.kind === 'achievements'), 'no achievements moment');
+  assert.equal(worthSending(ms), false);
+  // Any one of a badge, a done challenge or coins is enough.
+  for (const over of [{ badges: [{ title: 'Trades: 10', reward: 20 }] }, { weekly_done: 1 }, { coins: 5 }]) {
+    const got = buildMoments(facts({ last_seen_at: ago(66), holdings: [], achievements: { ...ach, ...over } }), 'recap', NOW);
+    assert.ok(got.some((m) => m.kind === 'achievements'), JSON.stringify(over));
+    assert.equal(worthSending(got), true);
+  }
+});

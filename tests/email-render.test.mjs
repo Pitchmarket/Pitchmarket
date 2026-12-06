@@ -183,3 +183,25 @@ test('render: headings and the Open PitchMarket button', () => {
   assert.ok(preview.text.includes('This weekend\n'));
   assert.ok(preview.text.includes('Open PitchMarket: https://pitchmarketgame.com'));
 });
+
+test('render: the box leaves out the weekly challenges line when none are done', () => {
+  const none = { ...ach, weekly_done: 0 };
+  const r = render([fixturesMoment, { ...achMoment, achievements: none }], 'recap', { facts: { ...facts, achievements: none } });
+  assert.ok(r.text.includes('Your achievements') && r.text.includes('🏅 Trades: 10 (+20)'));
+  assert.ok(!r.text.includes('Weekly challenges') && !r.html.includes('Weekly challenges'));
+});
+
+test('render: the plain text never has two blank lines in a row', () => {
+  const noHold = { ...facts, holdings: [], fixtures: [] };
+  const intro = { subject: 'Hi', intro: 'A quiet week.' };
+  const cases = [
+    render([achMoment], 'recap', { facts: { ...noHold, achievements: ach } }),
+    render([achMoment], 'recap', { facts: { ...noHold, achievements: ach }, ai: intro }),
+    render([], 'recap', { facts: noHold, ai: intro }),
+    render([], 'recap', { facts: noHold }),
+    render([], 'preview', { facts: noHold, ai: intro }),
+    render([fixturesMoment, achMoment], 'recap', { facts: withAch, ai: intro, news: 'News here' }),
+    render([fixturesMoment], 'preview'),
+  ];
+  for (const r of cases) assert.ok(!r.text.includes('\n\n\n'), JSON.stringify(r.text));
+});

@@ -138,7 +138,7 @@ Your test also shows in admin → **Emails**, under **Last 10 runs**, marked Tes
 5. Click **Save**.
 6. **You should see** "Saved ✓ — emails are on." next to the button.
 
-That's it. The next Monday recap goes out from about 07:00 UK time, and the next Thursday preview from about 18:00 UK time. Players who haven't said yes, or haven't confirmed their email address, get nothing. Players with nothing worth saying that week are skipped.
+That's it. The next Monday recap goes out from 07:00 UK time, and the next Thursday preview from 18:00 UK time (with a Friday morning catch-up). Players who haven't said yes, or haven't confirmed their email address, get nothing. Players with nothing worth saying that week are skipped.
 
 **To stop all emails at any time**, untick **Send the weekly emails** and click **Save**. Nothing more is sent until you tick it again. Tests still work while it's off.
 
@@ -158,7 +158,7 @@ That's it. The next Monday recap goes out from about 07:00 UK time, and the next
 
 - **The numbers at the top:** how many players get each email, how many players have answered the question (out of everyone), and how many emails went out today.
 - **Site news for the next Monday recap:** a short note shown in the recap under "News". It's in every recap until you change or clear it, so clear it once it's old.
-- **Daily limit and kept free:** Resend's free plan sends at most 100 emails a day, and that includes password resets. The weekly emails stop 20 short (the "kept free" number), so password resets always get through. Players past the limit miss that week's email; they aren't sent it later.
+- **Daily limit and kept free:** Resend's free plan sends at most 100 emails a day, and that includes password resets. The weekly emails stop 20 short (the "kept free" number), so password resets always get through. Players past the limit miss that week's recap; a preview they miss on Thursday goes in the Friday catch-up, if there's room then.
 - **The warning "More than 80 players get the Monday recap":** time to upgrade Resend. On a paid plan, set **Daily limit** to the plan's daily allowance and click **Save**. Both numbers must be whole numbers, and the kept-free number must be less than the daily limit.
 - **The warning "The last run skipped N players because of the daily limit":** those players missed that email. Upgrade Resend and raise **Daily limit** as above (or raise it if your plan already allows more).
 - **Last 10 runs:** each time the emails ran, with how many were sent, skipped and failed, and why. "Still running, or didn't finish" on an old run means it stopped partway (for example, GitHub cancelled it). Nobody gets the same email twice in a week, even when a run is repeated.

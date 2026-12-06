@@ -111,7 +111,7 @@ function achievementLines(a, t) {
   if (!a || typeof a !== 'object') return null;
   const badges = Array.isArray(a.badges) ? a.badges : [];
   const lines = badges.map((b) => `🏅 ${t(b.title)} (+${coins(b.reward)})`);
-  if (Number(a.weekly_of) > 0) lines.push(`Weekly challenges: ${Number(a.weekly_done) || 0} of ${Number(a.weekly_of)} done`);
+  if (Number(a.weekly_done) > 0) lines.push(`Weekly challenges: ${Number(a.weekly_done)} of ${Number(a.weekly_of) || 0} done`);
   if (Number(a.coins) > 0) lines.push(`+${coins(a.coins)} coins from achievements this week`);
   return lines.length ? lines : null;
 }
@@ -133,22 +133,19 @@ export function renderEmail({ kind, facts, moments, news, links, ai = null }) {
   const rows = shareRows(facts);
 
   // ---- Plain text ----
+  // Sections, each a list of lines, joined by one blank line.
+  const locksText = lockLines(list, plain);
   const text = [
-    `Hi ${name},`,
-    '',
-    ...(aiIntro ? [aiIntro, ''] : []),
-    ...(lines.length ? [heading, ...lines] : []),
-    ...(box ? ['', 'Your achievements', ...box] : []),
-    ...(rows.length ? ['', 'Your shares', ...rows.map((r) => `${r.team}: ${r.shares} shares at ${r.price}, ${r.change || '-'} this week`)] : []),
-    ...(lockLines(list, plain).length ? ['', ...lockLines(list, plain)] : []),
-    ...(newsText ? ['', 'News', newsText] : []),
-    '',
-    `Open PitchMarket: ${links.site}`,
-    '',
-    `${reason}.`,
-    `Unsubscribe: ${links.unsubscribe}`,
-    `Email settings: ${links.settings}`,
-  ].join('\n');
+    [`Hi ${name},`],
+    aiIntro ? [aiIntro] : [],
+    lines.length ? [heading, ...lines] : [],
+    box ? ['Your achievements', ...box] : [],
+    rows.length ? ['Your shares', ...rows.map((r) => `${r.team}: ${r.shares} shares at ${r.price}, ${r.change || '-'} this week`)] : [],
+    locksText,
+    newsText ? ['News', newsText] : [],
+    [`Open PitchMarket: ${links.site}`],
+    [`${reason}.`, `Unsubscribe: ${links.unsubscribe}`, `Email settings: ${links.settings}`],
+  ].filter((section) => section.length).map((section) => section.join('\n')).join('\n\n');
 
   // ---- HTML ----
   const e = escapeHtml;

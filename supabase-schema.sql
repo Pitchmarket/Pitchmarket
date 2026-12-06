@@ -4220,13 +4220,14 @@ begin
   -- The recap's achievements box: last week is the UK Monday-to-Sunday
   -- week before the current one. Only where achievements are installed
   -- (dynamic SQL, so this compiles and runs without those tables), and
-  -- left out when there is nothing to show.
+  -- left out when there is nothing to show: no badges, no weekly challenge
+  -- done and no coins (draws alone don't count).
   if p_kind = 'recap' and to_regclass('public.achievements_earned') is not null then
     v_sunday := v_today - extract(isodow from v_today)::integer;
     v_to := ((v_sunday + 1) + time '00:00') at time zone 'Europe/London';
     v_from := ((v_sunday - 6) + time '00:00') at time zone 'Europe/London';
     execute $q$
-      select case when jsonb_array_length(x.badges) = 0 and x.weekly_of = 0 and x.coins = 0 then null
+      select case when jsonb_array_length(x.badges) = 0 and x.weekly_done = 0 and x.coins = 0 then null
                   else jsonb_build_object('badges', x.badges, 'weekly_done', x.weekly_done,
                                           'weekly_of', x.weekly_of, 'coins', x.coins) end
       from (select

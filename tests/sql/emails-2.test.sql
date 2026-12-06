@@ -11,7 +11,8 @@ begin;
 create function pg_temp.u(n int) returns uuid language sql immutable as
 $$ select (lpad(n::text, 6, '0') || 'e2-0000-0000-0000-00000000002e')::uuid $$;
 insert into auth.users (id, email) values
-  (pg_temp.u(1), 'f1@example.com'), (pg_temp.u(2), 'f2@example.com'), (pg_temp.u(3), 'f3@example.com');
+  (pg_temp.u(1), 'f1@example.com'), (pg_temp.u(2), 'f2@example.com'), (pg_temp.u(3), 'f3@example.com'),
+  (pg_temp.u(4), 'f4@example.com');
 create function pg_temp.last_monday() returns timestamptz language sql stable as
 $$ select ((((now() at time zone 'Europe/London')::date
              - extract(isodow from (now() at time zone 'Europe/London')::date)::int - 6) + time '00:00')
@@ -54,6 +55,13 @@ insert into public.achievements_earned (user_id, code, period_key, reward, earne
 values (pg_temp.u(3), 'b_first_trade', 'B', 10, now());
 do $$ begin
   assert not (public.email_facts(pg_temp.u(3), 'recap') ? 'achievements'), 'this week only: no key';
+end $$;
+
+-- Draws but nothing done: no key (no badges, 0 done, 0 coins).
+insert into public.achievement_week_draws (user_id, week_end, code)
+select pg_temp.u(4), pg_temp.last_sunday(), code from public.achievements where kind = 'weekly' order by code limit 3;
+do $$ begin
+  assert not (public.email_facts(pg_temp.u(4), 'recap') ? 'achievements'), 'draws but nothing done: no key';
 end $$;
 
 -- Without the achievements tables the function still works.
