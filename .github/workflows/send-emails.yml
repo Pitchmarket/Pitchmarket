@@ -24,6 +24,10 @@ name: Send PitchMarket emails
         description: 'Send one test email to this player address only (ignores the time and the on/off switch). Leave empty for a normal run.'
         type: string
         required: false
+      no_ai:
+        description: 'Use the plain template wording only (no AI-written subject and opening).'
+        type: boolean
+        default: false
 
 # Never two runs at once, and never cancel one halfway through sending.
 concurrency:
@@ -60,6 +64,15 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           SCHEDULE: ${{ github.event.schedule }}
           INPUT_KIND: ${{ inputs.kind }}
+          INPUT_NO_AI: ${{ inputs.no_ai }}
+          # The AI that writes each email's subject and opening, the same as
+          # the price updater's. Without a key every email uses the template.
+          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'gemini' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          # To switch to Claude later: set the AI_PROVIDER variable to
+          # "claude", add an ANTHROPIC_API_KEY secret, and uncomment this.
+          # ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           if [ "$EVENT_NAME" = "schedule" ]; then
             case "$SCHEDULE" in
@@ -69,11 +82,13 @@ jobs:
             esac
             node send-emails.js "$KIND"
           else
+            NO_AI=""
+            if [ "$INPUT_NO_AI" = "true" ]; then NO_AI="--no-ai"; fi
             TEST_TO="$(jq -r '.inputs.test_to // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')"
             if [ -n "$TEST_TO" ]; then
               echo "::add-mask::$TEST_TO"
-              node send-emails.js "$INPUT_KIND" --test "$TEST_TO"
+              node send-emails.js "$INPUT_KIND" $NO_AI --test "$TEST_TO"
             else
-              node send-emails.js "$INPUT_KIND"
+              node send-emails.js "$INPUT_KIND" $NO_AI
             fi
           fi

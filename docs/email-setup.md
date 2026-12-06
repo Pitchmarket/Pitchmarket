@@ -2,8 +2,8 @@
 
 This guide switches on PitchMarket's two weekly emails:
 
-- the **Monday recap**, at about 07:00 UK time: how each player's week went;
-- the **Thursday preview**, at about 18:00 UK time: their clubs' weekend games.
+- the **Monday recap**, from 07:00 UK time: how each player's week went;
+- the **Thursday preview**, from 18:00 UK time (with a Friday morning catch-up): their clubs' weekend games.
 
 They only go to players who said yes and have confirmed their email address. Every email has an unsubscribe link.
 
@@ -23,6 +23,14 @@ What's left takes about 30 minutes. Do the steps in order. The site and admin ke
 - **Edge Function**: a small program that runs on Supabase. The new one is called `email-link`: it does the unsubscribing. The **Unsubscribe** link in an email opens a small box on pitchmarketgame.com, and its button asks `email-link` to unsubscribe the player. Mail apps' own unsubscribe button (Gmail's, for example) goes to `email-link` directly.
 - **Secret**: a password-like value that lets two systems trust each other. Never paste one into a chat, an email, the site, admin, or a file in GitHub. Secrets only go into the secret boxes this guide points to.
 
+**Already set up? Part 2 (the new voice).** If emails were working before this update, do these three things and skip the rest of this guide:
+
+1. **Run `supabase-emails-2.sql` once**, the same way as step 1 below (SQL Editor → New query → paste all of it → **Run**). It adds the achievements box to the Monday recap. Running it twice does no harm, and the emails keep working until you do; they just have no achievements box.
+2. **Nothing to add on GitHub.** The emails now use the AI that already prices matches: the same `GEMINI_API_KEY` secret. There's no new secret.
+3. **Send yourself a test** (step 5) to see the new wording.
+
+See [What's new in part 2](#whats-new-in-part-2) for what changed.
+
 ---
 
 ## Step 1: Update the database
@@ -32,6 +40,7 @@ What's left takes about 30 minutes. Do the steps in order. The site and admin ke
 3. In GitHub, open `supabase-emails-1.sql`, copy all of it, and paste it into the query box.
 4. Click **Run**.
 5. **You should see** "Success. No rows returned". Running it a second time does no harm.
+6. Do the same with `supabase-emails-2.sql` (a new query, paste all of it, **Run**). It adds the achievements box to the Monday recap.
 
 After this, admin has an **Emails** tab, and the site starts asking signed-in players once whether they want the emails. Nothing is sent yet: emails start **switched off**.
 
@@ -112,7 +121,7 @@ The emails workflow appears on GitHub's Actions tab once this update is on the `
    - **Which email:** `recap` (the Monday one) or `preview` (the Thursday one)
    - **test_to** (the box that says "Send one test email to this player address only..."): your own player email address.
 4. Click the green **Run workflow** button.
-5. After a few seconds a new run appears. Wait for it to finish (about a minute). **You should see** a green tick. Click the run, then **send**, then the **Send** step: the last line says `Done (test recap): 1 sent, 0 skipped, 0 failed.`
+5. After a few seconds a new run appears. Wait for it to finish (about a minute). **You should see** a green tick. Click the run, then **send**, then the **Send** step: the last line says `Done (test recap): 1 sent, 0 skipped, 0 failed; 1 with AI wording, 0 plain.` (If it says `0 with AI wording, 1 plain`, the email went with the plain wording; the reason is in brackets after it.)
 6. **You should see** the email in your inbox within a couple of minutes, from `PitchMarket <no-reply@pitchmarketgame.com>`, with a subject starting `[Test]`. If it isn't there, look in your spam folder.
 7. **Check the unsubscribe link:** at the bottom of the email, click **Unsubscribe**. **You should see** pitchmarketgame.com open with a small box asking "Unsubscribe from the Monday recap?" (or the Thursday preview) and an **Unsubscribe** button. That's all you need to check. (The box is part of this update, so it only appears once the update is live on the site, that is, on the `main` branch.)
    You don't have to click the button. If you do, the box says "You're unsubscribed from ..." and you're unsubscribed from that email for real; to switch it back on, sign in to the site and use **Email settings** (the link in the box, or `https://pitchmarketgame.com/#email-settings`).
@@ -129,11 +138,21 @@ Your test also shows in admin → **Emails**, under **Last 10 runs**, marked Tes
 5. Click **Save**.
 6. **You should see** "Saved ✓ — emails are on." next to the button.
 
-That's it. The next Monday recap goes out at about 07:00 UK time, and the next Thursday preview at about 18:00 UK time. Players who haven't said yes, or haven't confirmed their email address, get nothing. Players with nothing worth saying that week are skipped.
+That's it. The next Monday recap goes out from about 07:00 UK time, and the next Thursday preview from about 18:00 UK time. Players who haven't said yes, or haven't confirmed their email address, get nothing. Players with nothing worth saying that week are skipped.
 
 **To stop all emails at any time**, untick **Send the weekly emails** and click **Save**. Nothing more is sent until you tick it again. Tests still work while it's off.
 
 ---
+
+## What's new in part 2
+
+- **A friendlier voice.** An AI writes each email's subject line and first couple of sentences, like a mate in the group chat: a bit of banter and light rivalry, never mocking, and kind when someone's having a bad week. No swearing, no pressure to buy or sell, nothing about real money.
+- **It can't make things up.** Every AI line is checked before it's used. If it uses a number that isn't in the player's own data, adds a link, runs too long, or the AI is down, that email uses the plain wording instead. The email always goes either way.
+- **No new secret.** It uses the same `GEMINI_API_KEY` GitHub secret as the price updater. The AI only sees each player's numbers and club names, never their email address.
+- **Hourly sending.** GitHub often runs timed jobs late, sometimes by hours, or skips them. So the job now runs every hour (at 17 minutes past) through each send window: the recap on Monday 07:00–20:59, the preview on Thursday 18:00–23:59 and again on Friday 07:00–13:59 UK time. Nobody gets the same email twice: once a player has had this week's email, later runs skip them. Runs outside those times do nothing.
+- **Achievements in the recap.** The recap shows the badges, challenges and achievement coins from the week before (after `supabase-emails-2.sql`). The job brings each player's achievements up to date just before writing their recap.
+- **Turning the AI off for one run.** Actions → **Send PitchMarket emails** → **Run workflow**, and tick **no_ai**. That run uses the plain wording only. Scheduled runs always try the AI.
+- **In the GitHub log** (Actions → the run → **Send**), the last line says how many emails had AI wording and how many plain, and why (for example `ai_off` means there was no AI key, `ai_down` that the AI didn't answer).
 
 ## Using the Emails tab
 
@@ -152,6 +171,8 @@ That's it. The next Monday recap goes out at about 07:00 UK time, and the next T
   - "Missing ..." naming `RESEND_API_KEY` or `EMAIL_LINK_SECRET`: that GitHub secret is missing or its name is misspelt (step 3).
   - "Resend 401" or "Resend 403": the Resend key is wrong or was deleted. Make a new one (step 2) and replace the GitHub secret (step 3: click the secret's name, then **Update secret**).
   - "Emails are switched off in admin": the weekly run did nothing because emails are off (step 6). Tests aren't affected.
+  - "Outside the send window": a run outside the send times; that's normal, and the next run in the window sends.
+  - "Nothing to send": everyone who wants this week's email already has it (or nobody has said yes yet).
   - A player who signed up but never clicked the confirmation link in Supabase's sign-up email gets nothing, and can't be used for a test, until they confirm.
 - Look in Resend: **Emails** (or **Logs**) in the left sidebar lists every email Resend was asked to send, and whether it was delivered, bounced or marked as spam.
 - Check your spam folder.

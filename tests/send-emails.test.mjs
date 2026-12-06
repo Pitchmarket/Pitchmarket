@@ -86,14 +86,21 @@ const busyFacts = (name = 'Sam') => ({
 });
 const quietFacts = () => ({ ...busyFacts(), holdings: [{ ...busyFacts().holdings[0], chg_week_pct: 1, price_week_ago: 12.3 }] });
 
-function fakeDb({ enabled = true, recipients = [], facts = {}, sentToday = 0, dailyLimit = 100, reserve = 20, logSent } = {}) {
-  const calls = { logSent: [], finishRun: [], facts: [], startRun: [] };
+function fakeDb({ enabled = true, recipients = [], facts = {}, sentToday = 0, dailyLimit = 100, reserve = 20, logSent, sweep } = {}) {
+  const calls = { logSent: [], finishRun: [], facts: [], startRun: [], sweep: [], order: [] };
   const db = {
     calls,
     async settings() { return { enabled, daily_limit: dailyLimit, reserve, news: 'Big news' }; },
     async recipients(kind, weekStart) { calls.recipients = [kind, weekStart]; return recipients; },
+    async sweep(userId, now) {
+      calls.sweep.push([userId, now]);
+      calls.order.push(`sweep ${userId}`);
+      if (sweep) return sweep(userId);
+      return 0;
+    },
     async facts(userId, kind) {
       calls.facts.push([userId, kind]);
+      calls.order.push(`facts ${userId}`);
       const f = facts[userId];
       if (f instanceof Error) throw f;
       return f ?? busyFacts();
@@ -139,14 +146,14 @@ test('disabled setting: nothing sent, note says disabled, no run row', async () 
   assert.equal(db.calls.finishRun.length, 0);
 });
 
-test('every recipient already logged: sends nothing and the log says already sent to everyone', async () => {
+test('nobody left to email: sends nothing and the log says so neutrally', async () => {
   const db = fakeDb({ recipients: [] });
   const { sent, sendEmail } = fakeSender();
   const lines = [];
   const r = await run({ db, sendEmail, log: (l) => lines.push(l) });
   assert.equal(r.sent, 0);
   assert.equal(sent.length, 0);
-  assert.ok(lines.some((l) => /already sent to everyone/.test(l)), lines.join('|'));
+  assert.ok(lines.some((l) => /Nothing to send: no player is left to email for the recap of 2026-12-07/.test(l)), lines.join('|'));
   assert.ok(!lines.some((l) => /outside the .*window/i.test(l)));
 });
 
@@ -304,6 +311,180 @@ test('test run for an unknown address sends nothing', async () => {
   assert.doesNotMatch(JSON.stringify(r.notes), /@/);
 });
 
+// ---------- AI wording ----------
+
+// A stub AI caller: reads the batch's keys from the prompt's last line and
+// answers each with `answer(key)` (undefined leaves that key out).
+function stubAi(answer = (k) => ({ subject: `Chelsea flew for you, mate ${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[k]}`, intro: 'Chelsea had a cracking week. Nice one.' })) {
+  const prompts = [];
+  const call = async (prompt) => {
+    prompts.push(prompt);
+    const players = JSON.parse(prompt.trim().split('\n').pop());
+    return JSON.stringify(players.map((p) => { const a = answer(p.key); return a && { key: p.key, ...a }; }).filter(Boolean));
+  };
+  return { prompts, call };
+}
+const templateSubject = 'Chelsea up 11.7% this week';
+
+test('recap for 3 players: 3 sweeps before facts, one AI call, AI subjects sent, one fallback', async () => {
+  const db = fakeDb({ recipients: people(3) });
+  const { sent, sendEmail } = fakeSender();
+  const ai = stubAi((k) => (k === 1
+    ? { subject: 'Chelsea flew, mate', intro: 'Up a cool 99%.' } // a made-up figure
+    : { subject: `Chelsea flew for you, mate ${'AC'[k / 2]}`, intro: 'Chelsea had a cracking week. Nice one.' }));
+  const r = await run({ db, sendEmail, ai: ai.call });
+  assert.equal(db.calls.sweep.length, 3);
+  assert.deepEqual(db.calls.sweep.map((c) => c[0]), ['u1', 'u2', 'u3']);
+  assert.equal(db.calls.sweep[0][1], NOW);
+  assert.deepEqual(db.calls.order, ['sweep u1', 'facts u1', 'sweep u2', 'facts u2', 'sweep u3', 'facts u3']);
+  assert.equal(ai.prompts.length, 1);
+  assert.equal(sent.length, 3);
+  assert.deepEqual(sent.map((m) => m.subject), ['Chelsea flew for you, mate A', templateSubject, 'Chelsea flew for you, mate C']);
+  assert.ok(sent[0].text.includes('Chelsea had a cracking week.'));
+  assert.ok(!sent[1].text.includes('99%'));
+  assert.equal(r.sent, 3);
+  assert.equal(r.notes.ai_written, 2);
+  assert.equal(r.notes.ai_fallback, 1);
+  assert.deepEqual(r.notes.ai_fallback_reasons, { number: 1 });
+  assert.equal(r.notes.achievements_refresh_failed, 0);
+});
+
+test('the AI gets batch-local keys only: no player ids or email addresses', async () => {
+  const db = fakeDb({ recipients: people(3) });
+  const { sendEmail } = fakeSender();
+  const ai = stubAi();
+  await run({ db, sendEmail, ai: ai.call });
+  const players = JSON.parse(ai.prompts[0].trim().split('\n').pop());
+  assert.deepEqual(players.map((p) => p.key), [0, 1, 2]);
+  assert.doesNotMatch(ai.prompts[0], /@|\bu\d\b/);
+});
+
+test('a sweep that throws for one player still sends all 3, counted in the notes', async () => {
+  const db = fakeDb({ recipients: people(3), sweep: (u) => { if (u === 'u2') throw new Error('sweep_achievements_one: timeout'); return 1; } });
+  const { sent, sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail, ai: stubAi().call });
+  assert.equal(sent.length, 3);
+  assert.equal(r.sent, 3);
+  assert.equal(r.failed, 0);
+  assert.equal(r.notes.achievements_refresh_failed, 1);
+});
+
+test('a missing sweep function is ignored silently', async () => {
+  for (const code of ['PGRST202', '42883']) {
+    const db = fakeDb({ recipients: people(2), sweep: () => { throw Object.assign(new Error('sweep_achievements_one: Could not find the function'), { code }); } });
+    const { sent, sendEmail } = fakeSender();
+    const lines = [];
+    const r = await run({ db, sendEmail, log: (l) => lines.push(l) });
+    assert.equal(sent.length, 2);
+    assert.equal(r.notes.achievements_refresh_failed, 0);
+    assert.doesNotMatch(lines.join('\n'), /achievement/i);
+  }
+});
+
+test('no AI caller: all sent with template wording, reason ai_off', async () => {
+  const db = fakeDb({ recipients: people(3) });
+  const { sent, sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail, ai: null });
+  assert.equal(sent.length, 3);
+  assert.ok(sent.every((m) => m.subject === templateSubject));
+  assert.equal(r.notes.ai_written, 0);
+  assert.equal(r.notes.ai_fallback, 3);
+  assert.deepEqual(r.notes.ai_fallback_reasons, { ai_off: 3 });
+});
+
+test('--no-ai never calls the AI', async () => {
+  const db = fakeDb({ recipients: people(3) });
+  const { sent, sendEmail } = fakeSender();
+  const ai = stubAi();
+  const r = await run({ db, sendEmail, ai: ai.call, noAi: true });
+  assert.equal(ai.prompts.length, 0);
+  assert.equal(sent.length, 3);
+  assert.deepEqual(r.notes.ai_fallback_reasons, { ai_off: 3 });
+});
+
+test('the AI down or replying junk: every email still sends, the notes say why', async () => {
+  const db = fakeDb({ recipients: people(3) });
+  const { sent, sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail, ai: async () => 'Sorry, I cannot help with that.' });
+  assert.equal(sent.length, 3);
+  assert.ok(sent.every((m) => m.subject === templateSubject));
+  assert.equal(r.notes.ai_written, 0);
+  assert.equal(r.notes.ai_fallback, 3);
+  assert.deepEqual(r.notes.ai_fallback_reasons, { bad_json: 3 });
+  assert.equal(r.notes.ai_errors.length, 1);
+
+  const down = await run({ db: fakeDb({ recipients: people(2) }), sendEmail: fakeSender().sendEmail, ai: async () => { throw new Error('Gemini HTTP 503'); } });
+  assert.equal(down.sent, 2);
+  assert.deepEqual(down.notes.ai_fallback_reasons, { ai_down: 2 });
+  assert.match(down.notes.ai_errors[0], /503/);
+});
+
+test('players with nothing to say or over the limit never go to the AI', async () => {
+  const db = fakeDb({ recipients: people(5), facts: { u2: quietFacts() }, sentToday: 78 });
+  const { sent, sendEmail } = fakeSender();
+  const ai = stubAi();
+  const r = await run({ db, sendEmail, ai: ai.call });
+  assert.equal(ai.prompts.length, 1);
+  assert.equal(JSON.parse(ai.prompts[0].trim().split('\n').pop()).length, 2);
+  assert.deepEqual(sent.map((m) => m.to), ['p1@example.com', 'p3@example.com']);
+  assert.equal(r.notes.nothing, 1);
+  assert.equal(r.notes.limit, 2);
+  assert.deepEqual(db.calls.facts.map((c) => c[0]), ['u1', 'u2', 'u3']);
+});
+
+test('batches of 15, at least 4 s apart', async () => {
+  const db = fakeDb({ recipients: people(32) });
+  const { sent, sendEmail } = fakeSender();
+  const ai = stubAi();
+  const waits = [];
+  const r = await run({ db, sendEmail, ai: ai.call, wait: async (ms) => waits.push(ms) });
+  assert.equal(sent.length, 32);
+  assert.deepEqual(ai.prompts.map((p) => JSON.parse(p.trim().split('\n').pop()).length), [15, 15, 2]);
+  assert.deepEqual(waits, [4000, 4000]);
+  assert.equal(r.notes.ai_written, 32);
+  assert.equal(sent[15].subject, 'Chelsea flew for you, mate A');
+});
+
+test('logSent failing mid-batch stops the run and counts the rest of the batch and the list', async () => {
+  const db = fakeDb({ recipients: people(20), logSent: (u) => { if (u === 'u3') throw new Error('timeout'); return true; } });
+  const { sent, sendEmail } = fakeSender();
+  const ai = stubAi();
+  const r = await run({ db, sendEmail, ai: ai.call });
+  assert.equal(sent.length, 3);
+  assert.equal(ai.prompts.length, 1);
+  assert.equal(r.sent, 2);
+  assert.equal(r.failed, 1);
+  assert.equal(r.notes.stopped, 17);
+  assert.equal(r.skipped, 17);
+});
+
+test('a preview run does not refresh achievements', async () => {
+  const db = fakeDb({ recipients: people(2) });
+  const { sendEmail } = fakeSender();
+  await run({ db, sendEmail, kind: 'preview', ai: stubAi().call });
+  assert.equal(db.calls.sweep.length, 0);
+});
+
+test('test run uses the AI and keeps the [Test] prefix', async () => {
+  const db = fakeDb({ enabled: false });
+  const { sent, sendEmail } = fakeSender();
+  const ai = stubAi();
+  const r = await run({ db, sendEmail, testTo: 'me@example.com', ai: ai.call });
+  assert.equal(ai.prompts.length, 1);
+  assert.equal(sent[0].subject, '[Test] Chelsea flew for you, mate A');
+  assert.equal(r.notes.ai_written, 1);
+});
+
+test('workflow: AI keys from secrets, and a no_ai switch for manual runs', () => {
+  const yml = readFileSync(new URL('../.github/workflows/send-emails.yml', import.meta.url), 'utf8');
+  assert.match(yml, /GEMINI_API_KEY: \$\{\{ secrets\.GEMINI_API_KEY \}\}/);
+  assert.match(yml, /GEMINI_MODEL: \$\{\{ vars\.GEMINI_MODEL \}\}/);
+  assert.match(yml, /AI_PROVIDER: /);
+  assert.match(yml, /# ANTHROPIC_API_KEY: \$\{\{ secrets\.ANTHROPIC_API_KEY \}\}/);
+  assert.match(yml, /no_ai:\s*\n\s*description: [^\n]+\n\s*type: boolean/);
+  assert.match(yml, /--no-ai/);
+});
+
 // ---------- Resend sender ----------
 
 function fakeFetch(responses) {
@@ -362,8 +543,11 @@ test('resendSender: each request has a 20 s timeout, and a timeout throws', asyn
   const asked = [];
   AbortSignal.timeout = (ms) => { asked.push(ms); return realTimeout.call(AbortSignal, 1); };
   try {
+    // AbortSignal.timeout's timer doesn't keep Node running, so hold a
+    // timer of our own until the abort, or the test can end unfinished.
     const hang = (url, init) => new Promise((resolve, reject) => {
-      init.signal.addEventListener('abort', () => reject(init.signal.reason));
+      const keepAlive = setTimeout(() => {}, 5000);
+      init.signal.addEventListener('abort', () => { clearTimeout(keepAlive); reject(init.signal.reason); });
     });
     await assert.rejects(resendSender({ apiKey: 'k', fetch: hang, wait: async () => {} })(message), /timed? ?out|timeout/i);
   } finally { AbortSignal.timeout = realTimeout; }

@@ -19,12 +19,22 @@
 //   node send-emails.js recap --force            ignore the send window
 //   node send-emails.js recap --test you@x.com   one "[Test]" email to that
 //       player, whatever the time or the kill switch; not logged as sent
+//   node send-emails.js recap --no-ai            template wording only
+//
+// The subject and opening lines are written by an AI (email-ai.js), checked,
+// and replaced by the template's wording whenever the AI is off, down or
+// its answer fails a check. Players go to the AI in batches of up to 15,
+// keyed by their place in the batch: never an id or an email address.
+// Before each recap, the player's achievements are brought up to date.
 //
 // Required environment variables (GitHub Secrets):
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  same as the price updater
 //   RESEND_API_KEY     Resend API key with sending access
 //   EMAIL_LINK_SECRET  signs unsubscribe links; must match the email-link
 //                      Edge Function's secret
+// Optional, as update-prices.js: AI_PROVIDER (gemini, the default, or
+// claude), GEMINI_API_KEY, GEMINI_MODEL, ANTHROPIC_API_KEY. Without the
+// chosen provider's key every email uses the template wording.
 //
 // The log (public on GitHub Actions) shows counts only: no email addresses
 // and no player ids. Per-player details go in email_runs.notes, which only
@@ -33,6 +43,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { buildMoments, worthSending } from './email-moments.js';
 import { renderEmail } from './email-render.js';
+import { writeEmails, aiCaller } from './email-ai.js';
 import { signToken } from './supabase/functions/email-link/email-token.js';
 
 const FROM = 'PitchMarket <no-reply@pitchmarketgame.com>';
@@ -43,6 +54,8 @@ const RESEND_URL = 'https://api.resend.com/emails';
 const RESEND_TIMEOUT_MS = 20000;
 const RESEND_GAP_MS = 600;
 const RETRY_429_MS = 2000;
+const AI_BATCH = 15;
+const AI_GAP_MS = 4000;
 const DEFAULT_SETTINGS = { enabled: false, daily_limit: 100, reserve: 20, news: '' };
 
 // UK weekday + hours (from-to, both included) for each kind. Recap: Monday
@@ -95,7 +108,7 @@ function reasonOf(err) {
   return text.length > 200 ? `${text.slice(0, 197)}...` : text;
 }
 
-async function buildMessage({ kind, user, facts, moments, news, secret, supabaseUrl, test }) {
+async function buildMessage({ kind, user, facts, moments, news, ai, secret, supabaseUrl, test }) {
   const token = await signToken({ u: user.user_id, k: kind }, secret);
   // The link in the email opens a box on the site, which POSTs to the
   // email-link function. The header goes straight to the function: mail
@@ -103,7 +116,7 @@ async function buildMessage({ kind, user, facts, moments, news, secret, supabase
   const oneClick = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/email-link?t=${token}`;
   const unsubscribe = `${SITE_URL}/#unsubscribe=${token}`;
   const { subject, html, text } = renderEmail({
-    kind, facts, moments, news,
+    kind, facts, moments, news, ai,
     links: { site: SITE_URL, unsubscribe, settings: SETTINGS_URL },
   });
   return {
@@ -136,10 +149,15 @@ async function logSentWithRetry(db, wait, args) {
   }
 }
 
+// A missing function (the SQL not run yet): PostgREST's PGRST202, or
+// Postgres's 42883.
+const isMissingFunction = (err) => err?.code === 'PGRST202' || err?.code === '42883';
+
 // One run of the job. db wraps the database (see makeDb), sendEmail sends
-// one message and returns { id }. Returns { sent, skipped, failed, notes },
+// one message and returns { id }, ai is the AI caller (see aiCaller) or null
+// for template wording, as is noAi. Returns { sent, skipped, failed, notes },
 // also saved with db.finishRun (except when switched off: no run row).
-export async function runSend({ kind, now = new Date(), db, sendEmail, secret, testTo, log = console.log, supabaseUrl = process.env.SUPABASE_URL, wait = sleep }) {
+export async function runSend({ kind, now = new Date(), db, sendEmail, secret, testTo, ai = null, noAi = false, log = console.log, supabaseUrl = process.env.SUPABASE_URL, wait = sleep }) {
   const summary = { sent: 0, skipped: 0, failed: 0, notes: {} };
   const { notes } = summary;
   const fail = (userId, err) => {
@@ -160,6 +178,66 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
   const runId = await db.startRun(kind);
   const news = typeof settings.news === 'string' ? settings.news : '';
   const weekStart = ukWeekStart(now);
+  const call = noAi ? null : ai;
+  notes.ai_written = 0;
+  notes.ai_fallback = 0;
+  notes.ai_fallback_reasons = {};
+  notes.achievements_refresh_failed = 0;
+
+  // A recap player's achievements, brought up to date before their facts.
+  // A failure only costs the box its newest entries: count it and go on.
+  const refresh = async (userId) => {
+    if (kind !== 'recap') return;
+    try {
+      await db.sweep(userId, now);
+    } catch (err) {
+      if (!isMissingFunction(err)) notes.achievements_refresh_failed++;
+    }
+  };
+  // The player's facts and moments, or null when there's nothing to say.
+  const prepare = async (user) => {
+    await refresh(user.user_id);
+    const facts = await db.facts(user.user_id, kind);
+    const moments = buildMoments(facts, kind, now);
+    return worthSending(moments) ? { user, facts, moments } : null;
+  };
+  // The AI's wording for each player, in order: { subject, intro }, or
+  // { fallback: reason } for the template's wording. Waits AI_GAP_MS between calls to stay under the
+  // provider's per-minute limit.
+  let aiCalls = 0;
+  const wordingFor = async (batch) => {
+    let results;
+    if (!call) {
+      results = new Map(batch.map((_, key) => [key, { fallback: 'ai_off' }]));
+    } else {
+      if (aiCalls++ > 0) await wait(AI_GAP_MS);
+      const items = batch.map(({ facts, moments }, key) => ({ key, facts, moments }));
+      try {
+        results = await writeEmails(kind, items, call);
+      } catch (err) {
+        results = new Map(items.map(({ key }) => [key, { fallback: 'ai_down' }]));
+        results.error = err?.message || String(err);
+      }
+      if (results.error) {
+        (notes.ai_errors ||= []).push(reasonOf(results.error));
+        log(`AI wording unavailable for a batch of ${batch.length} (${results.get(0)?.fallback}); using the template.`);
+      }
+    }
+    return batch.map((_, key) => {
+      const r = results.get(key);
+      return r?.subject ? r : { fallback: r?.fallback || 'missing' };
+    });
+  };
+  // Counts an email that has gone, by how its words were written.
+  const countWording = (wording) => {
+    if (wording.subject) {
+      notes.ai_written++;
+    } else {
+      notes.ai_fallback++;
+      notes.ai_fallback_reasons[wording.fallback] = (notes.ai_fallback_reasons[wording.fallback] || 0) + 1;
+    }
+  };
+  const aiOf = (wording) => (wording.subject ? { subject: wording.subject, intro: wording.intro } : null);
 
   if (testTo) {
     notes.test = true;
@@ -168,11 +246,14 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
       fail(null, new Error('No player has that email address'));
     } else {
       try {
+        await refresh(user.user_id);
         const facts = await db.facts(user.user_id, kind);
         const moments = buildMoments(facts, kind, now);
-        const msg = await buildMessage({ kind, user, facts, moments, news, secret, supabaseUrl, test: true });
+        const [wording] = await wordingFor([{ user, facts, moments }]);
+        const msg = await buildMessage({ kind, user, facts, moments, news, ai: aiOf(wording), secret, supabaseUrl, test: true });
         await sendEmail(msg);
         summary.sent++;
+        countWording(wording);
         log('Test sent.');
       } catch (err) {
         fail(user.user_id, err);
@@ -183,50 +264,64 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
     let budget = sendBudget({ dailyLimit: settings.daily_limit, reserve: settings.reserve, sentToday });
     const recipients = await db.recipients(kind, weekStart);
     log(`${recipients.length} player(s) to consider for the ${kind} of ${weekStart}; room for ${budget} today (${sentToday} already sent).`);
-    if (recipients.length === 0) log(`Nothing to send: the ${kind} of ${weekStart} is already sent to everyone.`);
+    if (recipients.length === 0) log(`Nothing to send: no player is left to email for the ${kind} of ${weekStart}.`);
     notes.nothing = 0;
     notes.limit = 0;
-    for (const [index, user] of recipients.entries()) {
+    let next = 0;
+    sending: while (next < recipients.length) {
       if (budget <= 0) {
-        summary.skipped++;
-        notes.limit++;
-        continue;
-      }
-      let resendId;
-      try {
-        const facts = await db.facts(user.user_id, kind);
-        const moments = buildMoments(facts, kind, now);
-        if (!worthSending(moments)) {
-          summary.skipped++;
-          notes.nothing++;
-          continue;
-        }
-        const msg = await buildMessage({ kind, user, facts, moments, news, secret, supabaseUrl });
-        ({ id: resendId } = await sendEmail(msg));
-        budget--;
-      } catch (err) {
-        fail(user.user_id, err);
-        continue;
-      }
-      // The email has gone. Without its log row the next run in the window
-      // would send it again, so if logging keeps failing, stop sending.
-      let logged;
-      try {
-        logged = await logSentWithRetry(db, wait, [user.user_id, kind, weekStart, resendId ?? null]);
-      } catch (err) {
-        fail(user.user_id, new Error(`Sent but not logged: ${reasonOf(err)}`));
-        const rest = recipients.length - index - 1;
+        const rest = recipients.length - next;
         summary.skipped += rest;
-        notes.stopped = rest;
-        log(`Stopped: could not record a sent email, so ${rest} player(s) left unsent to avoid sending twice.`);
+        notes.limit += rest;
         break;
       }
-      if (logged) {
-        summary.sent++;
-      } else {
-        // Another run logged it first: it isn't this run's send.
-        notes.already_sent = (notes.already_sent || 0) + 1;
-        log('Already logged by another run; not counted.');
+      // Gather up to AI_BATCH players worth sending, no more than the
+      // budget has room for, so the AI only writes emails that will go.
+      const batch = [];
+      while (next < recipients.length && batch.length < Math.min(AI_BATCH, budget)) {
+        const user = recipients[next++];
+        try {
+          const ready = await prepare(user);
+          if (ready) batch.push(ready);
+          else { summary.skipped++; notes.nothing++; }
+        } catch (err) {
+          fail(user.user_id, err);
+        }
+      }
+      if (!batch.length) continue;
+      const wordings = await wordingFor(batch);
+
+      for (const [i, { user, facts, moments }] of batch.entries()) {
+        let resendId;
+        try {
+          const msg = await buildMessage({ kind, user, facts, moments, news, ai: aiOf(wordings[i]), secret, supabaseUrl });
+          ({ id: resendId } = await sendEmail(msg));
+          budget--;
+        } catch (err) {
+          fail(user.user_id, err);
+          continue;
+        }
+        countWording(wordings[i]);
+        // The email has gone. Without its log row the next run in the window
+        // would send it again, so if logging keeps failing, stop sending.
+        let logged;
+        try {
+          logged = await logSentWithRetry(db, wait, [user.user_id, kind, weekStart, resendId ?? null]);
+        } catch (err) {
+          fail(user.user_id, new Error(`Sent but not logged: ${reasonOf(err)}`));
+          const rest = (batch.length - i - 1) + (recipients.length - next);
+          summary.skipped += rest;
+          notes.stopped = rest;
+          log(`Stopped: could not record a sent email, so ${rest} player(s) left unsent to avoid sending twice.`);
+          break sending;
+        }
+        if (logged) {
+          summary.sent++;
+        } else {
+          // Another run logged it first: it isn't this run's send.
+          notes.already_sent = (notes.already_sent || 0) + 1;
+          log('Already logged by another run; not counted.');
+        }
       }
     }
   }
@@ -274,7 +369,7 @@ export function resendSender({ apiKey, fetch = globalThis.fetch, wait = sleep, n
 function makeDb(supabase) {
   const rpc = async (name, args) => {
     const { data, error } = await supabase.rpc(name, args);
-    if (error) throw new Error(`${name}: ${error.message}`);
+    if (error) throw Object.assign(new Error(`${name}: ${error.message}`), { code: error.code });
     return data;
   };
   return {
@@ -284,6 +379,7 @@ function makeDb(supabase) {
       return data?.value ?? null;
     },
     recipients: async (kind, weekStart) => (await rpc('email_recipients', { p_kind: kind, p_week_start: weekStart })) || [],
+    sweep: (userId, now) => rpc('sweep_achievements_one', { p_user: userId, p_now: now.toISOString() }),
     facts: (userId, kind) => rpc('email_facts', { p_user: userId, p_kind: kind }),
     logSent: async (userId, kind, weekStart, resendId) =>
       (await rpc('email_log_sent', { p_user: userId, p_kind: kind, p_week_start: weekStart, p_resend_id: resendId })) === true,
@@ -304,10 +400,11 @@ function makeDb(supabase) {
 }
 
 function parseArgs(argv) {
-  const args = { kind: null, test: null, force: false };
+  const args = { kind: null, test: null, force: false, noAi: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--force') args.force = true;
+    else if (a === '--no-ai') args.noAi = true;
     else if (a === '--test') args.test = argv[++i] || '';
     else if (!args.kind) args.kind = a;
     else return null;
@@ -318,10 +415,10 @@ function parseArgs(argv) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args || !WINDOWS[args.kind] || args.test === '') {
-    console.error('Usage: node send-emails.js recap|preview [--force] [--test <email>]');
+    console.error('Usage: node send-emails.js recap|preview [--force] [--no-ai] [--test <email>]');
     process.exit(1);
   }
-  const { kind, test, force } = args;
+  const { kind, test, force, noAi } = args;
   const now = new Date();
   if (!test && !force && !inSendWindow(kind, now)) {
     console.log(`Outside the send window for the ${kind}. Nothing to do.`);
@@ -355,14 +452,18 @@ async function main() {
     kind, now, db,
     sendEmail: resendSender({ apiKey: RESEND_API_KEY }),
     secret: EMAIL_LINK_SECRET, testTo: test, supabaseUrl: SUPABASE_URL,
+    ai: noAi ? null : aiCaller(process.env, fetch), noAi,
   });
   const { sent, skipped, failed, notes } = summary;
   const extra = [
     notes.nothing ? `${notes.nothing} with nothing to say` : '',
     notes.limit ? `${notes.limit} over the daily limit` : '',
     notes.already_sent ? `${notes.already_sent} already logged` : '',
+    notes.achievements_refresh_failed ? `${notes.achievements_refresh_failed} achievement refresh(es) failed` : '',
   ].filter(Boolean).join(', ');
-  console.log(`Done (${test ? 'test ' : ''}${kind}): ${sent} sent, ${skipped} skipped, ${failed} failed${extra ? ` (${extra})` : ''}.`);
+  const reasons = Object.entries(notes.ai_fallback_reasons || {}).map(([r, n]) => `${r} ${n}`).join(', ');
+  const wording = `${notes.ai_written || 0} with AI wording, ${notes.ai_fallback || 0} plain${reasons ? ` (${reasons})` : ''}`;
+  console.log(`Done (${test ? 'test ' : ''}${kind}): ${sent} sent, ${skipped} skipped, ${failed} failed${extra ? ` (${extra})` : ''}; ${wording}.`);
   if (test && sent === 0) process.exit(1);
 }
 
