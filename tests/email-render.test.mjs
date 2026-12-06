@@ -134,3 +134,52 @@ test('news only in the recap', () => {
   assert.ok(!preview.html.includes('Leagues are here'));
   assert.ok(!preview.text.includes('Leagues are here'));
 });
+
+const ach = {
+  badges: [{ title: 'Getting started: First trade', reward: 10 }, { title: 'Trades: 10', reward: 20 }],
+  weekly_done: 2, weekly_of: 3, coins: 85,
+};
+const achMoment = { kind: 'achievements', priority: 55, achievements: ach };
+const withAch = { ...facts, achievements: ach };
+
+test('render: the achievements box, exactly, in HTML and text', () => {
+  const r = render([fixturesMoment, achMoment], 'recap', { facts: withAch });
+  for (const line of ['Your achievements', '🏅 Getting started: First trade (+10)', '🏅 Trades: 10 (+20)',
+                      'Weekly challenges: 2 of 3 done', '+85 coins from achievements this week']) {
+    assert.ok(r.html.includes(line), `html has ${line}`);
+    assert.ok(r.text.includes(line), `text has ${line}`);
+  }
+  assert.ok(!/Your achievements/.test(render([fixturesMoment]).html), 'no box without facts.achievements');
+  assert.ok(!/Your achievements/.test(render([fixturesMoment], 'preview').text));
+});
+
+test('render: an achievements-only recap keeps the default subject and escapes badge titles', () => {
+  const evil = { ...ach, badges: [{ title: '<b>x</b>', reward: 5 }] };
+  const r = render([{ ...achMoment, achievements: evil }], 'recap', { facts: { ...facts, achievements: evil } });
+  assert.equal(r.subject, 'Your PitchMarket week');
+  assert.ok(r.html.includes('&lt;b&gt;x&lt;/b&gt; (+5)') && !r.html.includes('<b>x'));
+  assert.ok(!r.html.includes('>This week<'), 'no moment heading without moment lines');
+});
+
+test('render: ai intro comes first, escaped; ai subject replaces the template subject', () => {
+  const r = render([fixturesMoment], 'recap', { ai: { subject: 'Big week, Sam', intro: 'Nice one <b>mate</b>.' } });
+  assert.equal(r.subject, 'Big week, Sam');
+  assert.ok(r.html.includes('<title>Big week, Sam</title>'));
+  assert.ok(r.html.includes('Nice one &lt;b&gt;mate&lt;/b&gt;.') && !r.html.includes('<b>mate'));
+  assert.ok(r.html.indexOf('Nice one') < r.html.indexOf('Your clubs this week'));
+  assert.ok(r.text.indexOf('Nice one <b>mate</b>.') < r.text.indexOf('Your clubs this week'));
+  const none = render([fixturesMoment]);
+  assert.equal(none.subject, 'Your clubs this week');
+  assert.deepEqual(render([fixturesMoment], 'recap', { ai: null }), none);
+});
+
+test('render: headings and the Open PitchMarket button', () => {
+  const recap = render([fixturesMoment]);
+  assert.ok(recap.html.includes('>This week</h2>'));
+  assert.ok(/<a href="https:\/\/pitchmarketgame\.com"[^>]*>Open PitchMarket<\/a>/.test(recap.html));
+  assert.ok(recap.text.includes('This week\nYour clubs this week:'));
+  const preview = render([fixturesMoment], 'preview');
+  assert.ok(preview.html.includes('>This weekend</h2>'));
+  assert.ok(preview.text.includes('This weekend\n'));
+  assert.ok(preview.text.includes('Open PitchMarket: https://pitchmarketgame.com'));
+});
