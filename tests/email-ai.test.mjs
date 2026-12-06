@@ -93,7 +93,7 @@ test('limits: subject over 70 characters, intro over 3 sentences or 400 characte
 });
 
 test('a decimal point is not a sentence end', () => {
-  const a = new Set(['5.8', '6.4', '1.2']);
+  const a = new Set(['5.8%', '6.4%', '1.2%']);
   assert.equal(checkText('Up 5.8%. Sam 6.4%. Ali 1.2%.', a), null);
 });
 
@@ -251,4 +251,31 @@ test('a caller that keeps getting 429 gives up after its retries', async () => {
   const call = aiCaller({ GEMINI_API_KEY: 'gk', AI_MAX_RETRIES: '2' }, async () => { n++; return response(429, {}); }, { sleep: async () => {} });
   await assert.rejects(call('hello'), /429/);
   assert.equal(n, 3);
+});
+
+test('a bare count never allows the same number as a percent', () => {
+  // shares 10, kickabout 4, a 6-member league: none of them is a percent.
+  const it = item(0, { kickabout_won_today: 4 });
+  const a = allowedFigures(it.facts, it.moments);
+  assert.equal(checkText('Spurs up 10%.', a), 'number');
+  assert.equal(checkText('Up 4% this week.', a), 'number');
+  assert.equal(checkText('Up 6% in Office.', a), 'number');
+  // The bare counts themselves still pass, and so do real percents.
+  assert.equal(checkText('10 shares, 6 players, 4 wins.', a), null);
+  assert.equal(checkText('Up 5.8%, Spurs down 5.9%, 0.6% behind.', a), null);
+});
+
+test('other players named only in the facts never reach the AI', () => {
+  // Tied with Zed above (no rival moment), Quentin below, Xavi Player of the Week.
+  const f = facts({ leagues: [{ name: 'Office', members: 6, my_rank: 2, my_pct: 5.8,
+    above: { name: 'Zed', pct: 5.8 }, below: { name: 'Quentin', pct: 1 }, potw: ['Xavi'] }] });
+  const ms = buildMoments(f, 'recap', NOW);
+  assert.ok(!ms.some((m) => m.kind === 'rival'));
+  const prompt = buildPrompt('recap', [{ key: 0, facts: f, moments: ms }]);
+  for (const name of ['Zed', 'Quentin', 'Xavi']) assert.ok(!prompt.includes(name), name);
+  assert.ok(prompt.includes('Office'));
+  // A name a moment carries still goes.
+  const rival = item(1);
+  assert.ok(rival.moments.some((m) => m.kind === 'rival' && m.name === 'Sam'));
+  assert.ok(buildPrompt('recap', [rival]).includes('"name":"Sam"'));
 });

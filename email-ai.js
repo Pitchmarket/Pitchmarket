@@ -23,14 +23,18 @@ function ordinal(n) {
 }
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
 const RANK_KEYS = new Set(['rank', 'my_rank']);
+// Fields the template prints as a percent (pct, my_pct, chg_week_pct,
+// chg_pct, gap). Only these allow a figure with a %.
+const isPctKey = (k) => /pct|^gap$|^chg_/.test(k);
 
 // A figure in text: an optional sign, digits with optional thousands commas,
 // decimals, a clock's minutes, then a %, an ordinal suffix or am/pm.
 const FIGURE = /[+\-−]?\d+(?:,\d{3})*(?:\.\d+)?(?::\d{2})?(?:%|st\b|nd\b|rd\b|th\b|am\b|pm\b)?/gi;
 
-// One form for comparing: no sign, no %, no thousands commas, lower case.
+// One form for comparing: no sign, no thousands commas, lower case. A %
+// stays, so a bare count never allows the same number as a percent.
 function normalise(token) {
-  return token.toLowerCase().replace(/^[+\-−]/, '').replace(/%$/, '').replace(/,/g, '');
+  return token.toLowerCase().replace(/^[+\-−]/, '').replace(/,/g, '');
 }
 const figuresIn = (s) => String(s).match(FIGURE) || [];
 
@@ -46,10 +50,11 @@ export function allowedFigures(facts, moments) {
   const addText = (s) => { for (const t of figuresIn(s)) allowed.add(normalise(t)); };
   const addNumber = (n, key) => {
     const abs = Math.abs(n);
-    addText(String(abs));
-    addText(abs.toFixed(1));
-    addText(abs.toFixed(2));
-    addText(abs.toLocaleString('en-GB'));
+    const forms = [String(abs), abs.toFixed(1), abs.toFixed(2), abs.toLocaleString('en-GB')];
+    for (const f of forms) {
+      addText(f);
+      if (isPctKey(key)) addText(`${f}%`);
+    }
     if (RANK_KEYS.has(key) && Number.isInteger(n)) allowed.add(ordinal(n));
   };
   const walk = (value, key) => {
@@ -114,15 +119,21 @@ export function checkText(text, allowed, field = 'intro') {
 
 // ---- The prompt ----
 
+// Other players' names in the facts (league neighbours, Player of the Week).
+// Names reach the AI only through the moments that carry them.
+const PERSON_KEYS = new Set(['above', 'below', 'potw']);
+
 // A copy fit to send: no ids, no emails, no timestamps, no own display
-// name; kick-offs in the template's own words ('3pm Sat').
-function forAi(value, key = '') {
-  if (Array.isArray(value)) return value.map((v) => forAi(v, key)).filter((v) => v !== undefined);
+// name; kick-offs in the template's own words ('3pm Sat'). With
+// `dropPeople`, other players' names are left out too (used for facts).
+function forAi(value, key = '', dropPeople = false) {
+  if (Array.isArray(value)) return value.map((v) => forAi(v, key, dropPeople)).filter((v) => v !== undefined);
   if (value && typeof value === 'object') {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
       if (isIdKey(k) || k === 'display_name' || k === 'last_seen_at') continue;
-      const clean = forAi(v, k);
+      if (dropPeople && PERSON_KEYS.has(k)) continue;
+      const clean = forAi(v, k, dropPeople);
       if (clean !== undefined) out[k] = clean;
     }
     return out;
@@ -137,7 +148,7 @@ function forAi(value, key = '') {
 
 export function buildPrompt(kind, items) {
   const preview = kind === 'preview';
-  const players = items.map((it) => ({ key: it.key, moments: forAi(it.moments || []), facts: forAi(it.facts || {}) }));
+  const players = items.map((it) => ({ key: it.key, moments: forAi(it.moments || []), facts: forAi(it.facts || {}, '', true) }));
   return [
     `You write the subject line and a short opening for PitchMarket's ${preview ? 'Thursday preview email (the weekend ahead)' : 'Monday recap email (the week just gone)'}.`,
     'PitchMarket is a free football trading game played with virtual coins. Players buy and sell shares in clubs and compete in leagues with friends.',
