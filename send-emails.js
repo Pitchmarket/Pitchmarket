@@ -56,6 +56,7 @@ const RESEND_GAP_MS = 600;
 const RETRY_429_MS = 2000;
 const AI_BATCH = 15;
 const AI_GAP_MS = 4000;
+const AI_TIMEOUT_MS = 45000;
 const DEFAULT_SETTINGS = { enabled: false, daily_limit: 100, reserve: 20, news: '' };
 
 // UK weekday + hours (from-to, both included) for each kind. Recap: Monday
@@ -178,7 +179,10 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
   const runId = await db.startRun(kind);
   const news = typeof settings.news === 'string' ? settings.news : '';
   const weekStart = ukWeekStart(now);
-  const call = noAi ? null : ai;
+  // Set to null for the rest of the run once the AI is down, so one outage
+  // costs one batch's retries, not every batch's.
+  let call = noAi ? null : ai;
+  let offReason = 'ai_off';
   notes.ai_written = 0;
   notes.ai_fallback = 0;
   notes.ai_fallback_reasons = {};
@@ -208,7 +212,7 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
   const wordingFor = async (batch) => {
     let results;
     if (!call) {
-      results = new Map(batch.map((_, key) => [key, { fallback: 'ai_off' }]));
+      results = new Map(batch.map((_, key) => [key, { fallback: offReason }]));
     } else {
       if (aiCalls++ > 0) await wait(AI_GAP_MS);
       const items = batch.map(({ facts, moments }, key) => ({ key, facts, moments }));
@@ -219,8 +223,14 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
         results.error = err?.message || String(err);
       }
       if (results.error) {
+        const reason = results.get(0)?.fallback;
         (notes.ai_errors ||= []).push(reasonOf(results.error));
-        log(`AI wording unavailable for a batch of ${batch.length} (${results.get(0)?.fallback}); using the template.`);
+        log(`AI wording unavailable for a batch of ${batch.length} (${reason}); using the template.`);
+        if (reason === 'ai_down') {
+          call = null;
+          offReason = 'ai_down';
+          log('The AI is down: the rest of this run uses the template.');
+        }
       }
     }
     return batch.map((_, key) => {
@@ -301,7 +311,6 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
           fail(user.user_id, err);
           continue;
         }
-        countWording(wordings[i]);
         // The email has gone. Without its log row the next run in the window
         // would send it again, so if logging keeps failing, stop sending.
         let logged;
@@ -317,6 +326,7 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
         }
         if (logged) {
           summary.sent++;
+          countWording(wordings[i]);
         } else {
           // Another run logged it first: it isn't this run's send.
           notes.already_sent = (notes.already_sent || 0) + 1;
@@ -363,6 +373,13 @@ export function resendSender({ apiKey, fetch = globalThis.fetch, wait = sleep, n
     const data = await res.json();
     return { id: data?.id ?? null };
   };
+}
+
+// fetch for aiCaller with a timeout on every request, so an AI that never
+// answers counts as down instead of hanging the run. A timeout throws,
+// which aiCaller treats as a network error. `timeout` is for tests.
+export function timedFetch(fetch, ms = AI_TIMEOUT_MS, timeout = (t) => AbortSignal.timeout(t)) {
+  return (url, init = {}) => fetch(url, { ...init, signal: timeout(ms) });
 }
 
 // The database calls runSend needs, on a service-role client.
@@ -452,7 +469,7 @@ async function main() {
     kind, now, db,
     sendEmail: resendSender({ apiKey: RESEND_API_KEY }),
     secret: EMAIL_LINK_SECRET, testTo: test, supabaseUrl: SUPABASE_URL,
-    ai: noAi ? null : aiCaller(process.env, fetch), noAi,
+    ai: noAi ? null : aiCaller(process.env, timedFetch(fetch)), noAi,
   });
   const { sent, skipped, failed, notes } = summary;
   const extra = [

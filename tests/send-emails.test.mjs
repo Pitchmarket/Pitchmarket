@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { inSendWindow, ukWeekStart, sendBudget, runSend, resendSender } from '../send-emails.js';
+import { inSendWindow, ukWeekStart, sendBudget, runSend, resendSender, timedFetch } from '../send-emails.js';
 import { verifyToken } from '../supabase/functions/email-link/email-token.js';
 
 const SECRET = 'test-secret-for-links';
@@ -417,6 +417,52 @@ test('the AI down or replying junk: every email still sends, the notes say why',
   assert.equal(down.sent, 2);
   assert.deepEqual(down.notes.ai_fallback_reasons, { ai_down: 2 });
   assert.match(down.notes.ai_errors[0], /503/);
+});
+
+test('the AI down for one batch: later batches use the template without calling it', async () => {
+  const db = fakeDb({ recipients: people(20) });
+  const { sent, sendEmail } = fakeSender();
+  let calls = 0;
+  const waits = [];
+  const r = await run({ db, sendEmail, ai: async () => { calls++; throw new Error('network error reaching Gemini: timeout'); }, wait: async (ms) => waits.push(ms) });
+  assert.equal(calls, 1);
+  assert.deepEqual(waits, []);
+  assert.equal(sent.length, 20);
+  assert.ok(sent.every((m) => m.subject === templateSubject));
+  assert.deepEqual(r.notes.ai_fallback_reasons, { ai_down: 20 });
+  assert.equal(r.notes.ai_errors.length, 1);
+});
+
+test('a bad reply does not switch the AI off for later batches', async () => {
+  const db = fakeDb({ recipients: people(20) });
+  const { sendEmail } = fakeSender();
+  let calls = 0;
+  const good = stubAi();
+  const r = await run({ db, sendEmail, ai: async (p) => (calls++ === 0 ? 'not json' : good.call(p)) });
+  assert.equal(calls, 2);
+  assert.deepEqual(r.notes.ai_fallback_reasons, { bad_json: 15 });
+  assert.equal(r.notes.ai_written, 5);
+});
+
+test('AI counts never exceed sent: an email logged by another run is not counted', async () => {
+  const db = fakeDb({ recipients: people(3), logSent: (u) => u !== 'u2' });
+  const { sendEmail } = fakeSender();
+  const r = await run({ db, sendEmail, ai: stubAi().call });
+  assert.equal(r.sent, 2);
+  assert.equal(r.notes.ai_written + r.notes.ai_fallback, 2);
+});
+
+test('timedFetch gives each AI request its own 45 s timeout signal', async () => {
+  const asked = [];
+  const seen = [];
+  const signal = new AbortController().signal;
+  const f = timedFetch(async (url, init) => { seen.push([url, init]); return 'ok'; }, undefined, (ms) => { asked.push(ms); return signal; });
+  assert.equal(await f('https://ai.example/x', { method: 'POST', body: '{}' }), 'ok');
+  await f('https://ai.example/y', {});
+  assert.deepEqual(asked, [45000, 45000]);
+  assert.equal(seen[0][1].signal, signal);
+  assert.equal(seen[0][1].method, 'POST');
+  assert.equal(seen[0][1].body, '{}');
 });
 
 test('players with nothing to say or over the limit never go to the AI', async () => {
