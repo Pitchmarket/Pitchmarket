@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { inSendWindow, ukWeekStart, sendBudget, runSend, resendSender } from '../send-emails.js';
 import { verifyToken } from '../supabase/functions/email-link/email-token.js';
 
@@ -11,24 +12,42 @@ const at = (iso) => new Date(iso);
 
 // ---------- Time window and week ----------
 
-test('recap window: Monday 07:00-11:59 UK, across clock changes', () => {
-  assert.equal(inSendWindow('recap', at('2026-07-06T06:00:00Z')), true);    // 07:00 BST
-  assert.equal(inSendWindow('recap', at('2026-07-06T07:00:00Z')), true);    // 08:00 BST, still in
-  assert.equal(inSendWindow('recap', at('2026-12-07T06:00:00Z')), false);   // 06:00 GMT
-  assert.equal(inSendWindow('recap', at('2026-12-07T07:00:00Z')), true);    // 07:00 GMT
-  assert.equal(inSendWindow('recap', at('2026-12-07T11:59:00Z')), true);
-  assert.equal(inSendWindow('recap', at('2026-12-07T12:00:00Z')), false);
-  assert.equal(inSendWindow('recap', at('2026-12-08T08:00:00Z')), false);   // Tuesday
+test('inSendWindow: recap Monday 07:00-20:59 UK, preview Thu 18:00-23:59 and Fri 07:00-13:59', () => {
+  const cases = [
+    ['recap', '2026-12-07T07:00:00Z', true],     // Mon 07:00 GMT
+    ['recap', '2026-12-07T20:59:00Z', true],
+    ['recap', '2026-12-07T21:00:00Z', false],
+    ['recap', '2026-12-07T06:59:00Z', false],
+    ['recap', '2026-07-06T06:17:00Z', true],     // Mon 07:17 BST
+    ['recap', '2026-07-06T05:59:00Z', false],    // Mon 06:59 BST
+    ['recap', '2026-12-08T08:00:00Z', false],    // Tuesday
+    ['preview', '2026-12-10T18:17:00Z', true],   // Thu 18:17
+    ['preview', '2026-12-10T23:59:00Z', true],
+    ['preview', '2026-12-10T17:59:00Z', false],
+    ['preview', '2026-12-11T00:17:00Z', false],  // Fri 00:17
+    ['preview', '2026-12-11T07:17:00Z', true],
+    ['preview', '2026-12-11T13:59:00Z', true],
+    ['preview', '2026-12-11T14:00:00Z', false],
+    ['preview', '2026-12-09T18:00:00Z', false],  // Wed 18:00
+    ['preview', '2026-07-10T06:17:00Z', true],   // Fri 07:17 BST
+    ['nonsense', '2026-12-10T18:00:00Z', false],
+  ];
+  for (const [kind, iso, want] of cases) assert.equal(inSendWindow(kind, at(iso)), want, `${kind} ${iso}`);
 });
 
-test('preview window: Thursday 18:00-22:59 UK', () => {
-  assert.equal(inSendWindow('preview', at('2026-12-10T18:00:00Z')), true);
-  assert.equal(inSendWindow('preview', at('2026-12-10T17:00:00Z')), false);
-  assert.equal(inSendWindow('preview', at('2026-12-10T22:59:00Z')), true);
-  assert.equal(inSendWindow('preview', at('2026-12-10T23:00:00Z')), false);
-  assert.equal(inSendWindow('preview', at('2026-07-09T17:00:00Z')), true);  // 18:00 BST
-  assert.equal(inSendWindow('preview', at('2026-12-07T18:00:00Z')), false); // Monday
-  assert.equal(inSendWindow('nonsense', at('2026-12-10T18:00:00Z')), false);
+test('Thursday and Friday previews share one week key, so email_log dedupes across both days', () => {
+  assert.equal(ukWeekStart(at('2026-12-10T18:17:00Z')), '2026-12-07');
+  assert.equal(ukWeekStart(at('2026-12-11T07:17:00Z')), '2026-12-07');
+});
+
+test('workflow cron: hourly at minute 17 over the UTC hours, kind chosen from the UTC weekday', () => {
+  const yml = readFileSync(new URL('../.github/workflows/send-emails.yml', import.meta.url), 'utf8');
+  assert.match(yml, /cron: '17 6-20 \* \* 1'/);
+  assert.match(yml, /cron: '17 17-23 \* \* 4'/);
+  assert.match(yml, /cron: '17 6-13 \* \* 5'/);
+  assert.match(yml, /\*' \* \* 1'\) KIND=recap/);
+  assert.match(yml, /\*' \* \* 4'\|\*' \* \* 5'\) KIND=preview/);
+  assert.match(yml, /delay/i);
 });
 
 test('ukWeekStart is the UK Monday of the week', () => {
@@ -118,6 +137,17 @@ test('disabled setting: nothing sent, note says disabled, no run row', async () 
   assert.equal(db.calls.facts.length, 0);
   assert.equal(db.calls.startRun.length, 0);
   assert.equal(db.calls.finishRun.length, 0);
+});
+
+test('every recipient already logged: sends nothing and the log says already sent to everyone', async () => {
+  const db = fakeDb({ recipients: [] });
+  const { sent, sendEmail } = fakeSender();
+  const lines = [];
+  const r = await run({ db, sendEmail, log: (l) => lines.push(l) });
+  assert.equal(r.sent, 0);
+  assert.equal(sent.length, 0);
+  assert.ok(lines.some((l) => /already sent to everyone/.test(l)), lines.join('|'));
+  assert.ok(!lines.some((l) => /outside the .*window/i.test(l)));
 });
 
 test('7 recipients, budget 5, one with nothing: 5 sent in order, 2 skipped', async () => {

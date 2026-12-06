@@ -45,10 +45,11 @@ const RESEND_GAP_MS = 600;
 const RETRY_429_MS = 2000;
 const DEFAULT_SETTINGS = { enabled: false, daily_limit: 100, reserve: 20, news: '' };
 
-// UK weekday + hour for each kind: Monday 07:00-11:59, Thursday 18:00-22:59.
+// UK weekday + hours (from-to, both included) for each kind. Recap: Monday
+// 07:00-20:59. Preview: Thursday 18:00-23:59 and Friday 07:00-13:59.
 const WINDOWS = {
-  recap: { weekday: 'Mon', from: 7, to: 11 },
-  preview: { weekday: 'Thu', from: 18, to: 22 },
+  recap: [{ weekday: 'Mon', from: 7, to: 20 }],
+  preview: [{ weekday: 'Thu', from: 18, to: 23 }, { weekday: 'Fri', from: 7, to: 13 }],
 };
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -66,7 +67,7 @@ export function inSendWindow(kind, now) {
   const w = WINDOWS[kind];
   if (!w) return false;
   const { weekday, hour } = ukParts(now);
-  return weekday === w.weekday && hour >= w.from && hour <= w.to;
+  return w.some((r) => weekday === r.weekday && hour >= r.from && hour <= r.to);
 }
 
 // The UK Monday of now's week, as 'YYYY-MM-DD'.
@@ -182,6 +183,7 @@ export async function runSend({ kind, now = new Date(), db, sendEmail, secret, t
     let budget = sendBudget({ dailyLimit: settings.daily_limit, reserve: settings.reserve, sentToday });
     const recipients = await db.recipients(kind, weekStart);
     log(`${recipients.length} player(s) to consider for the ${kind} of ${weekStart}; room for ${budget} today (${sentToday} already sent).`);
+    if (recipients.length === 0) log(`Nothing to send: the ${kind} of ${weekStart} is already sent to everyone.`);
     notes.nothing = 0;
     notes.limit = 0;
     for (const [index, user] of recipients.entries()) {

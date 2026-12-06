@@ -2,15 +2,17 @@ name: Send PitchMarket emails
 
 "on":
   schedule:
-    # GitHub cron is UTC. Each email has two runs so one lands in the UK
-    # send window whether it's GMT or BST; send-emails.js skips the run
-    # that's outside it, and never sends a player the same email twice.
-    # Monday recap: 06:00 and 07:00 UTC (07:00 UK in summer, then winter).
-    - cron: '0 6 * * 1'
-    - cron: '0 7 * * 1'
-    # Thursday preview: 17:00 and 18:00 UTC (18:00 UK in summer, then winter).
-    - cron: '0 17 * * 4'
-    - cron: '0 18 * * 4'
+    # GitHub cron is UTC, and GitHub delays scheduled runs (often by hours)
+    # or skips them, so each email runs every hour at minute 17
+    # instead of once. The UTC hours cover the UK send window in both GMT and
+    # BST; send-emails.js skips runs outside the window, and never sends a
+    # player the same email twice, so the extra runs are harmless.
+    # Monday recap: window 07:00-20:59 UK.
+    - cron: '17 6-20 * * 1'
+    # Thursday preview: window 18:00-23:59 UK.
+    - cron: '17 17-23 * * 4'
+    # Friday preview (catch-up): window 07:00-13:59 UK.
+    - cron: '17 6-13 * * 5'
   workflow_dispatch:
     inputs:
       kind:
@@ -62,7 +64,7 @@ jobs:
           if [ "$EVENT_NAME" = "schedule" ]; then
             case "$SCHEDULE" in
               *' * * 1') KIND=recap ;;
-              *' * * 4') KIND=preview ;;
+              *' * * 4'|*' * * 5') KIND=preview ;;
               *) echo "Unknown schedule: $SCHEDULE"; exit 1 ;;
             esac
             node send-emails.js "$KIND"
