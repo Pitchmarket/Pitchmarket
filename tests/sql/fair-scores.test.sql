@@ -99,7 +99,7 @@ update public.profiles set coin_balance = 2000 where id = pg_temp.u(9);
 -- ---------- Weekly scores ----------
 -- Season starts Saturday 5 Sep 2026. Week 1 is Mon 7 to Sun 13 Sep, week 2
 -- Mon 14 to Sun 20 Sep. The nightly job takes each Sunday's snapshot at
--- 03:23 UTC on the Monday, then closes the week.
+-- 03:23 UK on the Monday (03:23 UTC is 03:23 UK in winter), then closes the week.
 delete from public.matchweeks;
 insert into public.site_settings (key, value)
 values ('season', '{"start":"2026-09-05T11:00:00Z"}'::jsonb)
