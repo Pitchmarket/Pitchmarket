@@ -135,7 +135,7 @@ Pro and Ultimate members can create private leagues (up to 3 each); anyone can j
 - **H2H** (head-to-head) leagues pair members up each week. Each player's week score is the % their portfolio gained that week; the higher score gets 3 points, an equal score (to 2 decimals) 1 point each, the lower 0. The table ranks by points, then total week score %. With an odd number of players, one plays their own previous week (0% if they had none). Everyone plays everyone once before anyone meets again, and nobody plays their own last week two weeks running if it can be avoided; otherwise the pairs are random.
 - H2H pairings for a week are made on its Monday morning by the nightly job, for members who joined before that Monday and have a portfolio value saved for the Sunday before. Someone who joins midweek starts the next week. If a player leaves or is kicked midweek they get no result that week, and their opponent plays their own previous week instead. Rejoining in the same season keeps a player's record. A week with no result (no Sunday snapshot) gives no points, and the reset starts H2H tables afresh and cancels the week in progress.
 
-**Setting it up:** run `supabase-leagues-1.sql` in the SQL Editor after `supabase-pro-1.sql` (and before the reset), then `supabase-leagues-2.sql` (after `supabase-practice-1.sql`) for H2H leagues. Both are safe to run twice; `supabase-schema.sql` includes them. Until `supabase-leagues-2.sql` has run, choosing H2H shows "Only Classic leagues can be created for now." and H2H goes back to "Coming soon".
+**Setting it up:** run `supabase-leagues-1.sql` in the SQL Editor after `supabase-pro-1.sql` (and before the reset), then `supabase-leagues-2.sql` (after `supabase-practice-1.sql`) for H2H leagues. `supabase-schema.sql` includes them. Don't re-run either once `supabase-chat-1.sql` has run, because they would remove the weekly chat posts. Until `supabase-leagues-2.sql` has run, choosing H2H shows "Only Classic leagues can be created for now." and H2H goes back to "Coming soon".
 
 Tests: the database side in `tests/sql/leagues*.test.sql` and `tests/sql/h2h*.test.sql`, and the pages in `tests/browser/leagues.mjs` and `tests/browser/h2h.mjs`.
 
@@ -254,6 +254,22 @@ How it works:
 **Christmas fresh start (one-off):** at Christmas 2026, paste `supabase-season-reset.sql` and then `supabase-achievements-fresh-start.sql` straight after it into the same SQL Editor tab and run them together, once. (A check between the two would pay coins that stay in the new balance while its record is wiped, so it could be paid again.) It clears everything earned before the first season (badges, completed challenges, draws and achievement bell notifications) and sets the launch time to now. Never run it again: later season resets keep badges and earned records.
 
 Tests: the database side in `tests/sql/achievements*.test.sql`, the nightly order in `tests/backup-achievements.test.mjs`, and the section in `tests/browser/achievements.mjs`.
+
+### League chat
+
+Every league has a chat box on its page, for the members to talk. Only current members can read or post. It checks for new messages every 15 seconds while the league page is open.
+
+**Setting it up:** run `supabase-chat-1.sql` once in the Supabase SQL Editor (after `supabase-leagues-1.sql`; safe to run twice, and `supabase-schema.sql` includes it). Until it has run, the chat box stays hidden and nothing else changes. Admin's **Recent chat** tab shows "Run supabase-chat-1.sql to turn on league chat." until then.
+
+**Who can delete a message:** the person who wrote it, the league owner, and you from admin's **Recent chat** tab (the latest 100 messages, with a Delete button on each). A deleted message shows as "Message deleted".
+
+**Limits:** 280 characters, no links, a short list of blocked words, one message every 3 seconds, and 100 a day (UK day).
+
+**Automatic posts:** when a week's results are saved, each league gets one post from PitchMarket: who topped a Classic league, or who beat whom in an H2H league. A week with no result posts nothing.
+
+**Christmas reset:** it keeps chat history. Only scores and portfolios start again.
+
+Tests: the database side in `tests/sql/chat*.test.sql`, and the pages in `tests/browser/chat.mjs` and `tests/browser/admin-chat.mjs`.
 
 ## Backups
 

@@ -186,6 +186,19 @@ tbody tr:last-child td{ border-bottom:none; }
   #plansTable td.no-note{ display:none; }
   #plansTable .revoke-btn{ margin-top:8px; }
 }
+/* ===== Recent chat ===== */
+#chatTable td{ vertical-align:top; }
+#chatTable .chat-body{ overflow-wrap:anywhere; white-space:pre-wrap; }
+#chatTable .chat-gone{ color:var(--steel-dim); font-style:italic; }
+.chat-auto{ display:inline-block; margin-left:6px; padding:1px 6px; border:1px solid var(--border); border-radius:3px; font-size:10.5px; color:var(--steel); text-transform:uppercase; letter-spacing:.05em; }
+@media(max-width:700px){
+  #chatTable, #chatTable tbody, #chatTable tr, #chatTable td{ display:block; }
+  #chatTable thead{ display:none; }
+  #chatTable tr{ padding:12px 14px; border-bottom:1px solid var(--border-soft); }
+  #chatTable td{ padding:3px 0; border:none; font-size:13px; }
+  #chatTable td[data-l]{ display:flex; gap:10px; }
+  #chatTable td[data-l]::before{ content:attr(data-l); width:56px; flex-shrink:0; font-size:10.5px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.05em; padding-top:2px; }
+}
 /* ===== Emails ===== */
 .email-switch{ margin-bottom:16px; }
 .email-news{ margin-bottom:12px; }
@@ -361,6 +374,7 @@ tbody tr:last-child td{ border-bottom:none; }
       <button class="section-tab" data-pane="approvalsPane">Price Approvals<span id="pendingCountBadge" style="display:none;"></span></button>
       <button class="section-tab" data-pane="plansPane">Plans &amp; Payments</button>
       <button class="section-tab" data-pane="emailsPane">Emails</button>
+      <button class="section-tab" data-pane="chatPane">Recent chat</button>
       <button class="section-tab" data-pane="statsPane">Stats</button>
       <button class="section-tab" data-pane="errorsPane">Errors<span id="errorCountBadge" style="display:none;"></span></button>
     </div>
@@ -605,6 +619,23 @@ tbody tr:last-child td{ border-bottom:none; }
       <div id="emailRunsEmpty" class="pay-note"></div>
     </div>
 
+    <!-- ============ RECENT CHAT ============ -->
+    <div class="section-pane" id="chatPane">
+      <div class="bar">
+        <div>
+          <h1 class="display">Recent chat</h1>
+          <div class="desc">The latest 100 league chat messages, newest first (UK time). Delete one that breaks the rules; players then see "Message deleted".</div>
+        </div>
+        <button class="refresh" id="refreshChatBtn">↻ Refresh</button>
+      </div>
+      <div id="chatHint"></div>
+      <div class="plans-wrap"><table id="chatTable">
+        <thead><tr><th>League</th><th>From</th><th>When</th><th>Message</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div id="chatEmpty" class="pay-note"></div>
+    </div>
+
     <!-- ============ ERRORS ============ -->
     <div class="section-pane" id="statsPane">
       <div class="bar">
@@ -736,6 +767,7 @@ async function onAuthed(user){
   loadErrors();
   loadPlans();
   loadEmailOverview();
+  loadRecentChat();
   loadVisitorStats();
 }
 
@@ -1774,6 +1806,50 @@ async function loadEmailOverview(){
   ).join('');
 }
 document.getElementById('refreshEmailsBtn').addEventListener('click', loadEmailOverview);
+
+// ----- Recent chat -----
+// admin_recent_chat / league_chat_delete live in supabase-chat-1.sql.
+function chatMissing(error){
+  return error.code === 'PGRST202' || /could not find the function/i.test(error.message || '');
+}
+async function loadRecentChat(){
+  const hint = document.getElementById('chatHint');
+  const tbody = document.querySelector('#chatTable tbody');
+  const empty = document.getElementById('chatEmpty');
+  const { data, error } = await sb.rpc('admin_recent_chat', { p_limit: 100 });
+  hint.dataset.loaded = '1';
+  if(error){
+    hint.innerHTML = '<div class="event-card email-warn">' + esc(chatMissing(error) ? 'Run supabase-chat-1.sql to turn on league chat.' : "Couldn't load the chat: " + plainRpcError(error)) + '</div>';
+    tbody.innerHTML = '';
+    empty.textContent = '';
+    return;
+  }
+  hint.innerHTML = '';
+  const rows = Array.isArray(data) ? data : [];
+  empty.textContent = rows.length ? '' : 'No chat messages yet.';
+  tbody.innerHTML = rows.map(r=>{
+    const auto = r.name == null;
+    const when = r.created_at ? new Date(r.created_at).toLocaleString(undefined, { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit', timeZone:'Europe/London' }) : '';
+    return '<tr data-id="'+escAttr(r.id)+'">'+
+      '<td data-l="League">'+esc(r.league_name || '')+'</td>'+
+      '<td data-l="From">'+(auto ? 'PitchMarket<span class="chat-auto">auto</span>' : esc(r.name))+'</td>'+
+      '<td data-l="When">'+esc(when)+'</td>'+
+      '<td data-l="Message">'+(r.deleted ? '<span class="chat-gone">Deleted</span>' : '<span class="chat-body">'+esc(r.body)+'</span>')+'</td>'+
+      '<td>'+(r.deleted ? '' : '<button class="revoke-btn chat-del" type="button">Delete</button>')+'</td>'+
+    '</tr>';
+  }).join('');
+}
+document.getElementById('refreshChatBtn').addEventListener('click', loadRecentChat);
+document.getElementById('chatTable').addEventListener('click', async (e)=>{
+  const btn = e.target.closest('.chat-del');
+  if(!btn) return;
+  const tr = btn.closest('tr');
+  if(!confirm('Delete this chat message? Players will see "Message deleted".')) return;
+  btn.disabled = true;
+  const { error } = await sb.rpc('league_chat_delete', { p_message: Number(tr.dataset.id) });
+  if(error){ btn.disabled = false; alert("Couldn't delete: " + plainRpcError(error)); return; }
+  loadRecentChat();
+});
 
 // ================= VISITOR STATS =================
 const ST_REGION = (()=>{ try { return new Intl.DisplayNames(['en-GB'], { type:'region' }); } catch(e){ return null; } })();
