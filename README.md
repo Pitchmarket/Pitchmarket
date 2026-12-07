@@ -40,7 +40,7 @@ The site uses [Supabase](https://supabase.com) for auth and data. The browser us
 
 **Schema:** [`supabase-schema.sql`](supabase-schema.sql) has every table, RLS policy, function and trigger. Browser errors players hit are reported to `client_errors` (at most 5 per visit, repeats counted) and listed in admin under **Errors**. Text edited in admin may use simple formatting (bold, italics, line breaks, links); anything else, including scripts and `javascript:` links, is stripped before it reaches the page. Run it in the SQL Editor of an empty Supabase project to set up your own copy of the backend. When you change the live database, update this file in the same pull request.
 
-**Older migration files:** each `supabase-*.sql` file was run once on the live database when its feature shipped. Once `supabase-bets-1.sql` has run, don't re-run `supabase-ucl-stages.sql`, `supabase-pro-1.sql`, `supabase-names-and-leaderboard.sql`, `supabase-trade-cooldown.sql`, `supabase-price-lag-lock.sql`, `supabase-security-fixes.sql` or `supabase-leagues-1.sql`, even though they say they're safe to run again: each would put back an older version of something a later file changed (notification kinds, `trade()` rules, the leaderboard). `supabase-schema.sql` always has the current version.
+**Older migration files:** each `supabase-*.sql` file was run once on the live database when its feature shipped. Once `supabase-bets-1.sql` has run, don't re-run `supabase-ucl-stages.sql`, `supabase-pro-1.sql`, `supabase-names-and-leaderboard.sql`, `supabase-trade-cooldown.sql`, `supabase-price-lag-lock.sql`, `supabase-security-fixes.sql`, `supabase-leagues-1.sql` or `supabase-leagues-2.sql`, even though they say they're safe to run again: each would put back an older version of something a later file changed (notification kinds, `trade()` rules, the leaderboard). If you re-run `supabase-leagues-2.sql` by mistake, it removes the weekly chat posts: run `supabase-chat-1.sql` again. `supabase-schema.sql` always has the current version.
 
 ## Running locally
 
@@ -259,7 +259,7 @@ Tests: the database side in `tests/sql/achievements*.test.sql`, the nightly orde
 
 Every league has a chat box on its page, for the members to talk. Only current members can read or post. It checks for new messages every 15 seconds while the league page is open.
 
-**Setting it up:** run `supabase-chat-1.sql` once in the Supabase SQL Editor (after `supabase-leagues-2.sql`; safe to run twice, and `supabase-schema.sql` includes it). Until it has run, the chat box stays hidden and nothing else changes. Admin's **Recent chat** tab shows "Run supabase-chat-1.sql to turn on league chat." until then.
+**Setting it up:** run `supabase-chat-1.sql` once in the Supabase SQL Editor (after `supabase-leagues-2.sql`; safe to run twice, and `supabase-schema.sql` includes it). The site update and the SQL can go live in either order. Until it has run, the chat box stays hidden and nothing else changes. Admin's **Recent chat** tab shows "Run supabase-chat-1.sql to turn on league chat." until then.
 
 **Who can delete a message:** the person who wrote it, the league owner, and you from admin's **Recent chat** tab (the latest 100 messages, with a Delete button on each). A deleted message shows as "Message deleted".
 

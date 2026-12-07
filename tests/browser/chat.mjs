@@ -318,6 +318,72 @@ const setVisible = (page, visible) => page.evaluate((v) => {
   }, /status of 404/);
 }
 
+// 3b. Deletes by other people: polls ask only for newer ids, so every 4th
+// poll (about a minute) and coming back to the tab fetch the latest 50 again.
+{
+  const log = [];
+  let gone = false;
+  await run('full fetch', { routes: routes(log, {
+    'rpc/league_chat': (b) => chatReply(MSGS.map((m) => (gone && m.id === 6 ? { ...m, deleted: true, body: '' } : m))),
+  }) }, async (page) => {
+    await openLeague(page, 1);
+    await page.waitForSelector('.lg-chat-row[data-id="6"]', { timeout: 8000 });
+    await settle();
+    gone = true;
+    await page.fill('#lgChatInput', 'my draft');
+    for (let i = 1; i <= 3; i++) {
+      const n = calls(log, 'league_chat').length;
+      await page.clock.runFor(15000);
+      await until(() => calls(log, 'league_chat').length === n + 1, 'poll ' + i);
+      assert.ok(calls(log, 'league_chat').at(-1).body.p_after != null, 'poll ' + i + ' asks for newer ids only');
+    }
+    assert.ok(!(await page.textContent('.lg-chat-row[data-id="6"]')).includes('Message deleted'), 'not seen yet');
+    const n = calls(log, 'league_chat').length;
+    await page.clock.runFor(15000);
+    await until(() => calls(log, 'league_chat').length === n + 1, 'poll 4');
+    assert.deepEqual(calls(log, 'league_chat').at(-1).body, { p_league: 1 }, 'the 4th poll is a full fetch');
+    await page.waitForFunction(() => /Message deleted/.test(document.querySelector('.lg-chat-row[data-id="6"]')?.textContent || ''), null, { timeout: 8000 });
+    assert.equal(await page.inputValue('#lgChatInput'), 'my draft', 'draft kept');
+    // The count starts again: the next poll is a p_after one.
+    const m = calls(log, 'league_chat').length;
+    await page.clock.runFor(15000);
+    await until(() => calls(log, 'league_chat').length === m + 1, 'poll 5');
+    assert.ok(calls(log, 'league_chat').at(-1).body.p_after != null, 'back to newer ids only');
+    // Coming back to the tab: a full fetch.
+    await setVisible(page, false);
+    await setVisible(page, true);
+    await until(() => calls(log, 'league_chat').length === m + 2, 'fetch on becoming visible');
+    assert.deepEqual(calls(log, 'league_chat').at(-1).body, { p_league: 1 }, 'full fetch on becoming visible');
+  });
+}
+
+// 3c. The league view fails to load ("Try again"): no chat card, so no
+// polling; Try again loads it and polling starts.
+{
+  const log = [];
+  let fail = true;
+  await run('view failed', { routes: routes(log, {
+    'rpc/league_detail': (b) => (fail ? refused('Nope.') : detail(b.p_league)),
+  }) }, async (page) => {
+    await page.click('#lbTabLeagues');
+    await page.waitForSelector('.lg-item[data-league="1"]', { timeout: 8000 });
+    await page.click('.lg-item[data-league="1"]');
+    await page.waitForSelector('#lgViewRetry', { timeout: 8000 });
+    await settle();
+    const n = calls(log, 'league_chat').length;
+    await page.clock.runFor(60000);
+    await settle();
+    assert.equal(calls(log, 'league_chat').length, n, 'no polls behind a failed view');
+    assert.equal(await page.locator('#lgChat').count(), 0, 'no chat card');
+    fail = false;
+    await page.click('#lgViewRetry');
+    await page.waitForSelector('#lgChatList .lg-chat-row', { timeout: 8000 });
+    const m = calls(log, 'league_chat').length;
+    await page.clock.runFor(15000);
+    await until(() => calls(log, 'league_chat').length === m + 1, 'polling restarted');
+  }, /status of 400/);
+}
+
 // 4. Phones: long automatic posts and unbroken words wrap; nothing wider
 // than the screen.
 const wide = (page) => page.evaluate(() => [...document.querySelectorAll('body *')].filter((el) => {

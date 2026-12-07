@@ -4632,8 +4632,7 @@ function lgOpen(id){
   lgRenderView();
   const tabs = document.querySelector('.lb-tabs');
   if(tabs.getBoundingClientRect().top < 0) tabs.scrollIntoView();
-  lgLoadView();
-  lgChatWake();
+  lgLoadView();   // the chat starts polling once the view has loaded (lgRenderView)
 }
 function lgClose(note){
   lgChatStop();
@@ -4682,6 +4681,7 @@ function lgRenderView(){
   const chatFocus = lgChatFocus();
   const back = '<button type="button" class="lg-back" id="lgBack">← My leagues</button>';
   if(!lgData){
+    lgChatSleep();   // no league view, no chat card: don't poll behind it
     view.innerHTML = back + (lgViewError
       ? '<div class="lg-empty">'+escapeHtml(lgViewError)+' <button type="button" class="lg-btn ghost small" id="lgViewRetry">Try again</button></div>'
       : '<div class="lg-empty">Loading the league…</div>');
@@ -4715,6 +4715,7 @@ function lgRenderView(){
     '</div>'+
     lgChatHtml();
   lgChatMounted(chatFocus);
+  if(!lgChatTimer) lgChatWake();   // the view has loaded: (re)start the chat polling
 }
 function lgTableHtml(rows, L){
   if(rows === null) return '<p class="lg-note">Couldn\'t load the table. Try again later.</p>';
@@ -4934,15 +4935,18 @@ function lgChatSleep(){
 // Polls only while the open league's chat is on screen and can be read.
 function lgChatOnScreen(){
   const c = lgChat;
-  return !!(c && sb && lgUid() && lgTabOpen && c.league === lgOpenId && document.visibilityState === 'visible' &&
+  return !!(c && sb && lgUid() && lgData && lgTabOpen && c.league === lgOpenId && document.visibilityState === 'visible' &&
     (c.state === 'loading' || c.state === 'ok' || c.state === 'error'));
 }
-// Fetch now, then every 15 s (one timer, never two).
+// Fetch the latest 50 now (so deletes made while away show), then poll every
+// 15 s (one timer, never two). Every 4th poll is a full fetch too (about once
+// a minute), so other players' deletes show; the others only ask for newer ids.
 function lgChatWake(){
   lgChatSleep();
   if(!lgChatOnScreen()) return;
-  lgChatFetch();
-  lgChatTimer = setInterval(()=>lgChatFetch(), LG_CHAT_POLL_MS);
+  let polls = 0;
+  lgChatFetch('full');
+  lgChatTimer = setInterval(()=>lgChatFetch(++polls % 4 === 0 ? 'full' : undefined), LG_CHAT_POLL_MS);
 }
 // Closing the league, another league, signing out: forget this chat.
 function lgChatStop(){
@@ -4959,7 +4963,7 @@ function lgChatEnd(state){
 }
 // mode: undefined (a poll: newer messages, skipped if a fetch is running),
 // 'new' (after sending: newer messages, waits for a running fetch),
-// 'full' (after a delete: the latest 50 again).
+// 'full' (after a delete, on coming back, every 4th poll: the latest 50 again).
 async function lgChatFetch(mode){
   const c = lgChat;
   if(!c || !sb || !(c.state === 'loading' || c.state === 'ok' || c.state === 'error')) return;
