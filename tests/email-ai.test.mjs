@@ -130,6 +130,13 @@ test('buildPrompt has the voice, sample and JSON shape, and no emails or ids', (
   assert.ok(buildPrompt('preview', items).includes('preview'));
 });
 
+test('buildPrompt tells the AI not to repeat the list, the subject or Kickabout', () => {
+  const prompt = buildPrompt('preview', [item(0)]);
+  assert.match(prompt, /do not repeat that list/);
+  assert.match(prompt, /subject and the intro must not say the same thing/);
+  assert.match(prompt, /Kickabout .* only mention it when it is the player's only news/);
+});
+
 test('a good batch of 3 returns 3 results', async () => {
   const items = [item(0), item(1), item(2)];
   const call = async () => JSON.stringify([good(0), good(1), good(2)]);
