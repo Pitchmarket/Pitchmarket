@@ -4425,6 +4425,7 @@ let lgChatSeq = 0;        // replies for an older chat (or player) are ignored
 let lgChatTimer = null;   // the one poll timer
 const LG_CHAT_POLL_MS = 15000;
 const LG_CHAT_MAX = 280;
+const LG_CHAT_HOLD = 200;  // messages kept on the page; older ones are dropped
 // Must match supabase-leagues-1.sql's create_league message word for word.
 const LG_H2H_SOON = 'Only Classic leagues can be created for now.';
 
@@ -4867,7 +4868,8 @@ function lgChatRowHtml(m){
   const time = '<time class="lg-chat-time" datetime="'+escapeHtml(m.created_at)+'">'+escapeHtml(lgChatTime(m.created_at))+'</time>';
   const id = escapeHtml(m.id);
   if(m.kind === 'system')
-    return '<li class="lg-chat-row sys" data-id="'+id+'">'+(m.deleted ? '<span class="lg-chat-body gone">Message deleted</span>' : escapeHtml(m.body))+time+'</li>';
+    return '<li class="lg-chat-row sys" data-id="'+id+'">'+(m.deleted ? '<span class="lg-chat-body gone">Message deleted</span>' : escapeHtml(m.body))+time+
+      (m.can_delete && !m.deleted ? '<button type="button" class="lg-chat-del" data-id="'+id+'" aria-label="Delete this message">Delete</button>' : '')+'</li>';
   return '<li class="lg-chat-row'+(m.is_me ? ' me' : '')+'" data-id="'+id+'">'+
     '<div class="lg-chat-meta"><span class="lg-chat-name">'+escapeHtml(m.name || 'Trader')+'</span>'+time+
       (m.can_delete && !m.deleted ? '<button type="button" class="lg-chat-del" data-id="'+id+'" aria-label="Delete this message">Delete</button>' : '')+'</div>'+
@@ -4995,12 +4997,23 @@ async function lgChatFetch(mode){
     } else {
       const fresh = got.filter((m)=>Number(m.id) > c.newest);
       if(fresh.length){
-        c.msgs = c.msgs.concat(fresh);
+        const had = c.msgs.length;
+        const all = c.msgs.concat(fresh);
+        const drop = Math.max(0, all.length - LG_CHAT_HOLD);   // oldest first
+        c.msgs = all.slice(drop);
         c.newest = newest(fresh);
         const list = document.getElementById('lgChatList');
         if(list){
-          if(c.msgs.length === fresh.length) list.innerHTML = lgChatListHtml(c);
-          else list.insertAdjacentHTML('beforeend', fresh.map(lgChatRowHtml).join(''));
+          if(drop >= had) list.innerHTML = lgChatListHtml(c);
+          else {
+            if(drop){
+              // Drop the oldest rows without moving what the player is reading.
+              const anchor = list.children[drop], top = anchor.getBoundingClientRect().top;
+              for(let i = 0; i < drop; i++) list.firstElementChild.remove();
+              list.scrollTop += anchor.getBoundingClientRect().top - top;
+            }
+            list.insertAdjacentHTML('beforeend', fresh.map(lgChatRowHtml).join(''));
+          }
           if(c.stick) list.scrollTop = list.scrollHeight;
         }
       }

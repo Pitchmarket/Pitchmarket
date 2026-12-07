@@ -29,7 +29,7 @@ const TABLE = [{ rank: 1, member_id: 11, display_name: 'Fan', tier: 'pro', pct: 
 const NOW = '2026-11-30T12:00:00Z';
 const msg = (id, over) => ({ id, kind: 'user', name: 'Sam', is_me: false, can_delete: false, deleted: false, body: 'Hi', created_at: '2026-11-30T09:05:00Z', ...over });
 const MSGS = [
-  msg(5, { kind: 'system', name: null, body: 'Week ending 29 Nov: Sam topped the league with +3.2%.', created_at: '2026-11-30T03:00:00Z' }),
+  msg(5, { kind: 'system', name: null, can_delete: true, body: 'Week ending 29 Nov: Sam topped the league with +3.2%.', created_at: '2026-11-30T03:00:00Z' }),
   msg(6, { name: '<b>Bold</b>', can_delete: true, body: '<img src=x onerror=alert(1)> &amp; co', created_at: '2026-11-28T18:30:00Z' }),
   msg(7, { name: 'Sam', deleted: true, body: null, created_at: '2026-11-29T23:30:00Z' }),
   msg(8, { name: 'Fan', is_me: true, can_delete: true, body: 'Morning all', created_at: '2026-11-30T09:05:00Z' }),
@@ -111,7 +111,7 @@ const setVisible = (page, visible) => page.evaluate((v) => {
     const rows = await page.$$eval('#lgChatList .lg-chat-row', (els) => els.map((li) =>
       [...li.childNodes].flatMap((n) => n.nodeType === 3 ? [n] : n.matches('.lg-chat-meta') ? [...n.childNodes] : [n]).map((n) => n.textContent.trim()).join(' ')));
     assert.deepEqual(rows, [
-      'Week ending 29 Nov: Sam topped the league with +3.2%. 03:00',
+      'Week ending 29 Nov: Sam topped the league with +3.2%. 03:00 Delete',
       '<b>Bold</b> Sat 18:30 Delete <img src=x onerror=alert(1)> &amp; co',
       'Sam Sun 23:30 Message deleted',
       'Fan 09:05 Delete Morning all',
@@ -123,7 +123,8 @@ const setVisible = (page, visible) => page.evaluate((v) => {
     assert.equal(await page.locator('.lg-chat-row[data-id="8"].me').count(), 1);
     const sysAlign = await page.$eval('.lg-chat-row.sys', (el) => getComputedStyle(el).textAlign);
     assert.equal(sysAlign, 'center', 'system note centred');
-    assert.equal(await page.locator('.lg-chat-del').count(), 2, 'Delete only where can_delete');
+    assert.equal(await page.locator('.lg-chat-del').count(), 3, 'Delete only where can_delete');
+    assert.equal(await page.locator('.lg-chat-row.sys .lg-chat-del').count(), 1, 'Delete on an automatic post (owner)');
     assert.equal(await page.locator('.lg-chat-row[data-id="7"] .lg-chat-del').count(), 0, 'no Delete on a deleted message');
     assert.equal(await page.textContent('#lgChatCount'), '0 / 280');
 
@@ -228,6 +229,33 @@ const setVisible = (page, visible) => page.evaluate((v) => {
     assert.ok(calls(log, 'league_chat').slice(n).every((c) => c.body.p_league === 2), 'only league 2 asked for');
     assert.equal(calls(log, 'league_chat').length, n + 2, 'one load and one poll');
   }, /status of 400/);
+}
+
+// 1b. At most 200 messages are kept: polling drops the oldest.
+{
+  const log = [];
+  const many = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => msg(from + i, { body: 'm' + (from + i) }));
+  await run('200 kept', { routes: routes(log, {
+    'rpc/league_chat': (b) => chatReply(b.p_after == null ? many(1, 50) : b.p_after === 50 ? many(51, 250) : many(251, 260)),
+  }) }, async (page) => {
+    await openLeague(page, 1);
+    await page.waitForSelector('.lg-chat-row[data-id="50"]', { timeout: 8000 });
+    const ids = () => page.$$eval('#lgChatList .lg-chat-row', (els) => els.map((e) => Number(e.dataset.id)));
+    await page.clock.runFor(15000);
+    await page.waitForSelector('.lg-chat-row[data-id="250"]', { timeout: 8000 });
+    let got = await ids();
+    assert.equal(got.length, 200, 'trimmed to 200');
+    assert.deepEqual([got[0], got.at(-1)], [51, 250]);
+    await page.clock.runFor(15000);
+    await page.waitForSelector('.lg-chat-row[data-id="260"]', { timeout: 8000 });
+    got = await ids();
+    assert.equal(got.length, 200, 'still 200');
+    assert.deepEqual([got[0], got.at(-1)], [61, 260]);
+    assert.equal(await page.evaluate(() => lgChat.msgs.length), 200, '200 held');
+    assert.deepEqual(calls(log, 'league_chat').at(-1).body, { p_league: 1, p_after: 250 });
+    await page.evaluate(() => lgRenderView());
+    assert.equal((await ids()).length, 200, 'a re-render draws the same 200');
+  });
 }
 
 // 2. Kicked while the page is open: the next poll says "Not in this
