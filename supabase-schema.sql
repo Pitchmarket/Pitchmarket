@@ -6296,7 +6296,8 @@ grant execute on function public.my_achievements() to authenticated;
 -- ---------- When each snapshot was taken ----------
 
 -- The time each snapshot's value was read, so a bonus coin can be placed
--- before or after it exactly. Set on insert (the default) and again each
+-- before or after it. A coin paid while a snapshot is being taken can move
+-- to the next or previous week, but is never counted twice. Set on insert (the default) and again each
 -- time take_portfolio_snapshots re-reads the same trading day (the trigger
 -- below; an update that sets taken_at itself keeps that). Snapshots saved
 -- before this column existed have none.
@@ -6340,7 +6341,9 @@ create trigger portfolio_snapshot_taken_at
 -- A bonus counts in week W when it landed after the week-start snapshot
 -- (day W-7) was read and no later than the week-end snapshot (day W) was
 -- read: the window (start taken_at, end taken_at]. Consecutive weeks share
--- the snapshot between them, so each coin falls in at most one week. A
+-- the snapshot between them, so each coin falls in at most one week (a coin
+-- paid while the snapshot is being taken can move to the next or previous
+-- week, but is never counted twice). A
 -- snapshot with no taken_at (saved before it was recorded) is treated as
 -- read as late as it could have been for a start (D+1 06:00 UK) and as
 -- early as it could have been for an end (D 06:00 UK): a coin in that
