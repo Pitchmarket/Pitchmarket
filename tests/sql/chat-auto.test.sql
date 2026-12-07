@@ -95,8 +95,8 @@ where league_id = (select id from l where k = 'K') and user_id = pg_temp.u(2);
 --   Dee v Sam   -> Sam (away) wins
 --   Ann v Bob   -> draw
 --   Cy v past self (a bye)             -> left out
---   Gus v Hal, both left Wednesday     -> no scores, left out
---   Ivy v Jo, Jo left Wednesday        -> Ivy beats her own last week (0%)
+--   Gus v Hal, both left Wednesday     -> no result, left out
+--   Ivy v Jo, Jo left Wednesday        -> no result for Jo, left out
 -- Its fixtures for the void week to 7 Dec become void.
 select pg_temp.league('H', 'h2h', array[5, 1, 2, 3, 4, 9, 10, 7, 8]);
 update public.league_members set left_at = pg_temp.uk('2025-12-10 10:00')
@@ -122,7 +122,7 @@ do $$ begin
     'a late joiner does not count, and a negative score: ' || pg_temp.posts('N')::text;
   assert pg_temp.posts('S') = '{}', 'a league with one member gets no post';
   assert pg_temp.posts('K') = '{}', 'a league with one current member (one kicked) gets no post';
-  assert pg_temp.posts('H') = array['Week ending 14 Dec results: Sam beat Dee, Ann drew with Bob, Ivy beat Jo.'],
+  assert pg_temp.posts('H') = array['Week ending 14 Dec results: Sam beat Dee, Ann drew with Bob.'],
     'H2H post: ' || pg_temp.posts('H')::text;
   assert (select count(*) from public.league_messages g join l on l.id = g.league_id) = 5,
     'nothing for the void week: five posts in all';

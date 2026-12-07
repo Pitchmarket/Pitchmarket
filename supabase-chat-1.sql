@@ -83,13 +83,16 @@ revoke all on public.chat_week_posts_done from anon, authenticated;
 
 -- ---------- Text check (not callable by players) ----------
 
--- A message with non-breaking spaces made plain spaces, zero-width
--- characters and control characters (newlines, tabs, ...) removed and
--- spaces trimmed, or an error if it isn't 1–280 characters, looks like a
--- link (http, www. or a letter, a dot and a common web address ending such
--- as .com, .bet or .co.uk) or has a blocked word. Words are matched whole
--- and in any case, so "Scunthorpe" passes, and so do numbers like 5.8%,
--- 2.1 or 3.co. The blocked list is kept short: slurs and the strongest
+-- A message with non-breaking spaces made plain spaces, invisible
+-- characters (zero-width, soft hyphens, text-direction marks) and control
+-- characters (newlines, tabs, ...) removed and spaces trimmed, or an error
+-- if it isn't 1–280 characters, looks like a link or has a blocked word.
+-- A link is http, www., or a name and a common web address ending such as
+-- .com, .bet or .co.uk, where the name has a letter (bet365.com) or the
+-- ending has 3 or more letters (888.com, 247.bet). So a number before a
+-- 2-letter ending isn't a link: 3.co and 2.de pass, as do 5.8% and 2.1.
+-- Words are matched whole and in any case, so "Scunthorpe" passes. The
+-- blocked list is kept short: slurs and the strongest
 -- swears (mild words like "damn" and "crap" are fine, and so are words
 -- with innocent meanings).
 create or replace function public.chat_text_ok(p_body text)
@@ -103,15 +106,17 @@ declare
   v_body text := regexp_replace(
                    regexp_replace(
                      regexp_replace(translate(coalesce(p_body, ''), chr(160), ' '),
-                                    '[\u200B-\u200D\u2060\uFEFF]', '', 'g'),
+                                    '[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]', '', 'g'),
                      '[[:cntrl:]]', '', 'g'),
                    '^[[:space:]]+|[[:space:]]+$', '', 'g');
 begin
   if char_length(v_body) not between 1 and 280 then
     raise exception 'Messages are 1–280 characters.';
   end if;
-  if v_body ~* ('\mhttps?\M|\mwww\.|[[:alpha:]]\.(com|net|org|co|uk|io|ly|gg|me|app|xyz|info'
-                '|tv|bet|de|fr|eu|ai|to|ru|biz|shop|live|site|online)\M') then
+  if v_body ~* ('\mhttps?\M|\mwww\.'
+                '|[[:alpha:]][[:alnum:]-]*\.(com|net|org|co|uk|io|ly|gg|me|app|xyz|info'
+                '|tv|bet|de|fr|eu|ai|to|ru|biz|shop|live|site|online)\M'
+                '|[[:digit:]]\.(com|net|org|app|xyz|info|bet|biz|shop|live|site|online)\M') then
     raise exception 'Links aren''t allowed in league chat.';
   end if;
   if v_body ~* ('\m(fuck\w*|motherfuck\w*|cunts?|twats?|nigg(er|a)s?|faggots?|retards?|spastics?|spazz?'
@@ -261,7 +266,7 @@ $function$;
 -- (ties share it: "Ann and Bob", "Ann, Bob and Cy"). H2H: "Week ending
 -- 14 Dec results: Sam beat Dee, Ann drew with Bob.", the week's scored
 -- matches by their points, leaving out past-self matches and matches where
--- neither side was still in the league. Nothing for a league with nothing
+-- either side was no longer in the league (no result for them). Nothing for a league with nothing
 -- to say, a void week or a week not closed. Each league's week is posted
 -- at most once (chat_week_posts_done). close_matchweeks calls it for each
 -- week it closes.
@@ -293,9 +298,7 @@ begin
   loop
     v_body := null;
     if v_league.type = 'h2h' then
-      -- d: above 0 the home side won, below 0 the away side, 0 a draw. A
-      -- side no longer in the league has no points; the other side's
-      -- points (against their own last week) decide it.
+      -- d: above 0 the home side won, below 0 the away side, 0 a draw.
       select 'Week ending ' || to_char(p_week, 'FMDD Mon') || ' results: '
              || string_agg(case when x.d > 0 then x.home || ' beat ' || x.away
                                 when x.d < 0 then x.away || ' beat ' || x.home
@@ -303,13 +306,13 @@ begin
              || '.'
       into v_body
       from (select f.id, coalesce(ph.display_name, 'Trader') as home, coalesce(pa.display_name, 'Trader') as away,
-                   coalesce(f.home_points - f.away_points, f.home_points - 1, 1 - f.away_points) as d
+                   f.home_points - f.away_points as d
             from h2h_fixtures f
             left join profiles ph on ph.id = f.home_user
             left join profiles pa on pa.id = f.away_user
             where f.league_id = v_league.id and f.week_end = p_week and f.season_start = v_week.season_start
               and f.status = 'scored' and f.away_user is not null
-              and (f.home_pct is not null or f.away_pct is not null)) x;
+              and f.home_points is not null and f.away_points is not null) x;
     else
       select array_agg(s.name order by s.name), max(s.pct)
       into v_names, v_pct
