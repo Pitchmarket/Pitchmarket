@@ -3044,7 +3044,9 @@ $function$;
 -- missed, a late Monday run voids that week. A week counts if its previous
 -- Sunday is on or after the season start date; it's scored if both its
 -- Sunday and the previous Sunday have snapshots, otherwise void. Each week
--- it closes, it then scores that week's H2H fixtures (h2h_score_week).
+-- it closes, it then scores that week's H2H fixtures (h2h_score_week) and
+-- writes the week's automatic league chat posts (chat_week_posts; a
+-- failure there is only logged, so it never undoes the scoring).
 -- After closing, it makes the current week's H2H pairings
 -- (h2h_make_pairings): the backup calls this only after the night's
 -- snapshots are saved, which the pairings need. Does nothing before a
@@ -3102,6 +3104,11 @@ begin
       insert into matchweeks (week_end, season_start, status) values (v_week, v_start, 'void');
     end if;
     perform h2h_score_week(v_week);
+    begin
+      perform chat_week_posts(v_week);
+    exception when others then
+      raise warning 'Chat posts failed: %', sqlerrm;
+    end;
     v_closed := v_closed + 1;
   end loop;
   -- Pairing is isolated: a fault in it must not roll back the Classic
@@ -4017,15 +4024,27 @@ alter table public.league_chat_reads enable row level security;
 revoke all on public.league_messages, public.league_chat_reads from anon, authenticated;
 revoke all on sequence public.league_messages_id_seq from anon, authenticated;
 
+-- Which league weeks have had their automatic post (chat_week_posts), so
+-- each is posted at most once.
+create table if not exists public.chat_week_posts_done (
+  league_id  bigint references public.leagues(id) on delete cascade,
+  week_end   date,
+  primary key (league_id, week_end)
+);
+alter table public.chat_week_posts_done enable row level security;
+revoke all on public.chat_week_posts_done from anon, authenticated;
+
 -- ---------- Text check (not callable by players) ----------
 
--- A message with control characters (newlines, tabs, ...) removed and
+-- A message with non-breaking spaces made plain spaces, zero-width
+-- characters and control characters (newlines, tabs, ...) removed and
 -- spaces trimmed, or an error if it isn't 1–280 characters, looks like a
--- link (http, www. or a word ending in a common web address ending such as
--- .com or .co.uk) or has a blocked word. Words are matched whole and in
--- any case, so "Scunthorpe" passes, and so do numbers like 5.8% or 2.1.
--- The blocked list is kept short: slurs and the strongest swears (mild
--- words like "damn" and "crap" are fine).
+-- link (http, www. or a letter, a dot and a common web address ending such
+-- as .com, .bet or .co.uk) or has a blocked word. Words are matched whole
+-- and in any case, so "Scunthorpe" passes, and so do numbers like 5.8%,
+-- 2.1 or 3.co. The blocked list is kept short: slurs and the strongest
+-- swears (mild words like "damn" and "crap" are fine, and so are words
+-- with innocent meanings).
 create or replace function public.chat_text_ok(p_body text)
  returns text
  language plpgsql
@@ -4034,17 +4053,22 @@ create or replace function public.chat_text_ok(p_body text)
  set search_path = public
 as $function$
 declare
-  v_body text := regexp_replace(regexp_replace(coalesce(p_body, ''), '[[:cntrl:]]', '', 'g'),
-                                '^[[:space:]]+|[[:space:]]+$', '', 'g');
+  v_body text := regexp_replace(
+                   regexp_replace(
+                     regexp_replace(translate(coalesce(p_body, ''), chr(160), ' '),
+                                    '[\u200B-\u200D\u2060\uFEFF]', '', 'g'),
+                     '[[:cntrl:]]', '', 'g'),
+                   '^[[:space:]]+|[[:space:]]+$', '', 'g');
 begin
   if char_length(v_body) not between 1 and 280 then
     raise exception 'Messages are 1–280 characters.';
   end if;
-  if v_body ~* '\mhttps?\M|\mwww\.|[[:alnum:]]\.(com|net|org|co|uk|io|ly|gg|me|app|xyz|info)\M' then
+  if v_body ~* ('\mhttps?\M|\mwww\.|[[:alpha:]]\.(com|net|org|co|uk|io|ly|gg|me|app|xyz|info'
+                '|tv|bet|de|fr|eu|ai|to|ru|biz|shop|live|site|online)\M') then
     raise exception 'Links aren''t allowed in league chat.';
   end if;
   if v_body ~* ('\m(fuck\w*|motherfuck\w*|cunts?|twats?|nigg(er|a)s?|faggots?|retards?|spastics?|spazz?'
-                '|pakis?|kikes?|spics?|wogs?|gooks?|coons?|trann(y|ies))\M') then
+                '|pakis?|kikes?|wogs?|gooks?|trann(y|ies))\M') then
     raise exception 'Please keep it friendly.';
   end if;
   return v_body;
@@ -4181,6 +4205,138 @@ begin
 end;
 $function$;
 
+-- ---------- Automatic posts (not callable by players) ----------
+
+-- Posts a closed, scored week's result into the chat of every league with
+-- 2 or more current members, and returns how many posts it wrote. Classic:
+-- "Week ending 14 Dec: Sam topped the league with +6.2%.", the top week
+-- score among the members who count that week, as league_player_of_week
+-- (ties share it: "Ann and Bob", "Ann, Bob and Cy"). H2H: "Week ending
+-- 14 Dec results: Sam beat Dee, Ann drew with Bob.", the week's scored
+-- matches by their points, leaving out past-self matches and matches where
+-- neither side was still in the league. Nothing for a league with nothing
+-- to say, a void week or a week not closed. Each league's week is posted
+-- at most once (chat_week_posts_done). close_matchweeks calls it for each
+-- week it closes.
+create or replace function public.chat_week_posts(p_week date)
+ returns integer
+ language plpgsql
+ volatile
+ security definer
+ set search_path = public
+as $function$
+declare
+  v_week matchweeks;
+  v_monday timestamptz := ((p_week - 6) + time '00:00') at time zone 'Europe/London';
+  v_end timestamptz := (p_week + time '23:59:59.999') at time zone 'Europe/London';
+  v_league leagues;
+  v_names text[];
+  v_n integer;
+  v_pct numeric;
+  v_body text;
+  v_posted integer := 0;
+begin
+  select * into v_week from matchweeks where week_end = p_week;
+  if not found or v_week.status <> 'scored' then return 0; end if;
+  for v_league in
+    select l.* from leagues l
+    where (select count(*) from league_members m
+           where m.league_id = l.id and m.left_at is null and not m.kicked) >= 2
+    order by l.id
+  loop
+    v_body := null;
+    if v_league.type = 'h2h' then
+      -- d: above 0 the home side won, below 0 the away side, 0 a draw. A
+      -- side no longer in the league has no points; the other side's
+      -- points (against their own last week) decide it.
+      select 'Week ending ' || to_char(p_week, 'FMDD Mon') || ' results: '
+             || string_agg(case when x.d > 0 then x.home || ' beat ' || x.away
+                                when x.d < 0 then x.away || ' beat ' || x.home
+                                else x.home || ' drew with ' || x.away end, ', ' order by x.id)
+             || '.'
+      into v_body
+      from (select f.id, coalesce(ph.display_name, 'Trader') as home, coalesce(pa.display_name, 'Trader') as away,
+                   coalesce(f.home_points - f.away_points, f.home_points - 1, 1 - f.away_points) as d
+            from h2h_fixtures f
+            left join profiles ph on ph.id = f.home_user
+            left join profiles pa on pa.id = f.away_user
+            where f.league_id = v_league.id and f.week_end = p_week and f.season_start = v_week.season_start
+              and f.status = 'scored' and f.away_user is not null
+              and (f.home_pct is not null or f.away_pct is not null)) x;
+    else
+      select array_agg(s.name order by s.name), max(s.pct)
+      into v_names, v_pct
+      from (select coalesce(p.display_name, 'Trader') as name, sc.pct,
+                   rank() over (order by sc.pct desc) as r
+            from player_week_scores sc
+            join league_members m on m.league_id = v_league.id and m.user_id = sc.user_id
+              and m.joined_at < v_monday and (m.left_at is null or m.left_at > v_end)
+            left join profiles p on p.id = m.user_id
+            where sc.week_end = p_week) s
+      where s.r = 1;
+      v_n := cardinality(v_names);
+      if v_n > 0 then
+        v_body := 'Week ending ' || to_char(p_week, 'FMDD Mon') || ': '
+                  || case when v_n = 1 then v_names[1]
+                          else array_to_string(v_names[1:v_n - 1], ', ') || ' and ' || v_names[v_n] end
+                  || ' topped the league with '
+                  || case when round(v_pct, 1) < 0 then '-' else '+' end
+                  || to_char(abs(round(v_pct, 1)), 'FM999999990.0') || '%.';
+      end if;
+    end if;
+    if v_body is not null then
+      insert into chat_week_posts_done (league_id, week_end) values (v_league.id, p_week)
+      on conflict do nothing;
+      if found then
+        insert into league_messages (league_id, user_id, kind, body)
+        values (v_league.id, null, 'system', v_body);
+        v_posted := v_posted + 1;
+      end if;
+    end if;
+  end loop;
+  return v_posted;
+end;
+$function$;
+
+-- ---------- Admin ----------
+
+-- For admin: the latest p_limit messages (1 to 500, default 100) across all
+-- leagues, newest first, each with its league's name and the author's
+-- display name (null for automatic posts). A deleted message comes back
+-- with deleted true and no body.
+create or replace function public.admin_recent_chat(p_limit integer default 100)
+ returns jsonb
+ language plpgsql
+ stable
+ security definer
+ set search_path = public
+as $function$
+begin
+  if not is_admin() then
+    raise exception 'Not authorized';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'id', x.id,
+             'league_name', x.league_name,
+             'name', x.name,
+             'body', x.body,
+             'deleted', x.deleted,
+             'created_at', x.created_at)
+           order by x.id desc), '[]'::jsonb)
+    from (select g.id, l.name as league_name,
+                 case when g.kind = 'user' then coalesce(p.display_name, 'Trader') end as name,
+                 case when g.deleted_at is null then g.body end as body,
+                 g.deleted_at is not null as deleted,
+                 g.created_at
+          from league_messages g
+          join leagues l on l.id = g.league_id
+          left join profiles p on p.id = g.user_id
+          order by g.id desc
+          limit least(greatest(coalesce(p_limit, 100), 1), 500)) x);
+end;
+$function$;
+
 -- ---------- Who can call what ----------
 
 revoke execute on function public.chat_text_ok(text) from public, anon, authenticated;
@@ -4190,6 +4346,11 @@ revoke execute on function public.league_chat_delete(bigint) from public, anon, 
 grant execute on function public.league_chat(bigint, bigint) to authenticated;
 grant execute on function public.league_chat_send(bigint, text) to authenticated;
 grant execute on function public.league_chat_delete(bigint) to authenticated;
+revoke execute on function public.chat_week_posts(date) from public, anon, authenticated;
+revoke execute on function public.admin_recent_chat(integer) from public, anon, authenticated;
+grant execute on function public.admin_recent_chat(integer) to authenticated;
+revoke execute on function public.close_matchweeks(timestamptz) from public, anon, authenticated;
+grant execute on function public.close_matchweeks(timestamptz) to service_role;
 
 -- ===================================================================
 -- Weekly emails (supabase-emails-1.sql): each player's yes/no to the

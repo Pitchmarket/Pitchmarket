@@ -200,6 +200,26 @@ do $$ declare e text; t text; begin
     e := pg_temp.err(format('select public.chat_text_ok(%L)', t));
     assert e = 'Please keep it friendly.', 'blocked "' || t || '": ' || e;
   end loop;
+  -- Invisible characters: a non-breaking space counts as a space and
+  -- zero-width characters are removed, before trimming.
+  assert public.chat_text_ok(E' hi there​﻿ ') = 'hi there',
+    'non-breaking spaces are spaces, zero-width characters removed';
+  e := pg_temp.err(format('select public.chat_text_ok(%L)', E' ​‌‍⁠﻿ '));
+  assert e = 'Messages are 1–280 characters.', 'invisible characters only: ' || e;
+  e := pg_temp.err(format('select public.chat_text_ok(%L)', E'fu​ck off'));
+  assert e = 'Please keep it friendly.', 'zero-width space inside a blocked word: ' || e;
+  e := pg_temp.err(format('select public.chat_text_ok(%L)', E'see stake​.bet'));
+  assert e = 'Links aren''t allowed in league chat.', 'zero-width space inside a link: ' || e;
+  -- More web address endings, and a letter must come right before the dot.
+  foreach t in array array['stake.bet', 'fan.tv', 'site.de', 'x.fr', 'x.eu', 'x.ai', 'x.to', 'x.ru',
+      'x.biz', 'x.shop', 'x.live', 'x.site', 'x.online'] loop
+    e := pg_temp.err(format('select public.chat_text_ok(%L)', t));
+    assert e = 'Links aren''t allowed in league chat.', 'link "' || t || '": ' || e;
+  end loop;
+  foreach t in array array['price 3.co', 'Up 2.de', 'Coon cheese on toast', 'spic and span'] loop
+    e := pg_temp.err(format('select public.chat_text_ok(%L)', t));
+    assert e = '(none)', 'passes "' || t || '": ' || e;
+  end loop;
 end $$;
 set role authenticated;
 
