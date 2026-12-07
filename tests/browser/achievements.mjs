@@ -290,7 +290,7 @@ await run('check fails', { session: USER, routes: routes([], {
 {
   const log = [];
   let finished = false;
-  const state = () => ({ game: 'scouted', day: '2026-12-05', signed_in: true, finished, won: finished, coins: finished ? 25 : 0, max_guesses: 10, guesses: [], ...(finished ? { answer: { id: 102, name: 'Bukayo Saka' } } : {}) });
+  const state = () => ({ game: 'scouted', day: '2026-12-05', signed_in: true, finished, won: finished, coins: finished ? 5 : 0, max_guesses: 10, guesses: [], ...(finished ? { answer: { id: 102, name: 'Bukayo Saka' } } : {}) });
   await run('kickabout', { session: USER, routes: routes(log, {
     'rpc/kickabout_state': state, 'rpc/kickabout_guess': () => state(), 'rpc/check_my_achievements': EARNED,
   }) }, async (page) => {
