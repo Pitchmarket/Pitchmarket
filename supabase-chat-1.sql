@@ -1,7 +1,7 @@
 -- PitchMarket league chat, part 1: messages, reading, sending, deleting
 -- and the unread flag, 7 Dec 2026.
 -- Run once in the Supabase SQL Editor (paste all of it, click Run), after
--- supabase-leagues-1.sql. Safe to run more than once.
+-- supabase-leagues-2.sql. Safe to run more than once.
 -- supabase-schema.sql already includes it.
 --
 -- What changes:
