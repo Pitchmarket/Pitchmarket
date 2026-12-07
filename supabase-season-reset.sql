@@ -14,9 +14,10 @@
 -- Kept as they are: club prices, price history (so every chart keeps
 -- its data), match events, site content, accounts, display names,
 -- Pro and Ultimate plans (subscriptions and grants), watchlists, price
--- alerts, private leagues, their members and past weekly results, and
--- achievements already earned (badges, trophies and completed challenges;
--- the new season's challenges start fresh).
+-- alerts, private leagues, their members and past weekly results, league
+-- chat (messages and who has read them), and achievements already earned
+-- (badges, trophies and completed challenges; the new season's challenges
+-- start fresh).
 -- The H2H week in progress is cancelled: its pairings are never scored.
 --
 -- This can't be undone. To keep a record of the old season first,
