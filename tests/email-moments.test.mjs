@@ -210,3 +210,29 @@ test('moments are sorted by priority', () => {
   assert.deepEqual(kinds(ms), ['league_finish', 'away', 'rival', 'milestone', 'big_mover', 'fixtures', 'best_worst']);
   for (let i = 1; i < ms.length; i++) assert.ok(ms[i - 1].priority >= ms[i].priority);
 });
+
+test('achievements: a recap with achievement facts gets the moment, and it alone is worth sending', () => {
+  const ach = { badges: [{ title: 'Getting started: First trade', reward: 10 }], weekly_done: 2, weekly_of: 3, coins: 85 };
+  const f = { display_name: 'Sam', last_seen_at: '2026-12-06T10:00:00Z', value_now: 2100, best_value_before: 2000,
+              holdings: [], fixtures: [], leagues: [], kickabout_won_today: 0, achievements: ach };
+  const ms = buildMoments(f, 'recap', new Date('2026-12-07T08:00:00Z'));
+  assert.deepEqual(ms.map((m) => m.kind), ['achievements']);
+  assert.deepEqual(ms[0].achievements, ach);
+  assert.equal(worthSending(ms), true);
+  assert.deepEqual(buildMoments({ ...f, achievements: undefined }, 'recap', new Date('2026-12-07T08:00:00Z')), []);
+  assert.ok(!buildMoments(f, 'preview', new Date('2026-12-07T08:00:00Z')).some((m) => m.kind === 'achievements'));
+});
+
+test('achievements: an inactive player with draws but nothing done, no badges and no coins is not worth sending', () => {
+  // Seen 66 days ago, no holdings: away has nothing to say, and the draws alone don't count.
+  const ach = { badges: [], weekly_done: 0, weekly_of: 3, coins: 0 };
+  const ms = buildMoments(facts({ last_seen_at: ago(66), holdings: [], achievements: ach }), 'recap', NOW);
+  assert.ok(!ms.some((m) => m.kind === 'achievements'), 'no achievements moment');
+  assert.equal(worthSending(ms), false);
+  // Any one of a badge, a done challenge or coins is enough.
+  for (const over of [{ badges: [{ title: 'Trades: 10', reward: 20 }] }, { weekly_done: 1 }, { coins: 5 }]) {
+    const got = buildMoments(facts({ last_seen_at: ago(66), holdings: [], achievements: { ...ach, ...over } }), 'recap', NOW);
+    assert.ok(got.some((m) => m.kind === 'achievements'), JSON.stringify(over));
+    assert.equal(worthSending(got), true);
+  }
+});

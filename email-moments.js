@@ -101,6 +101,15 @@ export function buildMoments(facts, kind, now) {
     add('best_worst', 50, { best: { team: best.team, pct: best.chg_week_pct }, worst: { team: worst.team, pct: worst.chg_week_pct } });
   }
 
+  // The recap's achievements box. The renderer draws it from the facts; the
+  // moment makes an achievements-only week worth sending. Weekly draws alone
+  // don't count: it needs a badge, a challenge done or coins.
+  const ach = facts?.achievements;
+  if (recap && ach && typeof ach === 'object'
+      && ((Array.isArray(ach.badges) && ach.badges.length) || Number(ach.weekly_done) > 0 || Number(ach.coins) > 0)) {
+    add('achievements', 55, { achievements: ach });
+  }
+
   if (!recap && isNum(facts?.kickabout_won_today) && facts.kickabout_won_today < KICKABOUT_WINS_PER_DAY) {
     add('kickabout', 30, { left: KICKABOUT_WINS_PER_DAY - facts.kickabout_won_today });
   }
@@ -109,7 +118,7 @@ export function buildMoments(facts, kind, now) {
   return moments.sort((a, b) => b.priority - a.priority);
 }
 
-// Kickabout alone isn't worth an email, and nor is "away" without holdings
+// Achievements alone are worth an email. Kickabout alone isn't, and nor is "away" without holdings
 // (with no portfolio change it has nothing to say).
 export function worthSending(moments) {
   return (moments || []).some((m) => m.kind !== 'kickabout' && !(m.kind === 'away' && m.chg_pct == null));

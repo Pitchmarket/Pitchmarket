@@ -2,15 +2,17 @@ name: Send PitchMarket emails
 
 "on":
   schedule:
-    # GitHub cron is UTC. Each email has two runs so one lands in the UK
-    # send window whether it's GMT or BST; send-emails.js skips the run
-    # that's outside it, and never sends a player the same email twice.
-    # Monday recap: 06:00 and 07:00 UTC (07:00 UK in summer, then winter).
-    - cron: '0 6 * * 1'
-    - cron: '0 7 * * 1'
-    # Thursday preview: 17:00 and 18:00 UTC (18:00 UK in summer, then winter).
-    - cron: '0 17 * * 4'
-    - cron: '0 18 * * 4'
+    # GitHub cron is UTC, and GitHub delays scheduled runs (often by hours)
+    # or skips them, so each email runs every hour at minute 17
+    # instead of once. The UTC hours cover the UK send window in both GMT and
+    # BST; send-emails.js skips runs outside the window, and never sends a
+    # player the same email twice, so the extra runs are harmless.
+    # Monday recap: window 07:00-20:59 UK.
+    - cron: '17 6-20 * * 1'
+    # Thursday preview: window 18:00-23:59 UK.
+    - cron: '17 17-23 * * 4'
+    # Friday preview (catch-up): window 07:00-13:59 UK.
+    - cron: '17 6-13 * * 5'
   workflow_dispatch:
     inputs:
       kind:
@@ -22,6 +24,10 @@ name: Send PitchMarket emails
         description: 'Send one test email to this player address only (ignores the time and the on/off switch). Leave empty for a normal run.'
         type: string
         required: false
+      no_ai:
+        description: 'Use the plain template wording only (no AI-written subject and opening).'
+        type: boolean
+        default: false
 
 # Never two runs at once, and never cancel one halfway through sending.
 concurrency:
@@ -58,20 +64,31 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           SCHEDULE: ${{ github.event.schedule }}
           INPUT_KIND: ${{ inputs.kind }}
+          INPUT_NO_AI: ${{ inputs.no_ai }}
+          # The AI that writes each email's subject and opening, the same as
+          # the price updater's. Without a key every email uses the template.
+          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'gemini' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          # To switch to Claude later: set the AI_PROVIDER variable to
+          # "claude", add an ANTHROPIC_API_KEY secret, and uncomment this.
+          # ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           if [ "$EVENT_NAME" = "schedule" ]; then
             case "$SCHEDULE" in
               *' * * 1') KIND=recap ;;
-              *' * * 4') KIND=preview ;;
+              *' * * 4'|*' * * 5') KIND=preview ;;
               *) echo "Unknown schedule: $SCHEDULE"; exit 1 ;;
             esac
             node send-emails.js "$KIND"
           else
+            NO_AI=""
+            if [ "$INPUT_NO_AI" = "true" ]; then NO_AI="--no-ai"; fi
             TEST_TO="$(jq -r '.inputs.test_to // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')"
             if [ -n "$TEST_TO" ]; then
               echo "::add-mask::$TEST_TO"
-              node send-emails.js "$INPUT_KIND" --test "$TEST_TO"
+              node send-emails.js "$INPUT_KIND" $NO_AI --test "$TEST_TO"
             else
-              node send-emails.js "$INPUT_KIND"
+              node send-emails.js "$INPUT_KIND" $NO_AI
             fi
           fi

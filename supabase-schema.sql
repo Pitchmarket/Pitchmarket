@@ -4133,6 +4133,10 @@ declare
   v_holdings jsonb;
   v_fixtures jsonb;
   v_leagues jsonb;
+  v_ach jsonb;
+  v_from timestamptz;
+  v_to timestamptz;
+  v_sunday date;
 begin
   if p_kind is null or p_kind not in ('recap', 'preview') then raise exception 'Unknown email kind'; end if;
   select * into v_profile from profiles where id = p_user;
@@ -4213,6 +4217,38 @@ begin
   ) s
   where m.user_id = p_user and m.left_at is null;
 
+  -- The recap's achievements box: last week is the UK Monday-to-Sunday
+  -- week before the current one. Only where achievements are installed
+  -- (dynamic SQL, so this compiles and runs without those tables), and
+  -- left out when there is nothing to show: no badges, no weekly challenge
+  -- done and no coins (draws alone don't count).
+  if p_kind = 'recap' and to_regclass('public.achievements_earned') is not null then
+    v_sunday := v_today - extract(isodow from v_today)::integer;
+    v_to := ((v_sunday + 1) + time '00:00') at time zone 'Europe/London';
+    v_from := ((v_sunday - 6) + time '00:00') at time zone 'Europe/London';
+    execute $q$
+      select case when jsonb_array_length(x.badges) = 0 and x.weekly_done = 0 and x.coins = 0 then null
+                  else jsonb_build_object('badges', x.badges, 'weekly_done', x.weekly_done,
+                                          'weekly_of', x.weekly_of, 'coins', x.coins) end
+      from (select
+        (select coalesce(jsonb_agg(jsonb_build_object(
+                  'title', case when a.kind = 'start' then 'Getting started: ' || a.title else a.title end,
+                  'reward', e.reward) order by e.earned_at, a.sort), '[]'::jsonb)
+         from achievements_earned e join achievements a on a.code = e.code
+         where e.user_id = $1 and a.kind in ('start', 'milestone')
+           and e.earned_at >= $2 and e.earned_at < $3) as badges,
+        (select count(*)::integer from achievement_week_draws d
+         where d.user_id = $1 and d.week_end = $4
+           and exists (select 1 from achievements_earned e
+                       where e.user_id = $1 and e.code = d.code
+                         and e.period_key = 'W' || to_char($4, 'YYYY-MM-DD'))) as weekly_done,
+        (select count(*)::integer from achievement_week_draws d
+         where d.user_id = $1 and d.week_end = $4) as weekly_of,
+        (select coalesce(sum(e.reward), 0)::integer from achievements_earned e
+         where e.user_id = $1 and e.earned_at >= $2 and e.earned_at < $3) as coins) x
+    $q$ into v_ach using p_user, v_from, v_to, v_sunday;
+  end if;
+
   return jsonb_build_object(
     'display_name', v_profile.display_name,
     'last_seen_at', to_char(v_profile.last_seen_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
@@ -4223,7 +4259,8 @@ begin
     'kickabout_won_today', (select count(*)::integer from game_plays
                             where user_id = p_user and day = kickabout_day() and won),
     'best_value_before', coalesce((select round(max(value), 2) from portfolio_snapshots
-                                   where user_id = p_user and day < v_today - 7), 2000));
+                                   where user_id = p_user and day < v_today - 7), 2000))
+    || case when v_ach is null then '{}'::jsonb else jsonb_build_object('achievements', v_ach) end;
 end;
 $function$;
 

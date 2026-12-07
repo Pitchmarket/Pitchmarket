@@ -11,7 +11,8 @@ const WARNING = "More than 80 players get the Monday recap. Resend's free plan s
 const MISSING = { code: 'PGRST202', message: 'Could not find the function public.admin_email_overview without parameters in the schema cache' };
 const RUNS = [
   { id: 3, kind: 'recap', started_at: '2026-11-30T07:00:02Z', finished_at: '2026-11-30T07:01:10Z', sent: 40, skipped: 5, failed: 1,
-    notes: { nothing: 3, limit: 2, failures: [{ user: 'u1', reason: 'Resend 422: <b>bad</b> address' }] } },
+    notes: { nothing: 3, limit: 2, ai_written: 38, ai_fallback: 2, achievements_refresh_failed: 4,
+             failures: [{ user: 'u1', reason: 'Resend 422: <b>bad</b> address' }] } },
   { id: 2, kind: 'preview', started_at: '2026-11-27T18:00:01Z', finished_at: '2026-11-27T18:00:30Z', sent: 1, skipped: 0, failed: 0,
     notes: { test: true } },
   { id: 1, kind: 'recap', started_at: '2026-11-23T07:00:00Z', finished_at: null, sent: 0, skipped: 0, failed: 0, notes: {} },
@@ -55,6 +56,9 @@ await run('overview', async (page) => {
   assert.match(rows[0], /40/);
   assert.match(rows[0], /3 with nothing to say/);
   assert.match(rows[0], /2 over the daily limit/);
+  assert.match(rows[0], /38 with AI wording, 2 plain/);
+  assert.match(rows[0], /achievements refresh failed for 4/);
+  assert.doesNotMatch(rows[1], /AI wording|achievements refresh/, 'no AI or refresh note without counts');
   assert.match(rows[0], /Resend 422: <b>bad<\/b> address/, 'reasons escaped as text');
   assert.equal(await page.locator('#emailRunsTable b').count(), 0);
   assert.match(rows[1], /Thursday preview/);

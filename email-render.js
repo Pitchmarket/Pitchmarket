@@ -77,6 +77,7 @@ function momentLine(m, kind, t) {
       return `Your clubs ${kind === 'recap' ? 'this week' : 'this weekend'}: ${list}.`;
     }
     case 'best_worst': return `Best this week: ${t(m.best.team)} ${signed(m.best.pct)}. Worst: ${t(m.worst.team)} ${signed(m.worst.pct)}.`;
+    case 'achievements': return null; // drawn as the box, not a line
     case 'kickabout': return `You have ${m.left} Kickabout ${m.left === 1 ? 'win' : 'wins'} left to play for today.`;
     default: return null;
   }
@@ -104,30 +105,47 @@ function shareRows(facts) {
 
 const plain = (s) => String(s ?? '');
 
-export function renderEmail({ kind, facts, moments, news, links }) {
+// The achievements box's lines, from facts.achievements: null when there is
+// nothing to show. `t` wraps player text like momentLine's.
+function achievementLines(a, t) {
+  if (!a || typeof a !== 'object') return null;
+  const badges = Array.isArray(a.badges) ? a.badges : [];
+  const lines = badges.map((b) => `🏅 ${t(b.title)} (+${coins(b.reward)})`);
+  if (Number(a.weekly_done) > 0) lines.push(`Weekly challenges: ${Number(a.weekly_done)} of ${Number(a.weekly_of) || 0} done`);
+  if (Number(a.coins) > 0) lines.push(`+${coins(a.coins)} coins from achievements this week`);
+  return lines.length ? lines : null;
+}
+
+// ai: optional { subject, intro } (already checked by the caller): its
+// subject replaces the template's and its intro is the first paragraph.
+export function renderEmail({ kind, facts, moments, news, links, ai = null }) {
   const list = Array.isArray(moments) ? moments : [];
   const name = facts?.display_name || 'Trader';
-  const subject = subjectLine(list, kind);
-  const shown = list.slice(0, MAX_MOMENT_LINES);
+  const aiSubject = typeof ai?.subject === 'string' ? ai.subject.replace(/\s+/g, ' ').trim() : '';
+  const aiIntro = typeof ai?.intro === 'string' ? ai.intro.trim() : '';
+  const subject = aiSubject || subjectLine(list, kind);
+  const shown = list.filter((m) => m.kind !== 'achievements').slice(0, MAX_MOMENT_LINES);
+  const lines = shown.map((m) => momentLine(m, kind, plain)).filter(Boolean);
+  const heading = kind === 'recap' ? 'This week' : 'This weekend';
+  const box = achievementLines(facts?.achievements, plain);
   const newsText = kind === 'recap' && typeof news === 'string' ? news.trim() : '';
   const reason = `You're getting this because you asked for the ${LABEL[kind] || LABEL.recap}`;
   const rows = shareRows(facts);
 
   // ---- Plain text ----
+  // Sections, each a list of lines, joined by one blank line.
+  const locksText = lockLines(list, plain);
   const text = [
-    `Hi ${name},`,
-    '',
-    ...shown.map((m) => momentLine(m, kind, plain)).filter(Boolean),
-    ...(rows.length ? ['', 'Your shares', ...rows.map((r) => `${r.team}: ${r.shares} shares at ${r.price}, ${r.change || '-'} this week`)] : []),
-    ...(lockLines(list, plain).length ? ['', ...lockLines(list, plain)] : []),
-    ...(newsText ? ['', 'News', newsText] : []),
-    '',
-    `Open PitchMarket: ${links.site}`,
-    '',
-    `${reason}.`,
-    `Unsubscribe: ${links.unsubscribe}`,
-    `Email settings: ${links.settings}`,
-  ].join('\n');
+    [`Hi ${name},`],
+    aiIntro ? [aiIntro] : [],
+    lines.length ? [heading, ...lines] : [],
+    box ? ['Your achievements', ...box] : [],
+    rows.length ? ['Your shares', ...rows.map((r) => `${r.team}: ${r.shares} shares at ${r.price}, ${r.change || '-'} this week`)] : [],
+    locksText,
+    newsText ? ['News', newsText] : [],
+    [`Open PitchMarket: ${links.site}`],
+    [`${reason}.`, `Unsubscribe: ${links.unsubscribe}`, `Email settings: ${links.settings}`],
+  ].filter((section) => section.length).map((section) => section.join('\n')).join('\n\n');
 
   // ---- HTML ----
   const e = escapeHtml;
@@ -157,7 +175,12 @@ ${rows.map((r) => `<tr><td style="${cell}">${e(r.team)}</td><td style="${cell}te
 <tr><td style="padding:24px;">
 <div style="font-size:13px;font-weight:bold;letter-spacing:0.5px;color:#0b6e4f;margin:0 0 16px;">PITCHMARKET</div>
 ${p(`Hi ${e(name)},`)}
-${shown.map((m) => momentLine(m, kind, e)).filter(Boolean).map((line) => p(line)).join('\n')}
+${aiIntro ? p(e(aiIntro)) : ''}
+${lines.length ? `<h2 style="margin:20px 0 8px;font-size:17px;color:#1a1f2b;">${heading}</h2>\n${shown.map((m) => momentLine(m, kind, e)).filter(Boolean).map((line) => p(line)).join('\n')}` : ''}
+${box ? `<div style="margin:20px 0 12px;padding:12px 16px;background:#f3f8f5;border:1px solid #cfe5da;border-radius:8px;">
+<h2 style="margin:0 0 8px;font-size:17px;color:#1a1f2b;">Your achievements</h2>
+${achievementLines(facts.achievements, e).map((line) => p(line, 'margin:0 0 6px;')).join('\n')}
+</div>` : ''}
 ${table}
 ${locks.length ? `<div style="margin:16px 0 0;">${locks.map((l) => p(l, 'font-size:14px;margin:0 0 6px;')).join('\n')}</div>` : ''}
 ${newsText ? `<h2 style="margin:20px 0 8px;font-size:17px;color:#1a1f2b;">News</h2>\n${p(e(newsText).replace(/\r?\n/g, '<br>'))}` : ''}
