@@ -2702,8 +2702,9 @@ $function$;
 
 -- ---------- Membership ----------
 
--- A new Classic or H2H league (Pro or Ultimate only), with the caller as
--- its owner and first member.
+-- A new Classic or H2H league, with the caller as its owner and first
+-- member. Free players own 1, Pro 3, Ultimate 5. Leagues owned above the
+-- limit (after a downgrade) are kept; only new ones are refused.
 create or replace function public.create_league(p_name text, p_type text)
  returns bigint
  language plpgsql
@@ -2713,21 +2714,26 @@ create or replace function public.create_league(p_name text, p_type text)
 as $function$
 declare
   v_uid uuid := auth.uid();
+  v_tier text;
+  v_limit integer;
   v_name text;
   v_id bigint;
 begin
   if v_uid is null then raise exception 'Sign in to use leagues.'; end if;
-  if user_tier(v_uid) not in ('pro', 'ultimate') then
-    raise exception 'Create leagues with Pro or Ultimate.';
-  end if;
+  v_tier := user_tier(v_uid);
+  v_limit := case v_tier when 'ultimate' then 5 when 'pro' then 3 else 1 end;
   if p_type is null or p_type not in ('classic', 'h2h') then
     raise exception 'Choose Classic or H2H.';
   end if;
   v_name := league_name_ok(p_name);
   -- One league action at a time per player, so limits can't be raced.
   perform pg_advisory_xact_lock(hashtextextended('league-player:' || v_uid::text, 0));
-  if (select count(*) from leagues where owner_id = v_uid) >= 3 then
-    raise exception 'You can own up to 3 leagues.';
+  if (select count(*) from leagues where owner_id = v_uid) >= v_limit then
+    raise exception '%', 'You can own up to ' || v_limit
+      || case when v_limit = 1 then ' league' else ' leagues' end || ' on your plan.'
+      || case v_tier when 'pro' then ' Ultimate lets you own 5.'
+                     when 'ultimate' then ''
+                     else ' Pro lets you own 3.' end;
   end if;
   if (select count(*) from league_members where user_id = v_uid and left_at is null) >= 10 then
     raise exception 'You can be in up to 10 leagues.';
@@ -2740,6 +2746,29 @@ begin
   values (v_id, v_uid, coalesce(player_value(v_uid), 0));
   return v_id;
 end;
+$function$;
+
+-- What an invite link shows before anyone signs in: the league's name,
+-- type, member count and whether it is full. Nothing else (no members,
+-- no owner, no code). Null when there is no such code.
+create or replace function public.league_invite_preview(p_code text)
+ returns jsonb
+ language sql
+ stable
+ security definer
+ set search_path = public
+as $function$
+  select jsonb_build_object(
+    'name', l.name,
+    'type', l.type,
+    'members', n.c,
+    'full', n.c >= 20)
+  from leagues l
+  cross join lateral (
+    select count(*)::integer as c from league_members m
+    where m.league_id = l.id and m.left_at is null
+  ) n
+  where l.invite_code = upper(btrim(coalesce(p_code, ''), E' \t\r\n'));
 $function$;
 
 create or replace function public.join_league(p_code text)
@@ -3233,6 +3262,7 @@ revoke execute on function public.league_name_ok(text) from public, anon, authen
 
 revoke execute on function public.create_league(text, text) from public, anon;
 revoke execute on function public.join_league(text) from public, anon;
+revoke execute on function public.league_invite_preview(text) from public;
 revoke execute on function public.leave_league(bigint) from public, anon;
 revoke execute on function public.kick_member(bigint, bigint) from public, anon;
 revoke execute on function public.delete_league(bigint) from public, anon;
@@ -3242,6 +3272,7 @@ revoke execute on function public.set_league_branding(bigint, text, text) from p
 revoke execute on function public.league_detail(bigint) from public, anon;
 grant execute on function public.create_league(text, text) to authenticated;
 grant execute on function public.join_league(text) to authenticated;
+grant execute on function public.league_invite_preview(text) to anon, authenticated;
 grant execute on function public.leave_league(bigint) to authenticated;
 grant execute on function public.kick_member(bigint, bigint) to authenticated;
 grant execute on function public.delete_league(bigint) to authenticated;
