@@ -2,7 +2,7 @@
 -- Pro 3, Ultimate 5) and an invite link can be previewed before signing in,
 -- 8 Dec 2026.
 -- Run once in the Supabase SQL Editor (paste all of it, click Run), after
--- supabase-chat-1.sql. Safe to run more than once.
+-- supabase-fair-1.sql. Safe to run more than once.
 -- supabase-schema.sql already includes it.
 --
 -- What changes:

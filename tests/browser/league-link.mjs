@@ -50,6 +50,10 @@ async function run(name, url, opts, fn, { allow = null } = {}) {
 }
 const count = (log, n) => log.filter((c) => c.name === n).length;
 const stored = (page) => page.evaluate(() => localStorage.getItem('pm-join'));
+async function until(fn, what, ms = 8000) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 25))) if (fn()) return;
+  throw new Error('timed out waiting for ' + what);
+}
 const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
 
 // 1. Signed out: the invite box with the league's name (escaped), the code
@@ -73,6 +77,15 @@ const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
     assert.ok(await page.locator('#authOverlay.open').count(), 'auth box open');
     assert.equal(await page.textContent('#authTitle'), 'Create account');
     assert.equal(JSON.parse(await stored(page)).code, 'ABC234', 'code kept');
+    // The mode link keeps working after each switch.
+    await page.click('#authToggle');
+    assert.equal(await page.textContent('#authTitle'), 'Sign in');
+    assert.ok(await page.isVisible('#authForgotRow'));
+    await page.click('#authToggle');
+    assert.equal(await page.textContent('#authTitle'), 'Create account');
+    assert.ok(await page.isVisible('#authWeeklyRow'));
+    await page.click('#authToggle');
+    assert.equal(await page.textContent('#authSubmit'), 'Sign in');
   });
 }
 
@@ -130,6 +143,21 @@ const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
     assert.equal(count(log, 'join_league'), 1);
     assert.ok(!(await page.locator('#helpOverlay.open').count()), 'no welcome box');
     assert.equal(await page.evaluate(() => location.hash), '');
+  });
+}
+
+// 5b. A second link while the first join is in flight is joined after it.
+{
+  const log = [];
+  const slow = async (b) => { await new Promise((r) => setTimeout(r, 600)); return b.p_code === 'ABC234' ? 1 : 2; };
+  await run('link during join', BASE + '#join=ABC234', { session: USER, routes: routes(log, { 'rpc/join_league': slow }) }, async (page) => {
+    await until(() => count(log, 'join_league') === 1, 'first join');
+    await page.evaluate(() => { location.hash = '#join=XYZ987'; });
+    await until(() => count(log, 'join_league') === 2, 'second join');
+    assert.deepEqual(log.filter((c) => c.name === 'join_league').map((c) => c.body.p_code), ['ABC234', 'XYZ987']);
+    await settle(900);
+    assert.equal(count(log, 'join_league'), 2, 'no more joins');
+    assert.equal(await stored(page), null);
   });
 }
 

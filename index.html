@@ -2113,7 +2113,7 @@ html{ scroll-padding-top:56px; }
     <label class="m-check" id="authWeeklyRow" style="display:none;"><input type="checkbox" id="authWeeklyEmails"> Email me a Monday recap and a Thursday preview</label>
     <button class="m-btn primary" id="authSubmit">Sign in</button>
     <div class="m-toggle" id="authForgotRow"><a id="authForgot">Forgot password?</a></div>
-    <div class="m-toggle">No account? <a id="authToggle">Create one</a></div>
+    <div class="m-toggle" id="authToggleRow">No account? <a id="authToggle">Create one</a></div>
   </div>
 </div>
 
@@ -3134,7 +3134,7 @@ const authLinkError = (()=>{
 function showAuthLinkError(){
   if(!authLinkError) return;
   clearHash();
-  if(authMode !== 'signin') document.getElementById('authToggle').click();
+  setAuthMode('signin');
   const msg = document.getElementById('authMsg');
   msg.textContent = authLinkError === 'otp_expired'
     ? 'That email link has expired or was already used. Enter your email and click "Forgot password?" for a new one.'
@@ -5251,7 +5251,11 @@ async function lgJoinNow(code){
   lgInviteClose();
   let data = null, error = null;
   try { ({ data, error } = await sb.rpc('join_league', { p_code:code })); } catch(e){ error = e; }
-  lgJoining = false;
+  finally {
+    lgJoining = false;
+    // A link opened while this join was in flight: try that one next.
+    setTimeout(()=>lgJoinCheck(false), 0);
+  }
   if(lgUid() !== uid) return;
   if(!error){
     lgLand();
@@ -5305,12 +5309,12 @@ joinOverlay.addEventListener('click', (e)=>{ if(e.target === joinOverlay) lgInvi
 document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape' && joinOverlay.classList.contains('open')) lgInviteClose(); });
 document.getElementById('joinSignUp').addEventListener('click', ()=>{
   lgInviteClose();
-  if(authMode === 'signin') document.getElementById('authToggle').click();
+  setAuthMode('signup');
   openAuth();
 });
 document.getElementById('joinSignIn').addEventListener('click', ()=>{
   lgInviteClose();
-  if(authMode !== 'signin') document.getElementById('authToggle').click();
+  setAuthMode('signin');
   openAuth();
 });
 window.addEventListener('hashchange', ()=>{ if(lgTakeJoinHash()) lgJoinCheck(true); });
@@ -5347,15 +5351,19 @@ function closeAuth(signedIn){
 document.getElementById('authClose').addEventListener('click', ()=> closeAuth());
 document.getElementById('authOverlay').addEventListener('click', (e)=>{ if(e.target===authOverlay) closeAuth(); });
 
-document.getElementById('authToggle').addEventListener('click', ()=>{
-  authMode = authMode === 'signin' ? 'signup' : 'signin';
+// mode: 'signin' or 'signup'. The toggle row is redrawn, so its link is
+// handled by a listener on the row (which stays put).
+function setAuthMode(mode){
+  authMode = mode === 'signup' ? 'signup' : 'signin';
   document.getElementById('authTitle').textContent = authMode === 'signin' ? 'Sign in' : 'Create account';
   document.getElementById('authSubmit').textContent = authMode === 'signin' ? 'Sign in' : 'Create account';
   document.getElementById('authForgotRow').style.display = authMode === 'signin' ? '' : 'none';
   document.getElementById('authWeeklyRow').style.display = authMode === 'signup' ? '' : 'none';
-  document.getElementById('authToggle').parentElement.innerHTML = authMode === 'signin'
-    ? 'No account? <a id="authToggle2">Create one</a>' : 'Have an account? <a id="authToggle2">Sign in</a>';
-  document.getElementById('authToggle2').addEventListener('click', ()=> document.getElementById('authToggle').click());
+  document.getElementById('authToggleRow').innerHTML = authMode === 'signin'
+    ? 'No account? <a id="authToggle">Create one</a>' : 'Have an account? <a id="authToggle">Sign in</a>';
+}
+document.getElementById('authToggleRow').addEventListener('click', (e)=>{
+  if(e.target.closest('#authToggle')) setAuthMode(authMode === 'signin' ? 'signup' : 'signin');
 });
 
 // Phones: Sign in when signed out; the account box (name, email settings,
@@ -5384,7 +5392,7 @@ document.getElementById('authSubmit').addEventListener('click', async ()=>{
   // tick (weekly_emails: true) opts the new player in.
   const { data, error } = authMode === 'signin'
     ? await sb.auth.signInWithPassword({ email, password })
-    : await sb.auth.signUp({ email, password, options: { data: { weekly_emails: document.getElementById('authWeeklyEmails').checked } } });
+    : await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: { weekly_emails: document.getElementById('authWeeklyEmails').checked } } });
   if(error){ msg.textContent = error.message; msg.className = 'm-msg err'; return; }
   if(authMode === 'signup' && !data.session){
     msg.textContent = 'Account created — check your email to confirm, then sign in.'; msg.className='m-msg ok'; return;
@@ -6416,7 +6424,7 @@ function pvPlay(){
   document.getElementById('practiceView').scrollTop = 0;
 }
 
-function pvOpenSignUp(){ openAuth(); if(authMode === 'signin') document.getElementById('authToggle').click(); }
+function pvOpenSignUp(){ openAuth(); setAuthMode('signup'); }
 document.getElementById('pvBody').addEventListener('click', (e)=>{
   const t = e.target.closest('button, a');
   if(!t) return;
