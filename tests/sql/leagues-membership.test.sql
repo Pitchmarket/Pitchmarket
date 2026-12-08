@@ -31,8 +31,9 @@ set role authenticated;
 
 do $$ declare e text; begin
   perform pg_temp.as_player(3);
-  e := pg_temp.err($q$ select public.create_league('Free league', 'classic') $q$);
-  assert e = 'Create leagues with Pro or Ultimate.', 'free create: ' || e;
+  perform public.create_league('Free league', 'classic');
+  e := pg_temp.err($q$ select public.create_league('Free league 2', 'classic') $q$);
+  assert e like 'You can own up to 1 league on your plan.%', 'free 2nd create: ' || e;
 end $$;
 
 do $$ declare v_id bigint; e text; begin
@@ -50,7 +51,7 @@ do $$ declare v_id bigint; e text; begin
   perform public.create_league('Two', 'classic');
   perform public.create_league(repeat('y', 40), 'classic');
   e := pg_temp.err($q$ select public.create_league('Four', 'classic') $q$);
-  assert e = 'You can own up to 3 leagues.', '4th owned league: ' || e;
+  assert e like 'You can own up to 3 leagues on your plan.%', '4th owned league: ' || e;
 end $$;
 
 reset role;
