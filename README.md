@@ -1,13 +1,13 @@
 # PitchMarket data backup
 
-Taken 2026-12-07T13:52:54Z by the nightly backup job (`.github/workflows/backup-data.yml` on `main`).
+Taken 2026-12-08T14:42:19Z by the nightly backup job (`.github/workflows/backup-data.yml` on `main`).
 Every earlier night is in this branch's history.
 
 | Table | Rows |
 |---|---|
 | `teams` | 236 |
 | `site_settings` | 13 |
-| `price_history` | 3021 |
+| `price_history` | 3029 |
 
 No player data is included: no emails, balances, holdings or trades.
 
