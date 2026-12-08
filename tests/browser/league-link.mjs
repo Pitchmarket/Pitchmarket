@@ -122,7 +122,7 @@ const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
 // 4. Signed in with a pending code: joins once, lands on the league.
 {
   const log = [];
-  await run('pending with session', BASE, { session: USER, storage: pending('ABC234'), routes: routes(log) }, async (page) => {
+  await run('pending with session', BASE, { session: USER, storage: { ...pending('ABC234'), 'pm-help': 'on' }, routes: routes(log) }, async (page) => {
     await page.waitForFunction(() => /You've joined Sunday <i>League<\/i>/.test(document.getElementById('lgView')?.textContent || ''), null, { timeout: 8000 });
     assert.ok(await page.isVisible('#lgPanel'), 'leagues tab open');
     assert.ok(await page.isVisible('#lgView'), 'on the league');
@@ -131,6 +131,7 @@ const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
     assert.deepEqual(log.find((c) => c.name === 'join_league').body, { p_code: 'ABC234' });
     assert.equal(await stored(page), null, 'code cleared');
     assert.ok(!(await page.locator('#joinOverlay.open').count()), 'no invite box');
+    assert.ok(!(await page.locator('#helpOverlay.open').count()), 'no welcome box with a pending code');
   });
 }
 

@@ -5474,7 +5474,7 @@ document.getElementById('helpShowAgain').addEventListener('change', (e)=>{
 document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') closeHelp(); });
 // A reset link from a password email, or an invite link, opens its own box instead.
 if(infoKeyFromHash()) openInfo(infoKeyFromHash());
-else if(helpPref() && !lgJoinLinked && !/type=recovery/.test(location.hash) && !emailSettingsHash() && !unsubTokenFromHash()) openHelp();
+else if(helpPref() && !lgJoinLinked && !lgJoinGet() && !/type=recovery/.test(location.hash) && !emailSettingsHash() && !unsubTokenFromHash()) openHelp();
 
 // ----- Display name -----
 let currentName = '';
