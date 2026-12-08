@@ -89,7 +89,7 @@ await run('signed out', {}, async (page) => {
   assert.ok(await page.locator('#authOverlay.open').count(), 'auth box opens');
 });
 
-// 2. Free player: create locked with the Pro message, join works.
+// 2. Free player: create offered (no Pro note), join works.
 {
   const log = [];
   await run('free player', { session: USER, routes: routes('free', log, { 'rpc/league_detail': detail({ id: 2, name: 'Office', is_owner: false, invite_code: null }) }) }, async (page) => {
@@ -98,8 +98,9 @@ await run('signed out', {}, async (page) => {
     await openLeagues(page);
     await page.waitForSelector('.lg-item', { timeout: 8000 });
     assert.equal(count(log, 'my_leagues'), 1);
-    await page.waitForFunction(() => document.getElementById('lgCreateBtn').disabled && /Create leagues with Pro or Ultimate/.test(document.getElementById('lgCreate').textContent), null, { timeout: 8000 });
-    assert.equal(await page.getAttribute('#lgCreateLock a', 'href'), '#pro');
+    await page.waitForFunction(() => !document.getElementById('lgCreateBtn').disabled, null, { timeout: 8000 });
+    assert.ok(!(await page.isVisible('#lgCreateLock')), 'no lock note');
+    assert.ok(!/Pro or Ultimate/.test(await page.textContent('#lgCreate')), 'no Pro-only note');
     await page.fill('#lgJoinCode', 'abc234');
     await page.click('#lgJoinBtn');
     await page.waitForFunction(() => document.querySelector('#lgTable tbody tr'), null, { timeout: 8000 });
@@ -227,9 +228,9 @@ await run('signed out', {}, async (page) => {
     await msgIs(page, 'lgRenameMsg', /Renamed\./);
     assert.deepEqual(log.find((c) => c.name === 'rename_league').body, { p_league: 1, p_name: 'Five-a-side' });
     await page.waitForFunction(() => document.getElementById('lgViewName')?.textContent === 'Five-a-side', null, { timeout: 8000 });
-    // Copy: copied, or a fallback message when the clipboard is blocked.
+    // Copy link: copied, or a fallback message when the clipboard is blocked.
     await page.click('#lgCopy');
-    await msgIs(page, 'lgCodeMsg', /Copied ABC234\.|Couldn't copy\. Select the code and copy it yourself\./);
+    await msgIs(page, 'lgCodeMsg', /Link copied\.|Couldn't copy\. Select the code and copy it yourself\./);
     // Back: the list shows the new name.
     await page.click('#lgBack');
     await page.waitForFunction(() => /Five-a-side/.test(document.querySelector('.lg-item[data-league="1"]')?.textContent || ''), null, { timeout: 8000 });
@@ -298,12 +299,16 @@ await run('signed out', {}, async (page) => {
   });
 }
 
-// 6. Plan cards: no "Coming soon" on the two league features.
+// 6. Plan cards: the league limits per plan, no "Coming soon" on the league features.
 await run('plan cards', {}, async (page) => {
   await page.waitForFunction(() => document.querySelectorAll('#proGrid .pro-card[data-plan]').length === 5, null, { timeout: 8000 });
   const pro = await texts(page, '.pro-card[data-plan="pro_monthly"] .pro-feats li');
   const ult = await texts(page, '.pro-card[data-plan="ultimate_monthly"] .pro-feats li');
-  const leagues = pro.find((t) => t.startsWith('Private leagues'));
+  const free = await texts(page, '.pro-card[data-plan="free"] .pro-feats li');
+  const leagues = pro.find((t) => t.startsWith('Own up to 3 private leagues'));
+  assert.ok(free.some((t) => t === 'Create 1 private league'), 'free: ' + free);
+  const ultLeagues = ult.find((t) => t.startsWith('Own up to 5 private leagues'));
+  assert.ok(ultLeagues && !/Coming soon/.test(ultLeagues), 'ultimate leagues: ' + ultLeagues);
   const brand = ult.find((t) => t.startsWith('League branding'));
   assert.ok(leagues && !/Coming soon/.test(leagues), 'private leagues live: ' + leagues);
   assert.ok(brand && !/Coming soon/.test(brand), 'branding live: ' + brand);

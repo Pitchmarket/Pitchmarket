@@ -2163,6 +2163,20 @@ html{ scroll-padding-top:56px; }
   </div>
 </div>
 
+<!-- League invite: a #join=CODE link opened while signed out. The code is
+     kept (pm-join) and the player joins as soon as they sign in. -->
+<div class="modal-overlay" id="joinOverlay" role="dialog" aria-modal="true" aria-labelledby="joinTitle">
+  <div class="modal unsub-modal">
+    <button class="modal-close" id="joinClose" aria-label="Close">✕</button>
+    <h2 id="joinTitle">League invite</h2>
+    <p class="unsub-text" id="joinText"></p>
+    <div class="m-msg" id="joinFull" role="status"></div>
+    <div class="sub">Sign up or sign in and you'll join straight away.</div>
+    <button class="m-btn primary" id="joinSignUp" type="button">Sign up</button>
+    <button class="m-btn ghost" id="joinSignIn" type="button">Sign in</button>
+  </div>
+</div>
+
 <!-- Display name modal: asked once after sign-in while the name is still the default, and opened from the wallet; also holds the email settings -->
 <div class="modal-overlay" id="nameOverlay">
   <div class="modal">
@@ -2727,7 +2741,7 @@ let siteContent = {
       {label:'Contact', href:'mailto:support@pitchmarketgame.com'},
     ],
   },
-  pages:{"about": {"title": "About PitchMarket", "text": "PitchMarket is a free-to-play football trading simulation. Each player receives 2,000 Fan Coins at the start of each season and uses them to buy and sell shares in football clubs and national teams. Prices are updated after real matches have finished, using the result, the league table and the club's current price, so the value of each player's portfolio rises and falls with real football results. Clubs can be traded in nine leagues: the Premier League, La Liga, Serie A, the Bundesliga, Ligue 1, the Championship, the Primeira Liga, the Eredivisie and the Brasileirão Série A. Each club's Champions League campaign is traded as a separate market from its domestic price, and national teams are traded for international football. Players are ranked on a season-long leaderboard by total portfolio value. Pro and Ultimate members can create private leagues; anyone can join one with its invite code, and each league holds up to 20 players and runs its own weekly table from Monday to Sunday, UK time. Four daily games, called Kickabout, award additional Fan Coins, with new puzzles every day at midnight UK time. PitchMarket is an independent game and is not affiliated with, endorsed by or connected to any club, league, competition or governing body. Questions and feedback can be sent to support@pitchmarketgame.com."}, "rules": {"title": "Rules of trading", "text": "Every player starts each season with 2,000 Fan Coins, and all accounts start on equal terms. Shares are traded in whole numbers at the current price stored by the game; the price shown on the site is the price used for the trade, and a buy is refused if the player does not have enough Fan Coins to cover it. Shares can be sold at any time trading is open, and each account must wait a few seconds between trades. After each finished match, an AI reviews the result, both clubs' league positions and their current prices, and proposes a percentage change for each club. Changes of 8% or less are applied automatically, and larger changes are reviewed and approved by hand before they take effect. Trading on a club is paused from kickoff until that match's price change has been applied or rejected, so trades cannot be made on a result the price does not yet reflect; postponed, cancelled and suspended matches do not pause trading. Champions League markets follow additional rules. A club that finishes 25th to 36th in the league phase, or loses a play-off, a knockout tie or the final, has its price set to 0 and trading on it closes; shares in that club remain in players' portfolios with a value of 0. A club that progresses has the price change for the deciding match multiplied: by 1.2 for reaching the last 16, 1.5 for the quarter-finals, 2 for the semi-finals and 2.5 for the final, with a multiplier of 3 for winning the competition. Multipliers apply only to price rises. Every Champions League stage result is reviewed before it is applied, and it is applied automatically if it has not been reviewed within 12 hours. When the final is decided, all shares in the winning club are converted into Fan Coins at its final price and every Champions League market closes until the next season. Each Kickabout game won pays 5 Fan Coins, once per game per day, up to 20 Fan Coins a day. League tables and weekly results count trading only. Kickabout and achievement coins still add to your total and the overall leaderboard. The leaderboard ranks players by portfolio value, which is their Fan Coins plus the current value of all shares they hold. Pro and Ultimate plans add features such as more watchlist slots, price alerts, private leagues and visual themes; they never change prices, Fan Coins, trades or leaderboard positions. Each person may hold one account, and the use of scripts, automation or multiple accounts to gain an advantage may lead to the account being reset or removed."}, "risk": {"title": "Risk disclosure", "text": "PitchMarket is a game, provided for entertainment only. Fan Coins are virtual points with no monetary value: they cannot be bought, sold, transferred, withdrawn, or exchanged for money, prizes, goods or services. Prices on PitchMarket are generated by the game, from real match results and an AI model, and are not quotes for, or representations of, any real financial asset, security or betting market. Nothing on the site is financial, investment, betting or other professional advice. PitchMarket is not gambling: no money can be staked or won, and paid plans add features only, never Fan Coins or any advantage in trading or rankings. Prices can fall sharply and without warning, and a Champions League market falls to 0 when its club is eliminated, which reduces the value of those shares to 0. Match data and AI pricing can contain errors or delays; where an error is found, prices, results and balances may be corrected after the event. Seasons reset on a schedule, which returns every player's balance to the starting amount and clears holdings and trade history, and the game's rules, features, markets and pricing may change at any time. The service is provided as is, without any guarantee of availability or accuracy. Club, league, competition and national team names are used only to identify them and remain the property of their respective owners; PitchMarket is not affiliated with, endorsed by or connected to any of them. Questions about these terms can be sent to support@pitchmarketgame.com."}},
+  pages:{"about": {"title": "About PitchMarket", "text": "PitchMarket is a free-to-play football trading simulation. Each player receives 2,000 Fan Coins at the start of each season and uses them to buy and sell shares in football clubs and national teams. Prices are updated after real matches have finished, using the result, the league table and the club's current price, so the value of each player's portfolio rises and falls with real football results. Clubs can be traded in nine leagues: the Premier League, La Liga, Serie A, the Bundesliga, Ligue 1, the Championship, the Primeira Liga, the Eredivisie and the Brasileirão Série A. Each club's Champions League campaign is traded as a separate market from its domestic price, and national teams are traded for international football. Players are ranked on a season-long leaderboard by total portfolio value. Anyone can create a private league (1 on the free plan, 3 on Pro, 5 on Ultimate) and anyone can join one with its invite link or code, and each league holds up to 20 players and runs its own weekly table from Monday to Sunday, UK time. Four daily games, called Kickabout, award additional Fan Coins, with new puzzles every day at midnight UK time. PitchMarket is an independent game and is not affiliated with, endorsed by or connected to any club, league, competition or governing body. Questions and feedback can be sent to support@pitchmarketgame.com."}, "rules": {"title": "Rules of trading", "text": "Every player starts each season with 2,000 Fan Coins, and all accounts start on equal terms. Shares are traded in whole numbers at the current price stored by the game; the price shown on the site is the price used for the trade, and a buy is refused if the player does not have enough Fan Coins to cover it. Shares can be sold at any time trading is open, and each account must wait a few seconds between trades. After each finished match, an AI reviews the result, both clubs' league positions and their current prices, and proposes a percentage change for each club. Changes of 8% or less are applied automatically, and larger changes are reviewed and approved by hand before they take effect. Trading on a club is paused from kickoff until that match's price change has been applied or rejected, so trades cannot be made on a result the price does not yet reflect; postponed, cancelled and suspended matches do not pause trading. Champions League markets follow additional rules. A club that finishes 25th to 36th in the league phase, or loses a play-off, a knockout tie or the final, has its price set to 0 and trading on it closes; shares in that club remain in players' portfolios with a value of 0. A club that progresses has the price change for the deciding match multiplied: by 1.2 for reaching the last 16, 1.5 for the quarter-finals, 2 for the semi-finals and 2.5 for the final, with a multiplier of 3 for winning the competition. Multipliers apply only to price rises. Every Champions League stage result is reviewed before it is applied, and it is applied automatically if it has not been reviewed within 12 hours. When the final is decided, all shares in the winning club are converted into Fan Coins at its final price and every Champions League market closes until the next season. Each Kickabout game won pays 5 Fan Coins, once per game per day, up to 20 Fan Coins a day. League tables and weekly results count trading only. Kickabout and achievement coins still add to your total and the overall leaderboard. The leaderboard ranks players by portfolio value, which is their Fan Coins plus the current value of all shares they hold. Pro and Ultimate plans add features such as more watchlist slots, price alerts, more private leagues and visual themes; they never change prices, Fan Coins, trades or leaderboard positions. Each person may hold one account, and the use of scripts, automation or multiple accounts to gain an advantage may lead to the account being reset or removed."}, "risk": {"title": "Risk disclosure", "text": "PitchMarket is a game, provided for entertainment only. Fan Coins are virtual points with no monetary value: they cannot be bought, sold, transferred, withdrawn, or exchanged for money, prizes, goods or services. Prices on PitchMarket are generated by the game, from real match results and an AI model, and are not quotes for, or representations of, any real financial asset, security or betting market. Nothing on the site is financial, investment, betting or other professional advice. PitchMarket is not gambling: no money can be staked or won, and paid plans add features only, never Fan Coins or any advantage in trading or rankings. Prices can fall sharply and without warning, and a Champions League market falls to 0 when its club is eliminated, which reduces the value of those shares to 0. Match data and AI pricing can contain errors or delays; where an error is found, prices, results and balances may be corrected after the event. Seasons reset on a schedule, which returns every player's balance to the starting amount and clears holdings and trade history, and the game's rules, features, markets and pricing may change at any time. The service is provided as is, without any guarantee of availability or accuracy. Club, league, competition and national team names are used only to identify them and remain the property of their respective owners; PitchMarket is not affiliated with, endorsed by or connected to any of them. Questions about these terms can be sent to support@pitchmarketgame.com."}},
   ad_rails:{ left:'', right:'' },
   disclaimer:{ text:"PitchMarket is a game. Fan Coins have no cash value, prices are not real quotes, and nothing on the site is financial, investment or betting advice." },
 };
@@ -2739,17 +2753,17 @@ let siteContent = {
 // list things that exist; soon:true marks a feature from a later release.
 const PRO_FEATS = [
   {t:'No ads'}, {t:'5 watchlist slots'}, {t:'Price alerts'}, {t:'5 practice games a week'},
-  {t:'Private leagues: create one and invite your mates'},
+  {t:'Own up to 3 private leagues'},
   {t:'Portfolio history', soon:true}, {t:'Pro skins'}, {t:'Pro badge'},
 ];
 const ULTIMATE_FEATS = [
   {t:'Everything in Pro'}, {t:'15 watchlist slots'}, {t:'10 practice games a week'}, {t:'Kickabout archive', soon:true},
   {t:'Weekly AI recap', soon:true}, {t:'Compare charts', soon:true},
-  {t:'League branding'}, {t:'Ultimate badge'},
+  {t:'Own up to 5 private leagues'}, {t:'League branding'}, {t:'Ultimate badge'},
 ];
 const PLAN_CARDS = [
   { key:'free', tier:'free', name:'Free', admin:['free'], price:'$0', period:'/mo',
-    feats:[{t:'Trading, leaderboard, Daily Kickabout and every chart'}, {t:'Season Wrapped', soon:true}, {t:'2 watchlist slots'}, {t:'1 practice game a week'}, {t:'Ads'}] },
+    feats:[{t:'Trading, leaderboard, Daily Kickabout and every chart'}, {t:'Season Wrapped', soon:true}, {t:'2 watchlist slots'}, {t:'1 practice game a week'}, {t:'Create 1 private league'}, {t:'Ads'}] },
   { key:'pro_monthly', tier:'pro', name:'Pro', admin:['pro','pro monthly'], price:'$1.99', period:'/mo', feats:PRO_FEATS },
   { key:'pro_yearly', tier:'pro', name:'Pro yearly', admin:['pro annual','pro yearly'], price:'$20', period:'/yr', feats:PRO_FEATS },
   { key:'ultimate_monthly', tier:'ultimate', name:'Ultimate', admin:['ultimate','ultimate monthly'], price:'$4.99', period:'/mo', feats:ULTIMATE_FEATS, featured:true, badge:'Most popular' },
@@ -4498,8 +4512,11 @@ function lgShow(){
 function lgAuthChanged(){
   lgChatStop();
   lgRows = null; lgListState = 'idle'; lgOpenId = null; lgData = null; lgViewError = '';
-  lgMsgs = {}; lgListSeq++; lgViewSeq++;
+  lgMsgs = {}; lgListSeq++; lgViewSeq++; lgJoined = null;
   if(lgTabOpen) lgShow();
+  // An invite link waiting for a session (the box only for a fresh link).
+  lgJoinCheck(lgJoinLinked);
+  lgJoinLinked = false;
 }
 // The plan decides whether Create and the branding picker are offered.
 // my_plan is re-read after every trade, so act only on a real change, and
@@ -4582,7 +4599,6 @@ function lgRenderCreate(){
   let note = '';
   if(planStatus === 'pending') note = 'Checking your plan…';
   else if(planStatus !== 'ok') note = "Couldn't check your plan, refresh to try again";
-  else if(planTier() === 'free') note = '<a href="#pro">Create leagues with Pro or Ultimate</a>';
   btn.disabled = !!note;
   document.getElementById('lgCreateName').disabled = !!note;
   lock.innerHTML = note;
@@ -4636,7 +4652,7 @@ function lgOpen(id){
 }
 function lgClose(note){
   lgChatStop();
-  lgOpenId = null; lgData = null; lgMsgs = {}; lgViewSeq++;
+  lgOpenId = null; lgData = null; lgMsgs = {}; lgViewSeq++; lgJoined = null;
   document.getElementById('lgView').hidden = true;
   document.getElementById('lgHome').hidden = false;
   lgSetMsg('lgListMsg', note || '', 'ok');
@@ -4692,10 +4708,13 @@ function lgRenderView(){
   const owner = !!L.is_owner;
   const h2h = L.type === 'h2h';
   const me = (members.find((m)=>m.is_me) || {}).member_id;
+  // Just joined from an invite link: say so once.
+  if(lgJoined != null && Number(L.id) === lgJoined){ lgJoined = null; lgMsgs.lgViewMsg = { text:"You've joined "+L.name, kind:'ok' }; }
   view.innerHTML = back +
     '<div class="lg-head">'+lgBadge(L.name, L.colour, L.emblem, true)+
       '<div><div class="lg-title" id="lgViewName">'+escapeHtml(L.name)+'</div>'+
       '<div class="lg-sub">'+lgTypeName(L.type)+' league · '+lgMembersText(members.length)+(owner ? '<span class="lg-tag">Owner</span>' : '')+'</div></div></div>'+
+    lgMsg('lgViewMsg')+
     '<div class="lg-grid">'+
       '<div class="lg-side">'+
         (h2h
@@ -4810,9 +4829,10 @@ function lgMembersHtml(members, owner){
 function lgCodeHtml(L){
   return '<div class="lg-card"><div class="lg-h">Invite code</div>'+
     '<div class="lg-code mono" id="lgCode">'+escapeHtml(L.invite_code || '')+'</div>'+
-    '<div class="lg-actions"><button type="button" class="lg-btn" id="lgCopy">Copy</button>'+
+    '<div class="lg-actions"><button type="button" class="lg-btn" id="lgCopy">Copy link</button>'+
+    '<button type="button" class="lg-btn ghost" id="lgShare">Share</button>'+
     '<button type="button" class="lg-btn ghost" id="lgNewCode">New code</button></div>'+
-    '<p class="lg-note" style="margin-top:10px">Share it with your mates. A new code stops the old one working.</p>'+
+    '<p class="lg-note" style="margin-top:10px">Send the link to your mates. They\'ll join as soon as they sign in. A new code stops the old link working.</p>'+
     lgMsg('lgCodeMsg')+'</div>';
 }
 // The branding part of the owner's settings (it depends on the plan).
@@ -5089,9 +5109,19 @@ document.getElementById('lgPanel').addEventListener('click', async (e)=>{
     if(!m || !confirm('Remove '+(m.display_name || 'Trader')+' from '+L.name+"? They'll need a new code to rejoin.")) return;
     const r = await lgCall('kick_member', { p_league:id, p_member:m.member_id }, 'lgMembersMsg', t);
     if(r.ok){ lgSetMsg('lgMembersMsg', 'Removed '+(m.display_name || 'Trader')+'. The invite code has changed.', 'ok'); lgLoadView(); }
-  } else if(t.id === 'lgCopy'){
+  } else if(t.id === 'lgCopy' || t.id === 'lgShare'){
+    // Share uses the phone's share menu where there is one; otherwise, and
+    // for Copy link, the link goes to the clipboard.
     const code = L.invite_code || '';
-    try { await navigator.clipboard.writeText(code); lgSetMsg('lgCodeMsg', 'Copied '+code+'.', 'ok'); }
+    if(!code) return;
+    const url = lgJoinUrl(code);
+    if(t.id === 'lgShare' && typeof navigator.share === 'function'){
+      lgSetMsg('lgCodeMsg', '');
+      try { await navigator.share({ title:'PitchMarket', text:'Join my league '+L.name+' on PitchMarket: '+url, url }); }
+      catch(err){ if(!err || err.name !== 'AbortError') lgSetMsg('lgCodeMsg', "Couldn't open the share menu. Use Copy link instead."); }
+      return;
+    }
+    try { await navigator.clipboard.writeText(url); lgSetMsg('lgCodeMsg', 'Link copied. Send it to your mates.', 'ok'); }
     catch(err){ lgSetMsg('lgCodeMsg', "Couldn't copy. Select the code and copy it yourself."); }
   } else if(t.id === 'lgNewCode'){
     const r = await lgCall('regenerate_league_code', { p_league:id }, 'lgCodeMsg', t);
@@ -5158,6 +5188,134 @@ document.getElementById('lgPanel').addEventListener('scroll', (e)=>{
 document.addEventListener('visibilitychange', ()=>{
   if(document.visibilityState === 'visible') lgChatWake(); else lgChatSleep();
 });
+
+// ----- Invite links (#join=CODE) -----
+// Opening a link saves its code (pm-join, { code, at }) and takes it out of
+// the address bar. Signed in, the player joins at once and lands on the
+// league; signed out, a box invites them to sign up or sign in, and they
+// join as soon as a session appears (also after confirming their email in
+// this browser). The code is dropped after one join attempt, or after 7 days.
+const LG_JOIN_KEY = 'pm-join';
+const LG_JOIN_CODE = /^[A-Za-z0-9]{4,12}$/;
+const LG_JOIN_TTL = 7 * 86400000;
+// Must match join_league's message word for word (supabase-leagues-1.sql).
+const LG_ALREADY = "You're already in this league.";
+let lgJoinLinked = false;   // a link was opened on this page load: show the box, not the welcome box
+let lgJoined = null;        // league id to greet with "You've joined NAME" once it loads
+let lgJoining = false;
+let lgInviteSeq = 0;
+
+function lgJoinUrl(code){ return location.origin + location.pathname + '#join=' + code; }
+function lgJoinClear(){ try { localStorage.removeItem(LG_JOIN_KEY); } catch(e){} }
+// The saved code, or null (none, unreadable or older than 7 days: dropped).
+function lgJoinGet(){
+  let raw = null;
+  try { raw = localStorage.getItem(LG_JOIN_KEY); } catch(e){ return null; }
+  if(!raw) return null;
+  let v = null;
+  try { v = JSON.parse(raw); } catch(e){}
+  const age = v ? Date.now() - Number(v.at) : NaN;
+  if(!v || !LG_JOIN_CODE.test(String(v.code)) || !(age >= -86400000 && age < LG_JOIN_TTL)){ lgJoinClear(); return null; }
+  return String(v.code);
+}
+// Takes a valid #join=CODE out of the address bar and saves it. Anything
+// else (HTML, quotes, too long) is ignored. True if a code was taken.
+function lgTakeJoinHash(){
+  const m = /^#join=(.*)$/i.exec(location.hash);
+  if(!m) return false;
+  let code = m[1];
+  try { code = decodeURIComponent(code); } catch(e){ return false; }
+  if(!LG_JOIN_CODE.test(code)) return false;
+  try { localStorage.setItem(LG_JOIN_KEY, JSON.stringify({ code, at:Date.now() })); } catch(e){}
+  clearHash();
+  return true;
+}
+// fresh: the link was just opened, so a signed-out player sees the box.
+function lgJoinCheck(fresh){
+  if(!sb) return;
+  const code = lgJoinGet();
+  if(!code) return;
+  if(currentSession) lgJoinNow(code);
+  else if(fresh) lgInviteOpen(code);
+}
+// The leagues tab, scrolled into view.
+function lgLand(){
+  lgSetTab(true);
+  document.querySelector('.lb-tabs').scrollIntoView({ block:'start' });
+}
+async function lgJoinNow(code){
+  const uid = lgUid();
+  if(lgJoining || !uid) return;
+  lgJoining = true;
+  lgJoinClear();
+  lgInviteClose();
+  let data = null, error = null;
+  try { ({ data, error } = await sb.rpc('join_league', { p_code:code })); } catch(e){ error = e; }
+  lgJoining = false;
+  if(lgUid() !== uid) return;
+  if(!error){
+    lgLand();
+    lgLoadList();
+    if(data != null){ lgJoined = Number(data); lgOpen(lgJoined); }
+    return;
+  }
+  if(String(error.message || '') === LG_ALREADY) return lgOpenByCode(code, uid);
+  // Full, a changed code, or at the 10-league limit: the server's message.
+  if(lgOpenId != null) lgClose();
+  lgLand();
+  lgSetMsg('lgJoinMsg', lgErr(error));
+}
+// Already a member: my_leagues has no codes, so find the league by the
+// preview's name (only if exactly one of theirs has it); otherwise the list.
+async function lgOpenByCode(code, uid){
+  if(lgOpenId != null) lgClose();
+  lgLand();
+  const [p] = await Promise.all([
+    sb.rpc('league_invite_preview', { p_code:code }).then((r)=>r, (e)=>({ error:e })),
+    lgLoadList(),
+  ]);
+  if(lgUid() !== uid || !lgTabOpen || lgOpenId != null || !lgRows) return;
+  const name = !p.error && p.data && p.data.name;
+  const hits = name ? lgRows.filter((r)=>r.name === name) : [];
+  if(hits.length === 1) lgOpen(Number(hits[0].league_id));
+}
+
+// The signed-out invite box. Without the preview (unknown code, or the SQL
+// not run yet) it just says "a league".
+const joinOverlay = document.getElementById('joinOverlay');
+async function lgInviteOpen(code){
+  const seq = ++lgInviteSeq;
+  let p = null;
+  try { const r = await sb.rpc('league_invite_preview', { p_code:code }); if(!r.error) p = r.data; } catch(e){}
+  if(seq !== lgInviteSeq || currentSession || lgJoinGet() !== code) return;
+  const n = p ? Number(p.members) || 0 : 0;
+  document.getElementById('joinText').textContent = p && p.name
+    ? "You've been invited to " + p.name + ' (' + n + (n === 1 ? ' player' : ' players') + ')'
+    : "You've been invited to a league";
+  const full = document.getElementById('joinFull');
+  full.textContent = p && p.full ? 'This league is full.' : '';
+  full.className = p && p.full ? 'm-msg err' : 'm-msg';
+  joinOverlay.classList.add('open');
+  document.getElementById('joinSignUp').focus();
+}
+// Closing keeps the code: it is used at the next sign-in, until it expires.
+function lgInviteClose(){ lgInviteSeq++; joinOverlay.classList.remove('open'); }
+document.getElementById('joinClose').addEventListener('click', lgInviteClose);
+joinOverlay.addEventListener('click', (e)=>{ if(e.target === joinOverlay) lgInviteClose(); });
+document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape' && joinOverlay.classList.contains('open')) lgInviteClose(); });
+document.getElementById('joinSignUp').addEventListener('click', ()=>{
+  lgInviteClose();
+  if(authMode === 'signin') document.getElementById('authToggle').click();
+  openAuth();
+});
+document.getElementById('joinSignIn').addEventListener('click', ()=>{
+  lgInviteClose();
+  if(authMode !== 'signin') document.getElementById('authToggle').click();
+  openAuth();
+});
+window.addEventListener('hashchange', ()=>{ if(lgTakeJoinHash()) lgJoinCheck(true); });
+// On load; Supabase's first auth event then joins or opens the box (lgAuthChanged).
+lgJoinLinked = lgTakeJoinHash();
 
 // ----- Auth modal wiring -----
 const authOverlay = document.getElementById('authOverlay');
@@ -5306,9 +5464,9 @@ document.getElementById('helpShowAgain').addEventListener('change', (e)=>{
   try { localStorage.setItem('pm-help', e.target.checked ? 'on' : 'off'); } catch(err){}
 });
 document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') closeHelp(); });
-// A reset link from a password email opens its own box instead.
+// A reset link from a password email, or an invite link, opens its own box instead.
 if(infoKeyFromHash()) openInfo(infoKeyFromHash());
-else if(helpPref() && !/type=recovery/.test(location.hash) && !emailSettingsHash() && !unsubTokenFromHash()) openHelp();
+else if(helpPref() && !lgJoinLinked && !/type=recovery/.test(location.hash) && !emailSettingsHash() && !unsubTokenFromHash()) openHelp();
 
 // ----- Display name -----
 let currentName = '';
