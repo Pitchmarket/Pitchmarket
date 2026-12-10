@@ -120,12 +120,19 @@ async function run(name, url, opts, fn, { expected = [] } = {}) {
     assert.equal((await page.locator('#authWeeklyRow').textContent()).trim(), 'Email me a Monday recap and a Thursday preview');
     await page.locator('#authEmail').fill('new@example.com');
     await page.locator('#authPassword').fill('secret123');
+    // The 13-or-over box must be ticked before anything is sent.
+    assert.equal(await page.locator('#authAge').isChecked(), false, 'age box starts unticked');
+    await page.locator('#authSubmit').click();
+    await page.waitForFunction(() => /13 or over/.test(document.getElementById('authMsg').textContent));
+    assert.equal(signups.length, 0, 'no sign-up without the age box');
+    await page.locator('#authAge').check();
     await page.locator('#authSubmit').click();
     await page.waitForFunction(() => document.getElementById('authMsg').classList.contains('ok'));
     await box.check();
     await page.locator('#authSubmit').click();
     for (let i = 0; i < 50 && signups.length < 2; i++) await page.waitForTimeout(100);
     assert.deepEqual(signups.map((s) => s.data && s.data.weekly_emails), [false, true]);
+    assert.deepEqual(signups.map((s) => s.data && s.data.age_13_plus), [true, true]);
     assert.equal(await page.locator('#emailAsk').isVisible(), false, 'no banner when signed out');
     assert.equal(await page.locator('#footEmailSettings').isVisible(), false, 'no footer link when signed out');
     assert.deepEqual(log, [], 'no email RPCs when signed out');

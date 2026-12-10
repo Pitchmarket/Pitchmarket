@@ -1,4 +1,4 @@
-// The footer's About, Rules of trading and Risk disclosure links open their
+// The footer's About, Rules of trading, Risk disclosure and Privacy links open their
 // pages (text from admin, escaped), straight links like /#rules open them on
 // load, old saved footer links still work, and the bottom line links to the
 // risk page.
@@ -26,7 +26,7 @@ const noHelp = { 'pm-help': 'off' };
 let { page, errors, browser } = await openPage(BASE, { routes, storage: noHelp });
 try {
   const open = () => page.locator('#infoOverlay.open');
-  await page.waitForFunction(() => document.querySelectorAll('#footLinks a').length === 4, null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelectorAll('#footLinks a').length === 5, null, { timeout: 8000 });
   assert.equal(await page.locator('#footLinks a').first().getAttribute('href'), '#about', 'old #classes link is sent to the About page');
 
   await page.locator('#footLinks a', { hasText: 'About' }).click();
@@ -48,6 +48,15 @@ try {
   await page.locator('#infoClose').click();
 
   assert.equal(await page.locator('#footLinks a', { hasText: 'Contact' }).getAttribute('href'), 'mailto:support@pitchmarketgame.com');
+  // Saved footer and pages from before the Privacy page: the link is added
+  // before Contact, and the built-in policy opens.
+  const labels = await page.locator('#footLinks a').allTextContents();
+  assert.deepEqual(labels, ['About', 'Rules of trading', 'Risk disclosure', 'Privacy', 'Contact']);
+  await page.locator('#footLinks a', { hasText: 'Privacy' }).click();
+  await open().waitFor();
+  assert.equal(await page.locator('#infoTitle').textContent(), 'Privacy policy');
+  assert.match(await page.locator('#infoBody').textContent(), /13 or over/);
+  await page.locator('#infoClose').click();
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }
 
