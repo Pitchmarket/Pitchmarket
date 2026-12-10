@@ -33627,6 +33627,17 @@
   "changed_at": "2026-12-08T20:00:00+00:00"
  },
  {
+  "id": "4673cf9b-84a2-4deb-9e73-ac6c785fcf8f",
+  "team_id": "8cbd90ea-2843-42db-bd7e-8d0853a1711e",
+  "price": 84.86,
+  "delta_pct": -14,
+  "source": "match",
+  "match_event_id": "957c27f6-493c-43fd-8902-1335774ca550",
+  "label": "v SK Slavia Praha 3-5",
+  "result": "L",
+  "changed_at": "2026-12-08T20:00:00+00:00"
+ },
+ {
   "id": "625952fb-7988-4442-bd81-4e7321146527",
   "team_id": "e7145a85-9843-4a31-b6ba-dc91c0bb4978",
   "price": 50.82,
@@ -33635,6 +33646,17 @@
   "match_event_id": "dfab85d7-41c6-4b02-8a00-167d5df2a1dd",
   "label": "@ PAE AEK 3-3",
   "result": "D",
+  "changed_at": "2026-12-08T20:00:00+00:00"
+ },
+ {
+  "id": "8084cd62-be40-4cee-8a79-9cf8edb4f853",
+  "team_id": "c8f97da2-3e2f-46c5-9a57-a133d1778d63",
+  "price": 46.26,
+  "delta_pct": 13.5,
+  "source": "match",
+  "match_event_id": "957c27f6-493c-43fd-8902-1335774ca550",
+  "label": "@ FC Bayern München 5-3",
+  "result": "W",
   "changed_at": "2026-12-08T20:00:00+00:00"
  },
  {
@@ -33724,5 +33746,60 @@
   "label": "@ AS Roma 0-0",
   "result": "D",
   "changed_at": "2026-12-08T20:00:00+00:00"
+ },
+ {
+  "id": "33325516-e629-4fab-a298-a25abeb51531",
+  "team_id": "076a68b9-de8a-4ebd-b8dd-57b49ea39b6b",
+  "price": 71.47,
+  "delta_pct": 0.8,
+  "source": "match",
+  "match_event_id": "30efa187-bedf-40e4-8b74-0a926149578f",
+  "label": "v Como 1907 0-0",
+  "result": "D",
+  "changed_at": "2026-12-09T17:45:00+00:00"
+ },
+ {
+  "id": "8d0fc3f4-b116-49f0-8339-e61c2bc7ed4a",
+  "team_id": "d38c99e2-fb7c-4d81-aa98-7739cf0e6f93",
+  "price": 29.97,
+  "delta_pct": -6.5,
+  "source": "match",
+  "match_event_id": "fdea66bc-728f-44ae-a57d-098721c1e152",
+  "label": "v FK Shakhtar Donetsk 0-3",
+  "result": "L",
+  "changed_at": "2026-12-09T17:45:00+00:00"
+ },
+ {
+  "id": "bc7b0131-43d4-4811-a163-9595c3424623",
+  "team_id": "51734885-9a57-450a-9f5a-e923df0d08b0",
+  "price": 91.13,
+  "delta_pct": -0.6,
+  "source": "match",
+  "match_event_id": "30efa187-bedf-40e4-8b74-0a926149578f",
+  "label": "@ Real Betis Balompié 0-0",
+  "result": "D",
+  "changed_at": "2026-12-09T17:45:00+00:00"
+ },
+ {
+  "id": "30caea17-7df7-4600-b8cd-9c83551a5ba3",
+  "team_id": "a0e65844-df4a-4e32-af2d-3b5f1b14607b",
+  "price": 98.83,
+  "delta_pct": -6.5,
+  "source": "match",
+  "match_event_id": "a3333923-4cac-4e63-b6d3-38ec4adc3d17",
+  "label": "v Athletic Club 0-5",
+  "result": "L",
+  "changed_at": "2026-12-09T19:00:00+00:00"
+ },
+ {
+  "id": "ab04d82a-c1c4-4564-acd4-c70da810aea4",
+  "team_id": "37a33aa0-d041-425d-b154-c18dad088e83",
+  "price": 139.06,
+  "delta_pct": 5.2,
+  "source": "match",
+  "match_event_id": "a3333923-4cac-4e63-b6d3-38ec4adc3d17",
+  "label": "@ Rayo Vallecano de Madrid 5-0",
+  "result": "W",
+  "changed_at": "2026-12-09T19:00:00+00:00"
  }
 ]
