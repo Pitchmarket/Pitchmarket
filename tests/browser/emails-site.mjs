@@ -113,6 +113,7 @@ async function run(name, url, opts, fn, { expected = [] } = {}) {
   await run('sign-up', BASE + '#email-settings', { routes: r }, async (page) => {
     await page.locator('#authOverlay.open').waitFor({ timeout: 8000 });
     assert.equal(await page.locator('#authWeeklyEmails').isVisible(), false, 'no checkbox when signing in');
+    assert.equal(await page.locator('#authAgeRow').isVisible(), false, 'no age box when signing in');
     await page.locator('#authToggle').click();
     const box = page.locator('#authWeeklyEmails');
     assert.equal(await box.isVisible(), true);
@@ -122,6 +123,13 @@ async function run(name, url, opts, fn, { expected = [] } = {}) {
     await page.locator('#authPassword').fill('secret123');
     // The 13-or-over box must be ticked before anything is sent.
     assert.equal(await page.locator('#authAge').isChecked(), false, 'age box starts unticked');
+    // Its Privacy link opens the policy above the sign-up box, which stays open.
+    await page.locator('#authAgeRow a').click();
+    await page.locator('#infoOverlay.open').waitFor();
+    assert.equal(await page.locator('#infoTitle').textContent(), 'Privacy policy');
+    await page.locator('#infoClose').click();
+    assert.equal(await page.locator('#authOverlay.open').count(), 1, 'sign-up box still open');
+    assert.equal(await page.locator('#authAge').isChecked(), false, 'following the link does not tick the box');
     await page.locator('#authSubmit').click();
     await page.waitForFunction(() => /13 or over/.test(document.getElementById('authMsg').textContent));
     assert.equal(signups.length, 0, 'no sign-up without the age box');
