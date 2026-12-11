@@ -37,15 +37,6 @@
     "stat2_n": "176"
    },
    {
-    "desc": "Shares in national teams, priced on international results. Coming soon: national team markets will open ahead of the next major tournament.",
-    "icon": "NT",
-    "title": "National team",
-    "stat1_l": "",
-    "stat1_n": "June 9 2028",
-    "stat2_l": "NEXT INTERNATIONAL TOURNAMENT",
-    "stat2_n": "UEFA Euro 2028"
-   },
-   {
     "desc": "A club's Champions League campaign trades separately from its league price. Go out and the price drops to 0. Go through and that match's rise is multiplied, up to ×3 for winning the competition. Winners' shares are paid out in coins.",
     "icon": "CL",
     "title": "Continental campaigns",
@@ -55,7 +46,7 @@
     "stat2_n": "0"
    }
   ],
-  "updated_at": "2026-11-29T02:14:30.703+00:00"
+  "updated_at": "2026-12-11T18:10:14.083+00:00"
  },
  {
   "key": "disclaimer",
