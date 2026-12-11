@@ -57,7 +57,7 @@ try {
   assert.equal(await page.locator('#infoTitle').textContent(), 'Privacy policy');
   assert.match(await page.locator('#infoBody').textContent(), /13 or over/);
   await page.locator('#infoClose').click();
-  for (const [label, title, re] of [['Terms', 'Terms of service', /governed by the law of England and Wales/], ['Refunds', 'Refund policy', /within 14 days of your first ever payment/]]) {
+  for (const [label, title, re] of [['Terms', 'Terms of service', /governed by the law of the State of New York/], ['Refunds', 'Refund policy', /within 14 days of your first ever payment/]]) {
     await page.locator('#footLinks a', { hasText: label }).click();
     await open().waitFor();
     assert.equal(await page.locator('#infoTitle').textContent(), title);

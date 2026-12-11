@@ -333,7 +333,8 @@ The refund policy promises a full refund within 14 days of a first payment. To g
 
 ### Before you start
 - [ ] Read the **Terms**, **Privacy** and **Refunds** pages on the site and check they match your Stripe settings.
-- [ ] Add **who runs PitchMarket** (a name and a postal address) to the Terms. UK law requires it for anyone selling online. A service address is fine.
+- [ ] Add **who runs PitchMarket** (a name or business name, and a contact address such as a PO box) to the Terms. Buyers in the UK and EU expect to see who the seller is.
+- [ ] Make sure the Stripe account is a **US** account (country: United States) with a US bank account, so payouts are in dollars with no conversion fee.
 - [ ] Decide whose name the Stripe account is in. Stripe needs the account holder to be **18 or over**.
 
 ### Steps
