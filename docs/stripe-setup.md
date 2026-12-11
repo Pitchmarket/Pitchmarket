@@ -102,8 +102,9 @@ Now tell Stripe what to do when a renewal can't be paid (an expired card, say). 
 7. Click the **gear icon** (Settings), then under **Billing** click **Subscriptions and emails**. (Or search "Manage failed payments".)
 8. Under **Manage failed payments**, set the retries to the shortest window offered (for example a custom schedule that retries within about 3 days, or the shortest Smart Retries period).
 9. Under **If all retries for a payment fail**, choose **Cancel the subscription**.
-10. Click **Save**.
-11. **You should see** "Cancel the subscription" selected. A player whose card keeps failing then loses the plan for good once the retries run out, instead of staying "past due" forever. If they pay during the retries, the plan comes straight back.
+10. On the same page, turn on the email Stripe sends **before a subscription renews** (upcoming renewal reminders), at least for yearly prices. The Terms promise this reminder.
+11. Click **Save**.
+12. **You should see** "Cancel the subscription" selected. A player whose card keeps failing then loses the plan for good once the retries run out, instead of staying "past due" forever. If they pay during the retries, the plan comes straight back.
 
 ## Part 6: Put the function on Supabase
 
@@ -202,10 +203,10 @@ Don't do this until the first two items are done. Test purchases stop counting a
 
 1. **Legal pages on the site:** terms of service, privacy policy, and a refund policy. These are in the footer (`#terms`, `#privacy`, `#refunds`); reread them before going live and check they match your Stripe settings.
 2. **Activate your Stripe account:** turn test mode off and follow Stripe's **Activate payments** steps (business details, bank account for payouts).
-3. **In live mode, recreate** everything from Parts 3 to 5 and 7: the two products and four prices, the four Payment Links, the customer portal settings and its login link, the failed-payments settings (Part 5, steps 7 to 10: **Settings → Billing → Subscriptions and emails → Manage failed payments**, a short retry window, and **If all retries for a payment fail**: **Cancel the subscription**), and the webhook endpoint (same URL, same four events). Live items start `price_...`, `https://buy.stripe.com/...` (no `test_`), `https://billing.stripe.com/p/login/...` and `whsec_...`.
+3. **In live mode, recreate** everything from Parts 3 to 5 and 7: the two products and four prices, the four Payment Links, the customer portal settings and its login link, the failed-payments settings (Part 5, steps 7 to 11, including the renewal reminder emails: **Settings → Billing → Subscriptions and emails → Manage failed payments**, a short retry window, and **If all retries for a payment fail**: **Cancel the subscription**), and the webhook endpoint (same URL, same four events). Live items start `price_...`, `https://buy.stripe.com/...` (no `test_`), `https://billing.stripe.com/p/login/...` and `whsec_...`.
 4. **Replace all six secrets** in Supabase (Part 8) with the live values: the live secret key `sk_live_...`, the live webhook's signing secret, and the four live price IDs. To replace one, edit it or delete it and add it again with the same name.
 5. **Delete or disable the test-mode webhook endpoint.** Switch Stripe back to test mode, open **Developers → Webhooks**, click the endpoint, and choose **Delete** (or **Disable**). It points at the same function, which now only has the live signing secret, so its messages would all fail.
 6. **In admin**, paste the four live Payment Links and the live portal link over the test ones, choose **Live**, and click **Save**.
-7. **Check:** buy Pro monthly with a real card, see it switch on, then cancel and refund yourself from Stripe (**Payments**, click the payment, **Refund**).
+7. **Check:** buy Pro monthly with a real card, see it switch on, then cancel and refund yourself from Stripe (**Customers**, the player, the subscription, **Cancel subscription**, **Immediately**, tick **Refund last payment**). A refund from **Payments** alone leaves the plan running.
 
 The function itself doesn't change: there's nothing to redeploy for live.
