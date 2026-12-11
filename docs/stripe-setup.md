@@ -200,7 +200,7 @@ For prize winners, testers and friends: admin → **Plans & Payments** → **Giv
 
 Don't do this until the first two items are done. Test purchases stop counting automatically once admin is set to Live, so test players lose their test Pro at that moment.
 
-1. **Legal pages on the site:** terms of service, privacy policy, and a refund policy.
+1. **Legal pages on the site:** terms of service, privacy policy, and a refund policy. These are in the footer (`#terms`, `#privacy`, `#refunds`); reread them before going live and check they match your Stripe settings.
 2. **Activate your Stripe account:** turn test mode off and follow Stripe's **Activate payments** steps (business details, bank account for payouts).
 3. **In live mode, recreate** everything from Parts 3 to 5 and 7: the two products and four prices, the four Payment Links, the customer portal settings and its login link, the failed-payments settings (Part 5, steps 7 to 10: **Settings → Billing → Subscriptions and emails → Manage failed payments**, a short retry window, and **If all retries for a payment fail**: **Cancel the subscription**), and the webhook endpoint (same URL, same four events). Live items start `price_...`, `https://buy.stripe.com/...` (no `test_`), `https://billing.stripe.com/p/login/...` and `whsec_...`.
 4. **Replace all six secrets** in Supabase (Part 8) with the live values: the live secret key `sk_live_...`, the live webhook's signing secret, and the four live price IDs. To replace one, edit it or delete it and add it again with the same name.

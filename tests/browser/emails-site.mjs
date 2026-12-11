@@ -124,7 +124,7 @@ async function run(name, url, opts, fn, { expected = [] } = {}) {
     // The 13-or-over box must be ticked before anything is sent.
     assert.equal(await page.locator('#authAge').isChecked(), false, 'age box starts unticked');
     // Its Privacy link opens the policy above the sign-up box, which stays open.
-    await page.locator('#authAgeRow a').click();
+    await page.locator('#authAgeRow a[href="#privacy"]').click();
     await page.locator('#infoOverlay.open').waitFor();
     assert.equal(await page.locator('#infoTitle').textContent(), 'Privacy policy');
     await page.locator('#infoClose').click();
