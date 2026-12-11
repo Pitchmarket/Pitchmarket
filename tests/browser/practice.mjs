@@ -367,6 +367,7 @@ await run('phone', { viewport: PHONE, routes: base() }, async (page) => {
     await page.waitForSelector('#tradeOverlay.open', { timeout: 8000 });
     await page.click('#tabBet');
     await page.fill('#betStake', '100');
+    await page.click('#betMore');
     await page.fill('#betTarget', '60');
     await page.fill('#betStop', '85');
     const preview = await text(page, '#betPreview');

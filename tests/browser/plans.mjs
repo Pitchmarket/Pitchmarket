@@ -36,7 +36,7 @@ await run('signed out', { routes: { site_settings: settings({ mode: 'test', port
   const ult = await texts(page, '.pro-card[data-plan="ultimate_monthly"] .pro-feats li');
   assert.ok(ult.some((t) => t.includes('15 watchlist slots')), 'ultimate has 15 slots');
   for (const old of ['Custom dashboards', 'Market simulations']) assert.ok(!(await page.textContent('#proGrid')).includes(old), 'no old feature ' + old);
-  assert.ok(ult.some((t) => t.includes('Weekly AI recap') && t.includes('Coming soon')), 'coming soon tag');
+  assert.ok(!(await page.textContent('#proGrid')).includes('Coming soon'), 'no Coming soon items on the plan cards');
   const free = await texts(page, '.pro-card[data-plan="free"] .pro-feats li');
   assert.ok(free.some((t) => t.includes('2 watchlist slots')));
 });
