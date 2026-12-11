@@ -45,7 +45,7 @@ async function fillBet(page, { dir = 'down', stake = '100', target = '', stop = 
   await page.fill('#betStake', stake);
   // Under keeps target and stop behind "More options".
   if (dir === 'down' && (target || stop) && await page.isVisible('#betMore')) await page.click('#betMore');
-  if (!(await page.isVisible('#betTarget'))) return;   // Under with no levels: left tucked away
+  if (dir === 'down' && !target && !stop && !(await page.isVisible('#betTarget'))) return;   // Under with no levels: left tucked away
   await page.fill('#betTarget', target);
   await page.fill('#betStop', stop);
 }

@@ -375,7 +375,7 @@ await run('malformed reply', { session: USER, routes: routes([], { 'rpc/my_achie
 await run('signed out', { routes: routes([]) }, async (page) => {
   await shown(page, '#navAchievements');
   await shown(page, '#achSignIn');
-  assert.match(await flat(page, '#achievements'), /Sign in to earn coins and badges: weekly, monthly and season challenges\./);
+  assert.match(await flat(page, '#achievements'), /Sign in to earn coins and badges: new challenges every week\./);
   assert.equal(await page.locator('#achTabs').isVisible(), false, 'no tabs signed out');
   await page.click('#achSignIn');
   assert.ok(await page.locator('#authOverlay.open').count(), 'auth box opens');
