@@ -43,6 +43,9 @@ async function fillBet(page, { dir = 'down', stake = '100', target = '', stop = 
   await page.click('#tabBet');
   await page.click(dir === 'down' ? '#betUnder' : '#betOver');
   await page.fill('#betStake', stake);
+  // Under keeps target and stop behind "More options".
+  if (dir === 'down' && (target || stop) && await page.isVisible('#betMore')) await page.click('#betMore');
+  if (!(await page.isVisible('#betTarget'))) return;   // Under with no levels: left tucked away
   await page.fill('#betTarget', target);
   await page.fill('#betStop', stop);
 }
@@ -195,7 +198,7 @@ await run('open Under bet', { session: USER, routes: routes({
   assert.equal(await page.isVisible('#tradeMsg'), false, 'no message on Sell');
   await page.click('#tabBet');
   assert.match(await flat(page, '#tradeMsg'), /You already have a bet on this club/);
-  for (const sel of ['#betUnder', '#betOver', '#betStake', '#betTarget', '#betStop', '#betPreview'])
+  for (const sel of ['#betUnder', '#betOver', '#betStake', '#betTarget', '#betStop', '#betPreview', '#betMore'])
     assert.equal(await shown(page, sel), false, sel + ' hidden');
   assert.ok(await page.isDisabled('#tradeSubmit'), 'bet off');
   await page.click('#tabBuy');
@@ -271,6 +274,25 @@ await run('blocked phone 390', { session: USER, viewport: { width: 390, height: 
   const over = await page.evaluate(() => [document.documentElement.scrollWidth - document.documentElement.clientWidth,
     ...[...document.querySelectorAll('#tradeOverlay .modal')].map((m) => m.scrollWidth - m.clientWidth)]);
   assert.deepEqual(over, [0, 0], 'no sideways scroll');
+});
+
+// Under hides the optional target and stop behind "More options"; Over shows them.
+await run('more options', { session: USER, routes: routes() }, async (page) => {
+  await page.waitForFunction(() => teamFor('aaaaaaaa-0000-0000-0000-000000000001'), null, { timeout: 8000 });
+  await openBox(page, 'Brentford', BRENTFORD);
+  await settled(page);
+  await page.click('#tabBet');
+  assert.equal(await page.isVisible('#betMore'), true, 'More options offered for Under');
+  assert.equal(await page.isVisible('#betTarget'), false, 'target tucked away');
+  await page.click('#betOver');
+  assert.equal(await page.isVisible('#betTarget'), true, 'Over shows target and stop');
+  assert.equal(await page.isVisible('#betMore'), false, 'no More options for Over');
+  await page.click('#betUnder');
+  assert.equal(await page.isVisible('#betTarget'), false, 'back to Under: tucked away again');
+  await page.click('#betMore');
+  assert.equal(await page.isVisible('#betTarget'), true, 'More options opens them');
+  assert.equal(await page.isVisible('#betMore'), false);
+  assert.equal(await page.getAttribute('#betMore', 'aria-expanded'), 'true');
 });
 
 console.log('ok');

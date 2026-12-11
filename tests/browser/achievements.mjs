@@ -1,5 +1,5 @@
 // Achievements on the page: the menu link (hidden until the SQL has run), the
-// signed-out teaser, the four tabs (Weekly, Monthly, Season, Badges), the
+// signed-out teaser, the tabs (Weekly and Badges; Monthly and Season are hidden for launch), the
 // pop-up after a player's own trade (check_my_achievements) and the bell.
 // The RPC replies below have the exact shape of my_achievements and
 // check_my_achievements in supabase-achievements-1.sql.
@@ -122,7 +122,7 @@ const popIs = (page, text) => page.waitForFunction((t) => document.getElementByI
     // The link sits next to Portfolio.
     assert.equal(await page.$eval('#navAchievements', (a) => a.previousElementSibling.id), 'navPortfolio');
     assert.equal(await page.getAttribute('#navAchievements', 'href'), '#achievements');
-    assert.deepEqual(await page.$$eval('#achTabs .tab-btn', (els) => els.map((e) => e.textContent.trim())), ['Weekly', 'Monthly', 'Season', 'Badges']);
+    assert.deepEqual(await page.$$eval('#achTabs .tab-btn', (els) => els.map((e) => e.textContent.trim())), ['Weekly', 'Badges']);
     await settle(page);
     assert.ok(calls.includes('achievements'), 'catalogue probed');
     assert.equal(n(log, 'my_achievements'), 0, 'no check on page load');
@@ -150,8 +150,9 @@ const popIs = (page, text) => page.waitForFunction((t) => document.getElementByI
     assert.equal(await page.getAttribute('#achPanel .ach-item[data-code="w_trades_3"] .ach-bar', 'aria-valuenow'), '2');
     assert.equal(await page.$eval('#achPanel .ach-item[data-code="w_trades_3"] .ach-bar > span', (s) => s.style.width), '66.67%');
 
-    // Monthly.
-    await tab(page, 'monthly');
+    // Monthly and Season: their tabs are hidden for launch, but the panels
+    // still draw if the tabs come back.
+    await page.evaluate(() => { achTab = 'monthly'; achRender(); });
     const monthly = await flat(page, '#achPanel');
     assert.match(monthly, /Trader of the month/);
     assert.match(monthly, /2 \/ 3/);
@@ -159,8 +160,7 @@ const popIs = (page, text) => page.waitForFunction((t) => document.getElementByI
     assert.match(monthly, /Ends 31 Dec/);
     assert.match(monthly, /✓ 4 Dec/);
 
-    // Season.
-    await tab(page, 'season');
+    await page.evaluate(() => { achTab = 'season'; achRender(); });
     const season = await flat(page, '#achPanel');
     assert.match(season, /Player of the season/);
     assert.match(season, /2 \/ 3/);
@@ -211,7 +211,7 @@ const popIs = (page, text) => page.waitForFunction((t) => document.getElementByI
 // 3. No season yet.
 await run('before a season', { session: USER, routes: routes([], { 'rpc/my_achievements': achievements({ started: false }) }) }, async (page) => {
   await open(page);
-  await tab(page, 'season');
+  await page.evaluate(() => { achTab = 'season'; achRender(); });   // tab hidden for launch
   assert.match(await flat(page, '#achPanel'), /Starts with the new season/);
 });
 
@@ -399,7 +399,7 @@ await run('signed out, sql missing', { routes: routes([], { achievements: NO_TAB
     await page.waitForSelector('#achPanel .ach-item', { timeout: 8000 });
     assert.equal(await page.locator('#nameOverlay.open').count(), 0, 'account box closed');
     assert.ok(n(log, 'my_achievements') >= 1);
-    for (const t of ['weekly', 'monthly', 'season', 'badges']) {
+    for (const t of ['weekly', 'badges']) {
       await tab(page, t);
       assert.ok(await noSideScroll(page), 'no sideways scroll on ' + t);
     }
@@ -417,14 +417,14 @@ await run('signed out, sql missing', { routes: routes([], { achievements: NO_TAB
     await shown(page, '#navAchievements');
     await page.click('#navAchievements');
     await page.waitForFunction(() => /Loading your achievements/.test(document.getElementById('achPanel').textContent), null, { timeout: 8000 });
-    await tab(page, 'monthly');
-    assert.ok(await page.$eval('#achTabs [data-tab="monthly"]', (b) => b.classList.contains('active')), 'monthly looks selected');
+    await tab(page, 'badges');
+    assert.ok(await page.$eval('#achTabs [data-tab="badges"]', (b) => b.classList.contains('active')), 'badges looks selected');
     assert.equal(await page.getAttribute('#achTabs [data-tab="weekly"]', 'aria-selected'), 'false', 'weekly no longer selected');
     assert.equal(await page.$eval('#achTabs [data-tab="weekly"]', (b) => b.classList.contains('active')), false);
     assert.match(await flat(page, '#achPanel'), /Loading your achievements/, 'still loading');
     release();
-    await page.waitForSelector('#achPanel .ach-item', { timeout: 8000 });
-    assert.match(await flat(page, '#achPanel'), /The same three challenges for everyone this month/, 'the monthly tab once loaded');
+    await page.waitForSelector('#achPanel .ach-badge', { timeout: 8000 });
+    assert.doesNotMatch(await flat(page, '#achPanel'), /Loading your achievements/, 'the badges tab once loaded');
   });
 }
 

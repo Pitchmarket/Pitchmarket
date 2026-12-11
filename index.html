@@ -416,7 +416,7 @@ button.mc-item:focus-visible{ outline:2px solid var(--accent); outline-offset:-2
 [data-theme="stickers"] .ka-grid td.match, [data-theme="stickers"] .ka-grid td.close{ box-shadow:inset 0 0 0 2px #1B1B1B; }
 
 /* ===== Asset classes ===== */
-.classes{ display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
+.classes{ display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:20px; }
 .class-card{ border:1px solid var(--border); border-radius:var(--r-md); padding:26px; background:var(--panel);  box-shadow:var(--shadow);}
 .cc-icon{ width:40px; height:40px; border-radius:var(--r-sm); display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-weight:700; font-size:15px; margin-bottom:18px; }
 .cc-icon.eq{ background:color-mix(in srgb, var(--surge) 12%, transparent); color:var(--surge); }
@@ -752,6 +752,9 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .bet-preview .up{ color:var(--surge); }
 .bet-preview .down{ color:var(--drop); }
 .bet-note{ font-size:12px; color:var(--steel-dim); margin:0 0 12px; }
+.bet-levels[hidden], .bet-note[hidden], .bet-more[hidden]{ display:none; }
+.bet-more{ display:block; background:none; border:0; padding:0; margin:0 0 12px; font:inherit; font-size:12.5px; color:var(--steel); text-decoration:underline; cursor:pointer; }
+.bet-more:hover{ color:var(--chalk); }
 .qty-step{ flex:0 0 44px; min-height:42px; background:none; border:1px solid var(--border); border-radius:var(--r-sm); color:var(--chalk); font-size:19px; cursor:pointer; }
 .qty-step:hover{ border-color:var(--accent); }
 .trade-cost{ display:flex; justify-content:space-between; font-size:13px; color:var(--steel); margin:12px 0 4px; }
@@ -1981,8 +1984,8 @@ html{ scroll-padding-top:56px; }
   <div id="achBody" hidden>
     <div class="tabs lb-tabs" id="achTabs" role="tablist" aria-label="Achievements">
       <button type="button" class="tab-btn active" data-tab="weekly" role="tab" aria-selected="true" aria-controls="achPanel">Weekly</button>
-      <button type="button" class="tab-btn" data-tab="monthly" role="tab" aria-selected="false" aria-controls="achPanel">Monthly</button>
-      <button type="button" class="tab-btn" data-tab="season" role="tab" aria-selected="false" aria-controls="achPanel">Season</button>
+      <!-- Monthly and Season challenges still run on the server; their tabs are
+           hidden for launch. Put their buttons back here to show them again. -->
       <button type="button" class="tab-btn" data-tab="badges" role="tab" aria-selected="false" aria-controls="achPanel">Badges</button>
     </div>
     <div id="achPanel" role="tabpanel"></div>
@@ -2239,12 +2242,13 @@ html{ scroll-padding-top:56px; }
         <label for="betStake">Stake (coins) <span id="betMaxHint" style="float:right; text-transform:none; letter-spacing:0; color:var(--steel);"></span></label>
         <input id="betStake" type="number" min="1" step="1" inputmode="numeric" value="100">
       </div>
-      <div class="bet-levels">
+      <button type="button" class="bet-more" id="betMore" aria-expanded="false" aria-controls="betLevels">More options: target and stop</button>
+      <div class="bet-levels" id="betLevels">
         <div class="m-field"><label for="betTarget" id="betTargetLabel">Target (optional)</label><input id="betTarget" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
         <div class="m-field"><label for="betStop" id="betStopLabel">Stop (optional)</label><input id="betStop" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
       </div>
       <div class="bet-preview" id="betPreview"></div>
-      <p class="bet-note">Prices move after matches, so a level can be passed: it pays at the new price.</p>
+      <p class="bet-note" id="betLevelNote">Prices move after matches, so a level can be passed: it pays at the new price.</p>
       </div>
     </div>
     <div id="sharePanel">
@@ -2759,16 +2763,15 @@ const SITE_PAGE_DEFAULTS = { ...siteContent.pages };
 const PRO_FEATS = [
   {t:'No ads'}, {t:'5 watchlist slots'}, {t:'Price alerts'}, {t:'5 practice games a week'},
   {t:'Own up to 3 private leagues'},
-  {t:'Portfolio history', soon:true}, {t:'Pro skins'}, {t:'Pro badge'},
+  {t:'Pro skins'}, {t:'Pro badge'},
 ];
 const ULTIMATE_FEATS = [
-  {t:'Everything in Pro'}, {t:'15 watchlist slots'}, {t:'10 practice games a week'}, {t:'Kickabout archive', soon:true},
-  {t:'Weekly AI recap', soon:true}, {t:'Compare charts', soon:true},
+  {t:'Everything in Pro'}, {t:'15 watchlist slots'}, {t:'10 practice games a week'},
   {t:'Own up to 5 private leagues'}, {t:'League branding'}, {t:'Ultimate badge'},
 ];
 const PLAN_CARDS = [
   { key:'free', tier:'free', name:'Free', admin:['free'], price:'$0', period:'/mo',
-    feats:[{t:'Trading, leaderboard, Daily Kickabout and every chart'}, {t:'Season Wrapped', soon:true}, {t:'2 watchlist slots'}, {t:'1 practice game a week'}, {t:'Create 1 private league'}, {t:'Ads'}] },
+    feats:[{t:'Trading, leaderboard, Daily Kickabout and every chart'}, {t:'2 watchlist slots'}, {t:'1 practice game a week'}, {t:'Create 1 private league'}, {t:'Ads'}] },
   { key:'pro_monthly', tier:'pro', name:'Pro', admin:['pro','pro monthly'], price:'$1.99', period:'/mo', feats:PRO_FEATS },
   { key:'pro_yearly', tier:'pro', name:'Pro yearly', admin:['pro annual','pro yearly'], price:'$20', period:'/yr', feats:PRO_FEATS },
   { key:'ultimate_monthly', tier:'ultimate', name:'Ultimate', admin:['ultimate','ultimate monthly'], price:'$4.99', period:'/mo', feats:ULTIMATE_FEATS, featured:true, badge:'Most popular' },
@@ -2926,9 +2929,7 @@ function renderSiteContent(){
   document.getElementById('adNativeCopy').innerHTML = safeHtml(c.ad_native.copy);
   document.getElementById('adNativeCta').textContent = c.ad_native.cta_text;
   document.getElementById('adNativeCta').href = safeUrl(c.ad_native.cta_url);
-  // An ad with no copy is hidden, so blanking it in admin removes it from the page.
-  document.getElementById('adTopBanner').style.display = c.ad_top.copy ? '' : 'none';
-  document.getElementById('adNativeBanner').style.display = c.ad_native.copy ? '' : 'none';
+  showAds();
   // leaderboard
   document.getElementById('lbEyebrow').textContent = c.leaderboard.eyebrow;
   document.getElementById('lbTitle').textContent = c.leaderboard.title;
@@ -2942,7 +2943,8 @@ function renderSiteContent(){
   document.getElementById('proDesc').textContent = c.pro.desc;
   if(plansReady) renderPlans();
   // asset classes
-  document.getElementById('classesGrid').innerHTML = c.classes.map(cl=>
+  // A card whose figures just say "Soon" advertises something not built yet: left out.
+  document.getElementById('classesGrid').innerHTML = c.classes.filter(cl=>!/^soon$/i.test(String(cl.stat1_n || '').trim())).map(cl=>
     '<div class="class-card">'+
       '<div class="cc-icon mc">'+safeHtml(cl.icon)+'</div>'+
       '<h3>'+safeHtml(cl.title)+'</h3>'+
@@ -3002,8 +3004,17 @@ function renderSiteContent(){
   const arr = document.getElementById('adRailRightText');
   if(arl && ar.left != null) arl.innerHTML = safeHtml(ar.left);
   if(arr && ar.right != null) arr.innerHTML = safeHtml(ar.right);
-  document.getElementById('adRailLeft').style.display = ar.left ? '' : 'none';
-  document.getElementById('adRailRight').style.display = ar.right ? '' : 'none';
+}
+// An ad space shows only when admin has filled it in and the player isn't on
+// a paid plan, so free players never see an empty "Sponsored" box.
+let adsOffForPlan = false;
+function showAds(){
+  const c = siteContent, ar = c.ad_rails || {};
+  const filled = { adTopBanner: (c.ad_top || {}).copy, adNativeBanner: (c.ad_native || {}).copy, adRailLeft: ar.left, adRailRight: ar.right };
+  for(const id in filled){
+    const el = document.getElementById(id);
+    if(el) el.style.display = !adsOffForPlan && filled[id] ? '' : 'none';
+  }
 }
 renderSiteContent();
 
@@ -3299,10 +3310,8 @@ async function refreshWallet(){
 
 function applyProStatus(isPro){
   document.getElementById('proBadge').style.display = isPro ? 'inline-block' : 'none';
-  ['adRailLeft','adRailRight','adTopBanner','adNativeBanner'].forEach(id=>{
-    const el = document.getElementById(id);
-    if(el) el.style.display = isPro ? 'none' : '';
-  });
+  adsOffForPlan = !!isPro;
+  showAds();
 }
 
 async function loadPortfolio(){
@@ -5899,11 +5908,31 @@ function setBetDir(dir){
   const p = tradeTeam ? tradeTeam.price.toFixed(2) : '';
   document.getElementById('betTarget').placeholder = (under ? 'below ' : 'above ') + p;
   document.getElementById('betStop').placeholder = (under ? 'above ' : 'below ') + p;
+  showBetLevels();
 }
+// Under bets keep the optional target and stop behind "More options" (open
+// anyway once one is filled in); Over bets need both, so they always show.
+let betLevelsOpen = false;
+function showBetLevels(){
+  const under = betDir === 'down';
+  const filled = document.getElementById('betTarget').value !== '' || document.getElementById('betStop').value !== '';
+  const open = !under || betLevelsOpen || filled;
+  document.getElementById('betLevels').hidden = !open;
+  document.getElementById('betLevelNote').hidden = !open;
+  const more = document.getElementById('betMore');
+  more.hidden = !under || open;
+  more.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+document.getElementById('betMore').addEventListener('click', ()=>{
+  betLevelsOpen = true;
+  showBetLevels();
+  document.getElementById('betTarget').focus();
+});
 function resetBetForm(){
   document.getElementById('betStake').value = 100;
   document.getElementById('betTarget').value = '';
   document.getElementById('betStop').value = '';
+  betLevelsOpen = false;
   setBetDir('down');
 }
 

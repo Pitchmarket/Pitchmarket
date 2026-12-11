@@ -239,9 +239,15 @@ Players can practise paper trading before (or alongside) the real game: a short 
 
 Tests: the engine and the season generator in `tests/practice*.test.mjs`, the limits in `tests/sql/practice*.test.sql`, and the view in `tests/browser/practice.mjs`.
 
+## Launch trim
+
+To keep the site simple for new players: the plan cards list only features that exist (no "Coming soon" items), an asset-class card whose first figure is "Soon" is left out, an ad space shows only when admin has filled it in (and never on a paid plan), Under bets keep the optional target and stop behind **More options** (Over bets need both, so they always show), and the Achievements section shows Weekly and Badges only.
+
 ## Achievements
 
 Players earn a few real Fan Coins for coming back and putting effort in. Everything is in the **Achievements** section (next to Portfolio in the menu), in four tabs:
+
+_For launch the site shows only the **Weekly** and **Badges** tabs. Monthly and Season challenges still run and pay out on the server; to show their tabs again, put their two buttons back in `#achTabs` in `index.html` (there's a comment marking the spot)._
 
 - **Weekly:** three challenges per player, drawn when they're first checked each week (Monday to Sunday, UK time): one easy (10 coins), one medium (20) and one hard (35). Players get different ones, but every hand is equally hard. Challenges that can't apply aren't drawn: an H2H win needs an H2H league of 3 or more, a league top 3 a league of 4 or more (joined before the Monday), the week-score challenges a week that will be scored (from the season's first matchweek, so never the reset week), and 4 visit days a player whose visits are logged (not hidden or admin accounts). Last week's aren't repeated when there's a choice. Week-score challenges (beat the average, up 3%, H2H win, top 3 in a league) are decided when the week closes on Monday morning; until then they say "Decided Monday morning".
 - **Monthly:** the same three challenges for everyone, drawn on the 1st (50 coins each). The H2H and Player of the week ones are only drawn in a month where a matchweek is decided.
