@@ -121,7 +121,7 @@ Pro ($1.99 a month or $20 a year) and Ultimate ($4.99 a month or $50 a year) are
 - Admin → **Plans & Payments** sets payments to Off, Test or Live, holds the links and the customer portal link, lists who has a plan, and gives or takes away a free plan.
 - The nightly backup also saves each player's portfolio value for Pro's portfolio history, once the Christmas reset has started the season.
 
-**Setting it up:** follow [docs/stripe-setup.md](docs/stripe-setup.md), step by step. It starts in Stripe test mode (no real money) and ends with a checklist for going live. The database part is `supabase-pro-1.sql`.
+**Setting it up:** follow [docs/stripe-setup.md](docs/stripe-setup.md), step by step. It starts in Stripe test mode (no real money) and ends with a checklist for going live. The database part is `supabase-pro-1.sql`, which has already been run on the live database: don't run it again (Part 1 of the guide only checks it).
 
 Tests: the webhook's logic in `tests/stripe-plan.test.mjs`, the database side in the SQL tests, and the plan pages in `tests/browser/plans.mjs`, `admin-plans.mjs` and `skins.mjs`. How to run them is under Tests below.
 

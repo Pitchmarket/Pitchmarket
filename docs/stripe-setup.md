@@ -29,18 +29,23 @@ These are all safe to write down. The two secrets in Part 8 aren't: copy those s
 
 ---
 
-## Part 1: Get the database ready (2 minutes)
+## Part 1: Check the database is ready (1 minute)
+
+⚠️ **Don't run `supabase-pro-1.sql`.** It was already run when Pro and Ultimate first went in, and running it again now would undo later changes (the leaderboard and portfolio snapshots). This part only *checks*; it changes nothing.
 
 1. Open [supabase.com/dashboard](https://supabase.com/dashboard).
 2. Click the **PitchMarket** project.
 3. In the left menu, click **SQL Editor**.
 4. Click **New query**.
-5. On GitHub, open the file `supabase-pro-1.sql`.
-6. Copy **all** of it.
-7. Paste it into the Supabase query box.
-8. Click **Run**.
+5. Paste this one line:
+   ```
+   select to_regclass('public.subscriptions') is not null as ready, payments_settings() ->> 'mode' as mode;
+   ```
+6. Click **Run**.
 
-✅ **You should see** one row at the bottom showing `"mode": "test"`. Running it again does no harm.
+✅ **You should see** `ready` = `true` and `mode` = `test`. Move on to Part 2.
+
+❌ If you get an error or `ready` = `false`, stop and ask for help before going further.
 
 ---
 
