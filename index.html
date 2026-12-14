@@ -238,6 +238,7 @@ nav{
 .hero-actions{ display:flex; gap:14px; margin-bottom:36px; }
 .btn-primary{ background:var(--accent-fill); color:var(--on-accent); padding:13px 24px; border-radius:var(--r-sm); font-weight:700; font-size:14px; }
 .btn-ghost{ border:1px solid var(--border); padding:13px 24px; border-radius:var(--r-sm); font-weight:600; font-size:14px; color:var(--chalk); }
+button.btn-ghost{ background:none; font-family:inherit; line-height:inherit; cursor:pointer; }
 .hero-stats{ display:flex; gap:36px; }
 .hstat .n{ font-family:var(--font-mono); font-size:22px; font-weight:700; }
 .hstat .l{ font-size:11.5px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:0.06em; margin-top:2px; }
@@ -1699,11 +1700,70 @@ html{ scroll-padding-top:56px; }
 @keyframes pm-shimmer{ to{ background-position:-200% 0; } }
 
 /* "PitchMarket has been updated" note from the service worker */
-.pm-updated{ position:fixed; z-index:200; left:50%; bottom:calc(20px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); display:flex; align-items:center; gap:12px; padding:10px 12px 10px 16px; border-radius:999px; background:var(--panel); border:1px solid var(--border); color:var(--chalk); box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:13.5px; animation:pm-rise .25s ease-out; }
+.pm-updated{ position:fixed; z-index:200; left:50%; bottom:calc(20px + var(--mnav-h) + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); display:flex; align-items:center; gap:12px; padding:10px 12px 10px 16px; border-radius:999px; background:var(--panel); border:1px solid var(--border); color:var(--chalk); box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:13.5px; animation:pm-rise .25s ease-out; }
 .pm-updated button{ border:none; border-radius:999px; padding:6px 14px; background:var(--accent-fill); color:var(--on-accent); font-weight:700; cursor:pointer; }
 @keyframes pm-rise{ from{ transform:translate(-50%, 12px); opacity:0; } }
 /* Narrow phones: keep the top bar (logo, account, help, theme) inside the screen. */
 @media(max-width:420px){ nav{ padding:14px 12px; } .brand-name{ font-size:17px; } .brand{ gap:7px; } .m-account{ padding:6px 8px; } .m-account + .help-btn{ margin-left:6px; } .theme-wrap{ margin-left:6px; } }
+
+/* Phones up to 420px: the top bar wraps, so in themes with a wide logo or
+   account button the buttons drop to a right-aligned second row instead of
+   running off the screen (the default theme stays on one row). At 360px and
+   under its spacing also tightens. The club table scrolls inside its own box rather
+   than widening the page, and Football Manager's roomier table cells
+   (tbody td) give way to the phone card layout's zero padding. */
+.mx-scroll{ max-width:100%; overflow-x:auto; }
+@media(max-width:640px){ [data-theme="fm"] .mx-table td{ padding:0; } }
+/* Retro's 30px portfolio figures don't fit two to a row on a phone. */
+@media(max-width:640px){ [data-theme="retro"] .pf-stat-n{ font-size:22px; } }
+@media(max-width:420px){
+  nav:not(#mNav){ flex-wrap:wrap; justify-content:flex-end; row-gap:8px; }
+  nav:not(#mNav) .brand{ margin-right:auto; }
+}
+@media(max-width:360px){
+  nav:not(#mNav){ padding-left:10px; padding-right:10px; }
+  .help-btn{ width:32px; height:32px; }
+  .m-account + .help-btn, .theme-wrap{ margin-left:4px; }
+  .theme-btn{ padding:7px 8px; }
+}
+
+/* ===== Phones: the bottom menu bar =====
+   Shown at 860px and under, where the top links hide. --mnav-h is its
+   height (0 on computers); the page and the bottom notes make room for it
+   plus the home-indicator safe area. It sits under the popups (z-index 100).
+   #mNav (an id) so the top bar's `nav` rules and theme nav styles never
+   reach it. */
+:root{ --mnav-h:0px; }
+#mNav{ display:none; }
+@media(max-width:860px){
+  :root{ --mnav-h:60px; }
+  /* Links and focus scrolling stop above the bar, not under it. */
+  html{ scroll-padding-bottom:calc(var(--mnav-h) + env(safe-area-inset-bottom, 0px)); }
+  body{ padding-bottom:calc(var(--mnav-h) + env(safe-area-inset-bottom, 0px)); }
+  #mNav{
+    display:grid; grid-template-columns:repeat(4, minmax(0, 1fr));
+    position:fixed; left:0; right:0; bottom:0; z-index:90;
+    height:calc(var(--mnav-h) + env(safe-area-inset-bottom, 0px));
+    padding:0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    background:var(--panel); color:var(--steel);
+    border:none; border-top:1px solid var(--border); box-shadow:none; clip-path:none;
+  }
+  .m-nav-btn{
+    position:relative; min-width:0; height:var(--mnav-h);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+    background:none; border:none; cursor:pointer; color:var(--steel);
+    font-family:var(--font-body); font-size:11.5px; font-weight:600; line-height:1.1; letter-spacing:0; text-transform:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .m-nav-btn span{ max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .m-nav-btn svg{ flex-shrink:0; }
+  .m-nav-btn[aria-current="true"]{ color:var(--chalk); }
+  .m-nav-btn[aria-current="true"]::before{ content:""; position:absolute; top:0; left:22%; right:22%; height:3px; border-radius:0 0 3px 3px; background:var(--accent-fill); }
+  .m-nav-btn:focus-visible{ outline:2px solid var(--accent); outline-offset:-4px; }
+  /* Bottom notes rise above the bar. */
+  .ach-pop{ bottom:calc(16px + var(--mnav-h) + env(safe-area-inset-bottom, 0px)); }
+  .skin-notice{ bottom:calc(20px + var(--mnav-h) + env(safe-area-inset-bottom, 0px)); }
+}
 </style>
 <!-- ============ CONFIG: paste your Supabase project values here ============ -->
 <script>
@@ -1784,17 +1844,17 @@ html{ scroll-padding-top:56px; }
 
 <section class="hero" style="border-bottom:1px solid var(--border-soft); padding-top:64px;">
   <div class="hero-copy">
-    <div class="eyebrow" id="heroEyebrow">FREE TO PLAY · SEASON-LONG COMPETITION</div>
-    <h1 class="display"><span id="heroLine1">Every club</span><br><span id="heroLine2">has a price.</span><br><span class="line2" id="heroLine3">Trade the table.</span></h1>
-    <p id="heroSubhead">Trade equity in Europe's top five leagues, hold Champions League runs as their own instrument, and back national teams like steady bonds — free to play, with a season-long ranked competition every entrant starts on equal footing.</p>
+    <div class="eyebrow" id="heroEyebrow">FREE FOOTBALL TRADING GAME</div>
+    <h1 class="display"><span id="heroLine1">Back your clubs.</span><br><span id="heroLine2">Beat your mates.</span><br><span class="line2" id="heroLine3" hidden></span></h1>
+    <p id="heroSubhead">Buy shares in clubs with 2,000 free coins. Prices move after every real match — win, and your clubs go up. Top the table with your mates in a private league.</p>
     <div class="hero-actions">
-      <a href="#explorer" class="btn-primary" id="heroBtn1">Start trading</a>
-      <a href="#classes" class="btn-ghost" id="heroBtn2">How it works</a>
+      <a href="#explorer" class="btn-primary" id="heroBtn1">Play free</a>
+      <button type="button" class="btn-ghost" id="heroBtn2">How it works</button>
     </div>
     <div class="hero-stats">
-      <div class="hstat"><div class="n mono" id="heroStat1N">—</div><div class="l" id="heroStat1L">Listed clubs & teams</div></div>
-      <div class="hstat"><div class="n mono" id="heroStat2N">—</div><div class="l" id="heroStat2L">Markets covered</div></div>
-      <div class="hstat"><div class="n mono" id="heroStat3N">2,000</div><div class="l" id="heroStat3L">Starting coins, everyone</div></div>
+      <div class="hstat"><div class="n mono" id="heroStat1N">2,000</div><div class="l" id="heroStat1L">Free coins to start</div></div>
+      <div class="hstat"><div class="n mono" id="heroStat2N">—</div><div class="l" id="heroStat2L">Clubs to back</div></div>
+      <div class="hstat"><div class="n mono" id="heroStat3N">Free</div><div class="l" id="heroStat3L">Leagues with your mates</div></div>
     </div>
   </div>
   <div class="hero-chart">
@@ -1823,10 +1883,10 @@ html{ scroll-padding-top:56px; }
 <section id="markets">
   <div class="sec-head">
     <div>
-      <div class="sec-eyebrow" id="secMarketsEyebrow">MARKET INDICES</div>
-      <div class="sec-title display" id="secMarketsTitle">Composites, by competition</div>
+      <div class="sec-eyebrow" id="secMarketsEyebrow">THE LEAGUES</div>
+      <div class="sec-title display" id="secMarketsTitle">Pick a league</div>
     </div>
-    <div class="sec-desc" id="secMarketsDesc">Every top-flight European league, the major American leagues, and a blended index for the international game.</div>
+    <div class="sec-desc" id="secMarketsDesc">Every competition in one place. See how its clubs are doing, then back the ones you rate.</div>
   </div>
   <div class="index-grid" id="indexGrid"></div>
 </section>
@@ -1899,8 +1959,8 @@ html{ scroll-padding-top:56px; }
 <section id="classes">
   <div class="sec-head">
     <div>
-      <div class="sec-eyebrow" id="secClassesEyebrow">ASSET CLASSES</div>
-      <div class="sec-title display" id="secClassesTitle">Two ways to hold the game</div>
+      <div class="sec-eyebrow" id="secClassesEyebrow">WHAT YOU CAN BACK</div>
+      <div class="sec-title display" id="secClassesTitle">Two ways to play</div>
     </div>
   </div>
   <div class="classes" id="classesGrid"></div>
@@ -2073,6 +2133,7 @@ html{ scroll-padding-top:56px; }
     </div>
   </div>
   <div class="tabs" id="tabBar"></div>
+  <div class="mx-scroll">
   <table class="mx-table">
     <thead>
       <tr>
@@ -2085,6 +2146,7 @@ html{ scroll-padding-top:56px; }
     </thead>
     <tbody id="tableBody"></tbody>
   </table>
+  </div>
 </section>
 
 <div class="disclaimer-bar" id="disclaimer">
@@ -2099,6 +2161,26 @@ html{ scroll-padding-top:56px; }
     <div class="foot-links" id="footAccount" hidden><a href="#email-settings" id="footEmailSettings">Email settings</a></div>
   </div>
 </footer>
+
+<!-- Phones: the bottom menu bar (the top links are hidden at 860px and under). -->
+<nav class="m-nav" id="mNav" aria-label="Main menu">
+  <button type="button" class="m-nav-btn" id="mNavMarket">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/></svg>
+    <span>Market</span>
+  </button>
+  <button type="button" class="m-nav-btn" id="mNavClubs">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3L3 6.5l2 4 2-1V21h10V9.5l2 1 2-4L16 3c0 1.7-1.8 3-4 3s-4-1.3-4-3z"/></svg>
+    <span>My clubs</span>
+  </button>
+  <button type="button" class="m-nav-btn" id="mNavLeagues">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3"/><path d="M7 5H4v2a3 3 0 0 0 3 3"/></svg>
+    <span>Leagues</span>
+  </button>
+  <button type="button" class="m-nav-btn" id="mNavMe">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+    <span>Me</span>
+  </button>
+</nav>
 
 <!-- Auth modal -->
 <div class="modal-overlay" id="authOverlay">
@@ -2131,15 +2213,12 @@ html{ scroll-padding-top:56px; }
     <button class="modal-close" id="helpClose" aria-label="Close">✕</button>
     <h2 id="helpTitle">How PitchMarket works</h2>
     <div class="sub">A free football trading game: back the clubs you rate, and finish top of the leaderboard.</div>
-    <div class="help-grid">
-      <section class="help-item"><h3>Trade clubs</h3><p>Everyone starts with <b>2,000 Fan Coins</b>. Buy shares in clubs from the Market Explorer and sell whenever you like. Fan Coins are free and have no cash value.</p></section>
-      <section class="help-item"><h3>Prices follow real results</h3><p>After every real match, each club's price moves on the result and how big an upset it was. Trading on a club <b>pauses from kickoff</b> until its new price is set, and you can make one trade every few seconds.</p></section>
-      <section class="help-item"><h3>Climb the leaderboard</h3><p>Your score is your coins plus everything you hold at today's prices. Pick a display name by tapping your coin balance at the top.</p></section>
-      <section class="help-item"><h3>Daily Kickabout</h3><p>Four new football games every day at midnight UK time: <b>Scouted</b> (guess the player from clues), <b>Journeyman</b> (guess them from their career), <b>Link-Up</b> (connect two players through club or international teammates) and <b>Ball Knowledge</b> (a four-question quiz). Each win pays <b>5 Fan Coins</b>, up to 20 a day. League tables and weekly results count trading only. Kickabout and achievement coins still add to your total and the overall leaderboard.</p></section>
-      <section class="help-item"><h3>Spotlight and charts</h3><p>The Spotlight shows the week's biggest price movers; click any of them to see its chart. Every chart is drawn from real price history.</p></section>
-      <section class="help-item"><h3>Watchlist and alerts</h3><p>Star a club to follow it, see its last five results and set a price you want to hear about.</p></section>
-      <section class="help-item"><h3>Make it yours</h3><p>The palette button at the top switches between 13 looks, from Normal and Dark to Retro and Chalk tactics. Your choice is remembered.</p></section>
+    <div class="help-grid" style="grid-template-columns:1fr;">
+      <section class="help-item"><h3>1. Buy clubs you rate</h3><p>Everyone starts with <b>2,000 Fan Coins</b>. They are free and have no cash value.</p></section>
+      <section class="help-item"><h3>2. Prices move after real matches</h3><p>Win and your clubs go up; lose and they drop.</p></section>
+      <section class="help-item"><h3>3. Beat your mates</h3><p>Make a free league, share the link, and top the weekly table.</p></section>
     </div>
+    <p class="help-more" style="font-size:13px; color:var(--steel); line-height:1.5; margin:0 0 18px;"><b>More to explore:</b> the daily Kickabout games, the Spotlight of the week's biggest movers, a watchlist with price alerts, 13 themes, and Practice mode to try it with no risk.</p>
     <div class="help-foot">
       <label class="help-toggle"><input type="checkbox" id="helpShowAgain" checked> Show this every time I open PitchMarket</label>
       <span class="help-btns">
@@ -2686,12 +2765,12 @@ let leagues = {
 // ============================================================
 let siteContent = {
   hero: {
-    eyebrow:'FREE TO PLAY · SEASON-LONG COMPETITION',
-    line1:'Every club', line2:'has a price.', line3:'Trade the table.',
-    subhead:"Trade equity in Europe's top five leagues, hold Champions League runs as their own instrument, and back national teams like steady bonds — free to play, with a season-long ranked competition every entrant starts on equal footing.",
-    stat1_n:'—', stat1_l:'Listed clubs & teams',
-    stat2_n:'—', stat2_l:'Markets covered',
-    stat3_n:'2,000', stat3_l:'Starting coins, everyone',
+    eyebrow:'FREE FOOTBALL TRADING GAME',
+    line1:'Back your clubs.', line2:'Beat your mates.', line3:'',
+    subhead:"Buy shares in clubs with 2,000 free coins. Prices move after every real match — win, and your clubs go up. Top the table with your mates in a private league.",
+    stat1_n:'2,000', stat1_l:'Free coins to start',
+    stat2_n:'—', stat2_l:'Clubs to back',
+    stat3_n:'Free', stat3_l:'Leagues with your mates',
   },
   ad_top: { tag:'Sponsored', copy:'', cta_text:'', cta_url:'#' },
   ad_native: { tag:'Sponsored', copy:'', cta_text:'', cta_url:'#' },
@@ -2721,20 +2800,19 @@ let siteContent = {
   // portal link and a Payment Link per price.
   payments: { mode:'test', portal_url:'', links:{} },
   classes:[
-    { icon:'EQ', title:'Club equities', desc:'Ordinary shares in a football club. Price moves with results, transfers, managerial news and European qualification. High liquidity, high volatility, no maturity date.', stat1_n:'—', stat1_l:'Avg. latest move', stat2_n:'—', stat2_l:'League clubs listed' },
-    { icon:'NT', title:'National team bonds', desc:'Fixed-tenor instruments that mature at the end of each major tournament. Low volatility, steady coupon-like appreciation as a squad advances through the knockout rounds.', stat1_n:'Soon', stat1_l:'Opening date', stat2_n:'Senior', stat2_l:"Men's national teams" },
-    { icon:'CL', title:'Continental campaigns', desc:"A club's Champions League run trades as its own instrument, separate from its domestic price. Event-driven — each knockout leg can move it sharply either way.", stat1_n:'—', stat1_l:'Avg. latest move', stat2_n:'—', stat2_l:'Clubs still in' },
+    { icon:'EQ', title:'Club shares', desc:'Buy a share in a club you rate. Its price moves after every real match, so a win can lift it and a defeat can drop it. Sell whenever you like.', stat1_n:'—', stat1_l:'Average price move', stat2_n:'—', stat2_l:'Clubs to back' },
+    { icon:'CL', title:'Champions League runs', desc:"Back a club's run in the Champions League. It has its own price, separate from the league one, and it can jump or drop after each knockout round.", stat1_n:'—', stat1_l:'Average price move', stat2_n:'—', stat2_l:'Clubs still in' },
   ],
   brand:{
     mark:'P', name_1:'Pitch', name_2:'Market',
     nav_markets:'Markets', nav_spotlight:'Spotlight', nav_portfolio:'Portfolio',
     nav_watchlist:'Watchlist', nav_leaderboard:'Leaderboard', nav_pro:'Go Pro',
-    hero_btn_1:'Start trading', hero_btn_2:'How it works',
+    hero_btn_1:'Play free', hero_btn_2:'How it works',
   },
   sections:{
-    markets_eyebrow:'MARKET INDICES', markets_title:'Composites, by competition',
-    markets_desc:'Every top-flight European league, the major American leagues, and a blended index for the international game.',
-    classes_eyebrow:'ASSET CLASSES', classes_title:'Two ways to hold the game',
+    markets_eyebrow:'THE LEAGUES', markets_title:'Pick a league',
+    markets_desc:'Every competition in one place. See how its clubs are doing, then back the ones you rate.',
+    classes_eyebrow:'WHAT YOU CAN BACK', classes_title:'Two ways to play',
     portfolio_eyebrow:'YOUR POSITIONS', portfolio_title:'Portfolio',
     portfolio_desc:'Everything you currently hold, valued at live market prices.',
     watchlist_eyebrow:'TRACKED TEAMS', watchlist_title:'Watchlist',
@@ -2759,6 +2837,7 @@ let siteContent = {
 };
 // The built-in pages, kept so a saved set missing one (Privacy, Terms, Refunds) still has it.
 const SITE_PAGE_DEFAULTS = { ...siteContent.pages };
+const SITE_HERO_DEFAULTS = { ...siteContent.hero };
 
 // ============================================================
 // PLANS
@@ -2892,10 +2971,11 @@ async function loadPlan(){
 }
 
 // Real figures from the clubs on sale, in place of typed-in numbers: the
-// hero's "listed" and "markets" counts, and the Club equities (EQ) and
-// Champions League (CL) cards. Shown as "—" until the clubs have loaded.
-// Admin still sets the labels on the hero; the card labels are fixed so
-// they always describe the number shown.
+// hero's clubs count (the stat whose label mentions clubs, stat 2 first,
+// then stat 1, else stat 2), and the Club shares (EQ) and Champions League
+// (CL) cards. Shown as "—" until the clubs have loaded. Admin still sets the
+// labels on the hero; the card labels are fixed so they always describe
+// the number shown.
 const LIVE_LEAGUE_KEYS = ['epl','laliga','seriea','bundesliga','ligue1','championship','portugal','eredivisie','brazil'];
 function renderLiveStats(){
   const live = typeof teamsLoaded !== 'undefined' && teamsLoaded;
@@ -2903,28 +2983,40 @@ function renderLiveStats(){
   const avgMove = (ts)=> ts.length ? '±'+(ts.reduce((a,t)=> a + Math.abs(Number(t.chg) || 0), 0) / ts.length).toFixed(1)+'%' : '—';
   const num = (n)=> live ? Number(n).toLocaleString('en-GB') : '—';
   const set = (sel, val)=>{ document.querySelectorAll(sel).forEach(el=>{ el.textContent = val; }); };
-  set('#heroStat1N', num(open().length));
-  set('#heroStat2N', num(Object.keys(leagues).filter(k=> open([k]).length).length));
+  const clubsStat = ['heroStat2', 'heroStat1'].find(id => /club/i.test(document.getElementById(id + 'L').textContent)) || 'heroStat2';
+  set('#' + clubsStat + 'N', num(open().length));
   const clubs = open(LIVE_LEAGUE_KEYS), ucl = open(['championsleague']);
-  set('[data-live="EQ1"]', live ? avgMove(clubs) : '—');      set('[data-live-l="EQ1"]', 'Avg. latest move');
-  set('[data-live="EQ2"]', num(clubs.length));                 set('[data-live-l="EQ2"]', 'League clubs listed');
-  set('[data-live="CL1"]', live ? avgMove(ucl) : '—');        set('[data-live-l="CL1"]', 'Avg. latest move');
+  set('[data-live="EQ1"]', live ? avgMove(clubs) : '—');      set('[data-live-l="EQ1"]', 'Average price move');
+  set('[data-live="EQ2"]', num(clubs.length));                 set('[data-live-l="EQ2"]', 'Clubs to back');
+  set('[data-live="CL1"]', live ? avgMove(ucl) : '—');        set('[data-live-l="CL1"]', 'Average price move');
   set('[data-live="CL2"]', num(ucl.length));                   set('[data-live-l="CL2"]', 'Clubs still in');
+}
+// A hero saved in admin before the plain-words rewrite still has the old
+// stats ("Listed clubs & teams", "Markets covered"); it gets the new
+// default stats instead, so no stale label sits next to a live number.
+function heroStatsFor(h){
+  const old = /^listed clubs/i.test(String(h.stat1_l || '').trim()) || /^markets covered$/i.test(String(h.stat2_l || '').trim());
+  if(!old) return h;
+  const d = SITE_HERO_DEFAULTS, out = { ...h };
+  for(const k of ['stat1_n','stat1_l','stat2_n','stat2_l','stat3_n','stat3_l']) out[k] = d[k];
+  return out;
 }
 function renderSiteContent(){
   const c = siteContent;
+  const hs = heroStatsFor(c.hero);
   // hero
   document.getElementById('heroEyebrow').textContent = c.hero.eyebrow;
   document.getElementById('heroLine1').textContent = c.hero.line1;
   document.getElementById('heroLine2').textContent = c.hero.line2;
-  document.getElementById('heroLine3').textContent = c.hero.line3;
+  document.getElementById('heroLine3').textContent = c.hero.line3 || '';
+  document.getElementById('heroLine3').hidden = !String(c.hero.line3 || '').trim();
   document.getElementById('heroSubhead').textContent = c.hero.subhead;
-  document.getElementById('heroStat1N').textContent = c.hero.stat1_n;
-  document.getElementById('heroStat1L').textContent = c.hero.stat1_l;
-  document.getElementById('heroStat2N').textContent = c.hero.stat2_n;
-  document.getElementById('heroStat2L').textContent = c.hero.stat2_l;
-  document.getElementById('heroStat3N').textContent = c.hero.stat3_n;
-  document.getElementById('heroStat3L').textContent = c.hero.stat3_l;
+  document.getElementById('heroStat1N').textContent = hs.stat1_n;
+  document.getElementById('heroStat1L').textContent = hs.stat1_l;
+  document.getElementById('heroStat2N').textContent = hs.stat2_n;
+  document.getElementById('heroStat2L').textContent = hs.stat2_l;
+  document.getElementById('heroStat3N').textContent = hs.stat3_n;
+  document.getElementById('heroStat3L').textContent = hs.stat3_l;
   // ad banners
   document.getElementById('adTopTag').textContent = c.ad_top.tag;
   document.getElementById('adTopCopy').innerHTML = safeHtml(c.ad_top.copy);
@@ -4667,7 +4759,7 @@ function lgOpen(id){
   document.getElementById('lgHome').hidden = true;
   document.getElementById('lgView').hidden = false;
   lgRenderView();
-  const tabs = document.querySelector('.lb-tabs');
+  const tabs = document.querySelector('#leaderboard .lb-tabs');
   if(tabs.getBoundingClientRect().top < 0) tabs.scrollIntoView();
   lgLoadView();   // the chat starts polling once the view has loaded (lgRenderView)
 }
@@ -5262,7 +5354,7 @@ function lgJoinCheck(fresh){
 // The leagues tab, scrolled into view.
 function lgLand(){
   lgSetTab(true);
-  document.querySelector('.lb-tabs').scrollIntoView({ block:'start' });
+  document.querySelector('#leaderboard .lb-tabs').scrollIntoView({ block:'start' });
 }
 async function lgJoinNow(code){
   const uid = lgUid();
@@ -5390,11 +5482,54 @@ document.getElementById('authToggleRow').addEventListener('click', (e)=>{
 
 // Phones: Sign in when signed out; the account box (name, email settings,
 // Sign out) when signed in.
-document.getElementById('mAccountBtn').addEventListener('click', ()=>{
+function mAccountTap(){
   if(currentSession){ openNameModal(); return; }
   if(!supaConfigured()) return;
   openAuth();
+}
+document.getElementById('mAccountBtn').addEventListener('click', mAccountTap);
+
+// Phones: the bottom menu bar. Market goes to the club list, My clubs to
+// the portfolio (sign-in when signed out), Leagues to the My leagues tab,
+// Me does what the top bar's account button does.
+const M_NAV = { mNavMarket:'explorer', mNavClubs:'portfolio', mNavLeagues:'leaderboard' };
+function mNavMark(id){
+  for(const b of document.querySelectorAll('#mNav .m-nav-btn')){
+    if(b.id === id) b.setAttribute('aria-current', 'true');
+    else b.removeAttribute('aria-current');
+  }
+}
+document.getElementById('mNavMarket').addEventListener('click', ()=>{
+  document.getElementById('explorer').scrollIntoView({ block:'start' });
+  mNavMark('mNavMarket');
 });
+document.getElementById('mNavClubs').addEventListener('click', ()=>{
+  if(!currentSession){ mAccountTap(); return; }
+  const pf = document.getElementById('portfolio');
+  if(pf.style.display === 'none') loadPortfolio();   // shows it at once, fills it in as it loads
+  pf.scrollIntoView({ block:'start' });
+  mNavMark('mNavClubs');
+});
+document.getElementById('mNavLeagues').addEventListener('click', ()=>{
+  lgLand();
+  mNavMark('mNavLeagues');
+});
+document.getElementById('mNavMe').addEventListener('click', mAccountTap);
+// Light up the section being read as the page scrolls: the lowest shown
+// section whose top has passed 40% of the screen and that is still on it.
+// Only on phones, once per frame. (Me is a popup, never lit by scrolling.)
+let mNavFrame = 0;
+function mNavScrolled(){
+  mNavFrame = 0;
+  if(!matchMedia('(max-width:860px)').matches) return;
+  let hit = null;
+  for(const [btn, sec] of Object.entries(M_NAV)){
+    const r = document.getElementById(sec).getBoundingClientRect();
+    if(r.height > 0 && r.top <= innerHeight * 0.4 && r.bottom > 80 && (!hit || r.top > hit.top)) hit = { btn, top:r.top };
+  }
+  mNavMark(hit ? hit.btn : null);
+}
+addEventListener('scroll', ()=>{ if(!mNavFrame) mNavFrame = requestAnimationFrame(mNavScrolled); }, { passive:true });
 document.getElementById('nameSignOut').addEventListener('click', async ()=>{
   document.getElementById('nameOverlay').classList.remove('open');
   if(sb) await sb.auth.signOut();
@@ -5505,6 +5640,7 @@ function closeHelp(){
   if(nameAfterHelp){ nameAfterHelp = false; openNameModal(); }
 }
 document.getElementById('helpBtn').addEventListener('click', openHelp);
+document.getElementById('heroBtn2').addEventListener('click', openHelp);
 document.getElementById('helpClose').addEventListener('click', closeHelp);
 document.getElementById('helpDone').addEventListener('click', closeHelp);
 document.getElementById('helpOverlay').addEventListener('click', (e)=>{ if(e.target.id === 'helpOverlay') closeHelp(); });

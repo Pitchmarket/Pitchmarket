@@ -438,7 +438,7 @@ tbody tr:last-child td{ border-bottom:none; }
       <div class="editor-block" data-key="hero">
         <div class="editor-block-head"><div class="editor-block-label">Hero</div><div><button class="editor-save">Save</button><span class="editor-status"></span></div></div>
         <div class="editor-frame hero-prev" id="heroEditor"></div>
-        <div class="pay-note">The first two numbers (clubs listed, markets) are counted live from the clubs on sale; the site ignores what's typed here. Their labels and the third stat are yours to edit.</div>
+        <div class="pay-note">The middle number (Clubs to back) is counted live from the clubs on sale; the site ignores what's typed there. All the labels and the other two numbers are yours to edit.</div>
       </div>
 
       <!-- AD TOP -->
@@ -469,7 +469,7 @@ tbody tr:last-child td{ border-bottom:none; }
       <div class="editor-block" data-key="classes" data-isarray="true">
         <div class="editor-block-head"><div class="editor-block-label">Asset class cards</div><div><button class="editor-save">Save</button><span class="editor-status"></span></div></div>
         <div class="editor-frame" id="classesEditor"></div>
-        <div class="pay-note">On the Club equities (EQ) and Champions League (CL) cards the two numbers and their labels are filled in live from the clubs on sale. The National team card shows what you type.</div>
+        <div class="pay-note">On the Club shares (EQ) and Champions League runs (CL) cards the two numbers and their labels are filled in live from the clubs on sale; the site ignores what's typed there. Keep the icon codes EQ and CL so the live figures fill in.</div>
       </div>
 
       <!-- LEAGUE ORDER -->
@@ -673,9 +673,9 @@ function escHtml(s){ return (s==null?'':String(s)).replace(/&/g,'&amp;').replace
 function escAttr(s){ return escHtml(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
 const settingsDefaults = {
-  hero: { eyebrow:'FREE TO PLAY · SEASON-LONG COMPETITION', line1:'Every club', line2:'has a price.', line3:'Trade the table.',
-    subhead:"Trade equity in Europe's top five leagues, hold Champions League runs as their own instrument, and back national teams like steady bonds — free to play, with a season-long ranked competition every entrant starts on equal footing.",
-    stat1_n:'—', stat1_l:'Listed clubs & teams', stat2_n:'—', stat2_l:'Markets covered', stat3_n:'2,000', stat3_l:'Starting coins, everyone' },
+  hero: { eyebrow:'FREE FOOTBALL TRADING GAME', line1:'Back your clubs.', line2:'Beat your mates.', line3:'',
+    subhead:"Buy shares in clubs with 2,000 free coins. Prices move after every real match — win, and your clubs go up. Top the table with your mates in a private league.",
+    stat1_n:'2,000', stat1_l:'Free coins to start', stat2_n:'—', stat2_l:'Clubs to back', stat3_n:'Free', stat3_l:'Leagues with your mates' },
   ad_top: { tag:'Sponsored', copy:"<b>Nike Football</b> — new boots for the pitch, built for whoever's rocketing up your watchlist.", cta_text:'Shop now ↗', cta_url:'#' },
   ad_native: { tag:'Sponsored', copy:'<b>Bet Insights Pro</b> — match previews and injury news for every club on your watchlist, daily.', cta_text:'Try free ↗', cta_url:'#' },
   leaderboard: { eyebrow:'RANKED COMPETITION', title:'Same coins. Same odds. Real prizes.',
@@ -694,19 +694,18 @@ const settingsDefaults = {
       { tier:'Ultimate Annual', price:'$50', period:'/yr' },
     ] },
   classes: [
-    { icon:'EQ', title:'Club equities', desc:'Ordinary shares in a football club. Price moves with results, transfers, managerial news and European qualification. High liquidity, high volatility, no maturity date.', stat1_n:'—', stat1_l:'Avg. latest move', stat2_n:'—', stat2_l:'League clubs listed' },
-    { icon:'NT', title:'National team bonds', desc:'Fixed-tenor instruments that mature at the end of each major tournament. Low volatility, steady coupon-like appreciation as a squad advances through the knockout rounds.', stat1_n:'Soon', stat1_l:'Opening date', stat2_n:'Senior', stat2_l:"Men's national teams" },
-    { icon:'CL', title:'Continental campaigns', desc:"A club's Champions League run trades as its own instrument, separate from its domestic price. Event-driven — each knockout leg can move it sharply either way.", stat1_n:'—', stat1_l:'Avg. latest move', stat2_n:'—', stat2_l:'Clubs still in' },
+    { icon:'EQ', title:'Club shares', desc:'Buy a share in a club you rate. Its price moves after every real match, so a win can lift it and a defeat can drop it. Sell whenever you like.', stat1_n:'—', stat1_l:'Average price move', stat2_n:'—', stat2_l:'Clubs to back' },
+    { icon:'CL', title:'Champions League runs', desc:"Back a club's run in the Champions League. It has its own price, separate from the league one, and it can jump or drop after each knockout round.", stat1_n:'—', stat1_l:'Average price move', stat2_n:'—', stat2_l:'Clubs still in' },
   ],
   disclaimer: { text:"PitchMarket is a game. Fan Coins have no cash value, prices are not real quotes, and nothing on the site is financial, investment or betting advice." },
   brand:{ mark:'P', name_1:'Pitch', name_2:'Market',
     nav_markets:'Markets', nav_spotlight:'Spotlight', nav_portfolio:'Portfolio',
     nav_watchlist:'Watchlist', nav_leaderboard:'Leaderboard', nav_pro:'Go Pro',
-    hero_btn_1:'Start trading', hero_btn_2:'How it works' },
+    hero_btn_1:'Play free', hero_btn_2:'How it works' },
   sections:{
-    markets_eyebrow:'MARKET INDICES', markets_title:'Composites, by competition',
-    markets_desc:'Every top-flight European league, the major American leagues, and a blended index for the international game.',
-    classes_eyebrow:'ASSET CLASSES', classes_title:'Two ways to hold the game',
+    markets_eyebrow:'THE LEAGUES', markets_title:'Pick a league',
+    markets_desc:'Every competition in one place. See how its clubs are doing, then back the ones you rate.',
+    classes_eyebrow:'WHAT YOU CAN BACK', classes_title:'Two ways to play',
     portfolio_eyebrow:'YOUR POSITIONS', portfolio_title:'Portfolio',
     portfolio_desc:'Everything you currently hold, valued at live market prices.',
     watchlist_eyebrow:'TRACKED TEAMS', watchlist_title:'Watchlist',

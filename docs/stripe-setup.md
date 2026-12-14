@@ -205,15 +205,18 @@ This is a small program called `stripe-webhook`. Stripe tells it whenever someon
 1. In Stripe (still in test mode), click **Developers**. It's at the bottom left, or the top right on some accounts.
 2. Click **Webhooks**.
 3. Click **+ Add endpoint** (or **+ Add destination**).
-4. If it asks, choose **Your account**, then **Webhook endpoint**.
-5. In **Endpoint URL**, paste:
-   `https://ljpwxujlyqhlznasnhfk.supabase.co/functions/v1/stripe-webhook`
-6. Under **Select events**, search for and tick **exactly these four**:
+4. If it asks where events come from, choose **Your account**. Leave the API version as it is.
+5. You'll see a list of events. Search for and tick **exactly these four**:
    - `checkout.session.completed`
    - `customer.subscription.created`
    - `customer.subscription.updated`
    - `customer.subscription.deleted`
-7. Click **Add endpoint** (or **Create destination**).
+
+   Then click **Continue**.
+6. Next, choose **Webhook endpoint** as the destination type, then **Continue**. (Some accounts ask for the URL first and the events after. Just do both.)
+7. In **Endpoint URL**, paste:
+   `https://ljpwxujlyqhlznasnhfk.supabase.co/functions/v1/stripe-webhook`
+   Then click **Create destination** (or **Add endpoint**).
 8. On the page that opens, find **Signing secret** and click **Reveal**. It starts `whsec_`.
 9. **Leave this tab open.** You'll copy it in the next part.
 

@@ -27,11 +27,32 @@ async function run(name, opts, fn) {
   } finally { await browser.close(); }
 }
 
-await run('live figures replace typed-in numbers', { routes: { teams: () => TEAMS,
-  site_settings: () => [{ key: 'hero', value: { eyebrow: 'E', line1: 'a', line2: 'b', line3: 'c', subhead: 's',
-    stat1_n: '82', stat1_l: 'Listed clubs & teams', stat2_n: '9', stat2_l: 'Markets covered', stat3_n: '2,000', stat3_l: 'Starting coins' } }] } }, async (page) => {
+const savedHero = (stats) => [{ key: 'hero', value: { eyebrow: 'E', line1: 'a', line2: 'b', line3: 'c', subhead: 's', ...stats } }];
+const heroStats = (page) => page.$$eval('.hstat', (els) => els.map((e) => [...e.children].map((c) => c.textContent.trim()).join(' ')));
+
+// A hero saved in admin before the plain-words rewrite (old labels) shows
+// the new default stats, with the live club count next to "Clubs to back".
+await run('old saved hero gets the new stats', { routes: { teams: () => TEAMS,
+  site_settings: () => savedHero({ stat1_n: '82', stat1_l: 'Listed clubs & teams', stat2_n: '9', stat2_l: 'Markets covered', stat3_n: '2,000', stat3_l: 'Starting coins, everyone' }) } }, async (page) => {
+  await page.waitForFunction(() => document.getElementById('heroStat2N').textContent === '4', null, { timeout: 8000 });
+  assert.deepEqual(await heroStats(page), ['2,000 Free coins to start', '4 Clubs to back', 'Free Leagues with your mates']);
+});
+
+// A newer saved hero keeps its stats; the live count goes to the stat whose
+// label mentions clubs (stat 2 first, then stat 1), else stat 2.
+await run('live count follows the clubs label', { routes: { teams: () => TEAMS,
+  site_settings: () => savedHero({ stat1_n: '0', stat1_l: 'Clubs on sale', stat2_n: '2,000', stat2_l: 'Free coins', stat3_n: 'Free', stat3_l: 'Leagues' }) } }, async (page) => {
   await page.waitForFunction(() => document.getElementById('heroStat1N').textContent === '4', null, { timeout: 8000 });
-  assert.equal(await text(page, '#heroStat2N'), '3');            // epl, laliga, championsleague
+  assert.deepEqual(await heroStats(page), ['4 Clubs on sale', '2,000 Free coins', 'Free Leagues']);
+});
+await run('live count defaults to stat 2', { routes: { teams: () => TEAMS,
+  site_settings: () => savedHero({ stat1_n: '2,000', stat1_l: 'Free coins', stat2_n: '0', stat2_l: 'Teams to back', stat3_n: 'Free', stat3_l: 'Leagues' }) } }, async (page) => {
+  await page.waitForFunction(() => document.getElementById('heroStat2N').textContent === '4', null, { timeout: 8000 });
+  assert.deepEqual(await heroStats(page), ['2,000 Free coins', '4 Teams to back', 'Free Leagues']);
+});
+
+await run('live figures replace typed-in numbers', { routes: { teams: () => TEAMS } }, async (page) => {
+  await page.waitForFunction(() => document.getElementById('heroStat2N').textContent === '4', null, { timeout: 8000 });
   assert.equal(await text(page, '[data-live="EQ2"]'), '3');
   assert.equal(await text(page, '[data-live="EQ1"]'), '±3.0%');  // (2+4+3)/3
   assert.equal(await text(page, '[data-live="CL2"]'), '1');      // the knocked-out club doesn't count
