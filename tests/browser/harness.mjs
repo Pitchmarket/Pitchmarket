@@ -2,7 +2,8 @@
 // Supabase calls stubbed. Usage: const { page, errors, calls, browser } = await openPage(url, { routes, session, viewport, storage })
 // storage: localStorage items set before the page's own scripts run.
 // setup: async (page, context) => {} run before the page is opened (e.g. extra routes).
-// turnstile: 'solve' (default), 'pending' (the bot check never finishes) or 'fail' (its script won't load).
+// turnstile: 'solve' (default), 'pending' (the bot check never finishes), 'error' (it reports an
+// error, e.g. a wrong hostname) or 'fail' (its script won't load).
 // A route handler may return withStatus(code, body) to reply with another HTTP status.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,7 +28,10 @@ const turnstileStub = (mode) => `(function(){
       var box = typeof el === 'string' ? document.querySelector(el) : el;
       var w = document.createElement('div'); w.className = 'ts-stub'; w.setAttribute('data-sitekey', o.sitekey); box.appendChild(w);
       ts.renders.push(o.sitekey); w.setAttribute('data-size', o.size || 'normal');
-      var solve = function () { if (${JSON.stringify(mode)} === 'solve') setTimeout(function () { o.callback && o.callback('test-token'); }, 0); };
+      var solve = function () {
+        if (${JSON.stringify(mode)} === 'solve') setTimeout(function () { o.callback && o.callback('test-token'); }, 0);
+        if (${JSON.stringify(mode)} === 'error') setTimeout(function () { o['error-callback'] && o['error-callback']('110200'); }, 0);
+      };
       ts.solve = solve; solve();
       return 'w' + ts.renders.length;
     },

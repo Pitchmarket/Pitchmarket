@@ -742,16 +742,18 @@ function showMsg(text, type){
 
 // Bot check (Cloudflare Turnstile). Once CAPTCHA protection is on in
 // Supabase, every sign-in needs a token from it, the admin's included. Each
-// token works once, so the check restarts after every try.
-let botToken = '', botWidget = null, botState = 'loading'; // loading | ready | failed
+// token works once, so the check restarts after every try. If the check
+// errors or its script hasn't loaded after 10 seconds, sign-in goes without a
+// token, so turning CAPTCHA off in Supabase always lets the admin back in.
+let botToken = '', botWidget = null, botState = 'loading', signingIn = false; // loading | ready | failed
 window.pmBotCheckReady = ()=>{
-  botState = 'ready';
+  if(botState === 'loading') botState = 'ready';
   try {
     botWidget = window.turnstile.render('#gateCaptcha', {
-      sitekey: TURNSTILE_SITE_KEY, action: 'admin',
-      callback: (t)=>{ botToken = t; },
+      sitekey: TURNSTILE_SITE_KEY, size: 'compact', action: 'admin',
+      callback: (t)=>{ botToken = t; botState = 'ready'; },
       'expired-callback': ()=>{ botToken = ''; },
-      'error-callback': ()=>{ botToken = ''; },
+      'error-callback': ()=>{ botToken = ''; botState = 'failed'; },
     });
   } catch(e){ botState = 'failed'; }
 };
@@ -760,6 +762,7 @@ window.pmBotCheckReady = ()=>{
   s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=pmBotCheckReady';
   s.async = true;
   s.onerror = ()=>{ botState = 'failed'; };
+  setTimeout(()=>{ if(botState === 'loading') botState = 'failed'; }, 10000);
   document.head.appendChild(s);
 })();
 
@@ -767,11 +770,22 @@ async function signIn(){
   const email = document.getElementById('email').value.trim();
   const password = document.getElementById('password').value;
   if(!sb){ showMsg('Add your Supabase URL/key to the CONFIG block first.', 'err'); return; }
+  if(signingIn) return;
   if(!botToken && botState !== 'failed'){ showMsg("One moment, the bot check hasn't finished. Try again in a second.", 'err'); return; }
-  const { data, error } = await sb.auth.signInWithPassword({ email, password, options: botToken ? { captchaToken: botToken } : {} });
-  botToken = '';
+  const captchaToken = botToken; botToken = '';
+  signingIn = true;
+  let data, error;
+  try {
+    ({ data, error } = await sb.auth.signInWithPassword({ email, password, options: captchaToken ? { captchaToken } : {} }));
+  } catch(e){ error = e; } finally { signingIn = false; }
   if(window.turnstile && botWidget !== null){ try { window.turnstile.reset(botWidget); } catch(e){} }
-  if(error){ showMsg(/captcha/i.test(error.message) ? "The bot check didn't go through. Please try again." : error.message, 'err'); return; }
+  if(error){
+    const m = String(error.message || '');
+    showMsg(!/captcha/i.test(m) ? m
+      : botState === 'failed' ? "The bot check couldn't load. Allow challenges.cloudflare.com in any blocker and reload, or turn CAPTCHA off in Supabase."
+      : "The bot check didn't go through. Please try again.", 'err');
+    return;
+  }
   onAuthed(data.user);
 }
 

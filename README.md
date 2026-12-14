@@ -299,9 +299,12 @@ Sign-up, sign-in, "Forgot password?" and the admin sign-in show a [Cloudflare Tu
 **Switching it on (after this code is live, never before, or nobody can sign in, the admin included):**
 1. Cloudflare dashboard → **Turnstile** → the PitchMarket widget. Check the hostname list includes `pitchmarketgame.com`. Copy the **Secret key**.
 2. Supabase → **Authentication** → **Attack Protection** (in older dashboards: **Settings** → **Bot and Abuse Protection**). Turn on **Enable Captcha protection**, choose **Turnstile by Cloudflare**, paste the secret key and **Save**.
-3. Open pitchmarketgame.com in a private window and sign in. If it works, you're done. If it says the bot check didn't go through, check the secret key was pasted whole.
+3. If you've ever saved the **Privacy** page in admin (Site content), open it and add the new Cloudflare Turnstile sentence from the default text, or reset the page, so the policy mentions the bot check.
+4. Open pitchmarketgame.com in a private window and sign in. If it works, you're done. If it says the bot check didn't go through, check the secret key was pasted whole.
 
-**To switch it off in an emergency:** turn **Enable Captcha protection** off in Supabase. Sign-in works straight away without the check.
+**To switch it off in an emergency:** turn **Enable Captcha protection** off in Supabase. Sign-in works straight away, even if the check itself is broken: when it errors or won't load, the site signs in without it.
+
+**Testing locally:** the real site key only works on pitchmarketgame.com, so on localhost the check errors and sign-in goes without a token. That's fine as long as CAPTCHA is off for the project you test against.
 
 ## Backups
 

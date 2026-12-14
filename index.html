@@ -5449,27 +5449,37 @@ function openAuth(){ authOverlay.classList.add('open'); loadBotCheck(); }
 // this check once CAPTCHA protection is on (Authentication -> Attack
 // Protection). The script loads the first time the sign-in box opens. Each
 // token works once, so the check restarts after every try.
+// If the check errors (a bad hostname or key, an old browser, a Cloudflare
+// problem) or its script hasn't loaded after 10 seconds, it counts as failed:
+// requests then go without a token, so turning CAPTCHA off in Supabase
+// always lets people sign in again.
 let botToken = '', botWidget = null, botState = 'idle'; // idle | loading | ready | failed
+let botTimer = null, authBusy = false;
 function loadBotCheck(){
   if(botState === 'ready'){ drawBotCheck(); return; }
+  // A load that failed is tried again the next time the box opens.
+  if(botState === 'failed' && !window.turnstile) botState = 'idle';
   if(botState !== 'idle') return;
   botState = 'loading';
-  window.pmBotCheckReady = ()=>{ botState = 'ready'; drawBotCheck(); };
+  window.pmBotCheckReady = ()=>{ clearTimeout(botTimer); botState = 'ready'; drawBotCheck(); };
   const s = document.createElement('script');
   s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=pmBotCheckReady';
   s.async = true;
-  s.onerror = ()=>{ botState = 'failed'; };
+  s.onerror = ()=>{ clearTimeout(botTimer); botState = 'failed'; s.remove(); };
+  botTimer = setTimeout(()=>{ if(botState === 'loading') botState = 'failed'; }, 10000);
   document.head.appendChild(s);
 }
 function drawBotCheck(){
-  if(botWidget !== null || !window.turnstile) return;
+  const box = document.getElementById('authCaptcha');
+  // Only draw into the open box, so its width can be measured.
+  if(botWidget !== null || !window.turnstile || !authOverlay.classList.contains('open') || !box.clientWidth) return;
   try {
     botWidget = window.turnstile.render('#authCaptcha', {
       // 'flexible' needs at least 300px; the smallest phones get the compact box.
-      sitekey: TURNSTILE_SITE_KEY, size: document.getElementById('authCaptcha').clientWidth < 300 ? 'compact' : 'flexible', action: 'auth',
-      callback: (t)=>{ botToken = t; },
+      sitekey: TURNSTILE_SITE_KEY, size: box.clientWidth < 300 ? 'compact' : 'flexible', action: 'auth',
+      callback: (t)=>{ botToken = t; if(botState === 'failed') botState = 'ready'; },
       'expired-callback': ()=>{ botToken = ''; },
-      'error-callback': ()=>{ botToken = ''; },
+      'error-callback': ()=>{ botToken = ''; botState = 'failed'; },
     });
   } catch(e){ botState = 'failed'; }
 }
@@ -5477,10 +5487,11 @@ function resetBotCheck(){
   botToken = '';
   if(window.turnstile && botWidget !== null){ try { window.turnstile.reset(botWidget); } catch(e){} }
 }
-// The token to send, '' to send none (the check couldn't load, so Supabase
-// decides), or null after asking the player to wait.
+// The token to send, '' to send none (the check failed, so Supabase
+// decides), or null after asking the player to wait. A token is used once,
+// so it's taken here and a double click can't send it twice.
 function botTokenFor(msg){
-  if(botToken) return botToken;
+  if(botToken){ const t = botToken; botToken = ''; return t; }
   if(botState === 'failed') return '';
   msg.textContent = "One moment, we're checking you're not a bot. Try again in a second.";
   msg.className = 'm-msg err';
@@ -5606,14 +5617,19 @@ document.getElementById('authSubmit').addEventListener('click', async ()=>{
   if(authMode === 'signup' && !document.getElementById('authAge').checked){
     msg.textContent = 'You need to be 13 or over to play PitchMarket. Tick the box to confirm.'; msg.className = 'm-msg err'; return;
   }
+  if(authBusy) return;
   const captchaToken = botTokenFor(msg);
   if(captchaToken === null) return;
   const bot = captchaToken ? { captchaToken } : {};
+  authBusy = true;
   // Weekly emails need a yes: the sign-up box starts unticked and only a
   // tick (weekly_emails: true) opts the new player in.
-  const { data, error } = authMode === 'signin'
-    ? await sb.auth.signInWithPassword({ email, password, options: bot })
-    : await sb.auth.signUp({ email, password, options: { ...bot, emailRedirectTo: location.origin + location.pathname, data: { weekly_emails: document.getElementById('authWeeklyEmails').checked, age_13_plus: true } } });
+  let data, error;
+  try {
+    ({ data, error } = authMode === 'signin'
+      ? await sb.auth.signInWithPassword({ email, password, options: bot })
+      : await sb.auth.signUp({ email, password, options: { ...bot, emailRedirectTo: location.origin + location.pathname, data: { weekly_emails: document.getElementById('authWeeklyEmails').checked, age_13_plus: true } } }));
+  } catch(e){ error = e; } finally { authBusy = false; }
   resetBotCheck();
   if(error){ msg.textContent = authErrorText(error); msg.className = 'm-msg err'; return; }
   if(authMode === 'signup' && !data.session){
@@ -5957,9 +5973,14 @@ document.getElementById('authForgot').addEventListener('click', async ()=>{
   if(!email){ msg.textContent = 'Enter your email above, then click "Forgot password?" again.'; msg.className = 'm-msg err'; return; }
   // The link in the email comes back to this page. Supabase only allows
   // addresses listed under Authentication -> URL Configuration -> Redirect URLs.
+  if(authBusy) return;
   const captchaToken = botTokenFor(msg);
   if(captchaToken === null) return;
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname, ...(captchaToken ? { captchaToken } : {}) });
+  authBusy = true;
+  let error;
+  try {
+    ({ error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname, ...(captchaToken ? { captchaToken } : {}) }));
+  } catch(e){ error = e; } finally { authBusy = false; }
   resetBotCheck();
   if(error){ msg.textContent = authErrorText(error); msg.className = 'm-msg err'; return; }
   // Same message whether or not the account exists, so this can't be used

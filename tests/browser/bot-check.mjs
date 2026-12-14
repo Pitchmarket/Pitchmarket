@@ -145,4 +145,63 @@ for (const [w, size] of [[320, 'compact'], [390, 'flexible']]) {
   await page.close_();
 }
 
+// 8. The check reports an error (e.g. a hostname not on the widget): sign-in
+//    still goes through without a token, on the site and in admin.
+{
+  const log = [];
+  const { page } = await openPage(SITE, { routes: authRoutes(log), turnstile: 'error' });
+  await openAuthBox(page);
+  await fill(page);
+  await page.waitForTimeout(100);
+  await page.click('#authSubmit');
+  await page.waitForFunction(() => document.getElementById('authMsg').textContent.length > 0);
+  assert.doesNotMatch(await page.textContent('#authMsg'), /One moment/);
+  const t = log.find((c) => c.name === 'token');
+  assert.ok(t, 'sign-in still sent');
+  assert.equal(tokenOf(t.body), undefined);
+  await page.close_();
+}
+{
+  const log = [];
+  const { page } = await openPage(ADMIN, { routes: authRoutes(log), turnstile: 'error' });
+  await page.waitForSelector('#gateCaptcha .ts-stub', { state: 'attached' });
+  await page.fill('#email', 'pitchmarketadmin@gmail.com');
+  await page.fill('#password', 'secret123');
+  await page.waitForTimeout(100);
+  await page.click('#signInBtn');
+  await page.waitForFunction(() => document.getElementById('gateMsg').textContent.length > 0);
+  assert.ok(log.find((c) => c.name === 'token'), 'admin sign-in still sent');
+  await page.close_();
+}
+
+// 9. A double click sends one request, so the single-use token isn't sent twice.
+{
+  const log = [];
+  const slow = async (req) => { log.push({ name: 'token', body: req.postDataJSON() }); await new Promise((r) => setTimeout(r, 300)); return withStatus(400, { message: 'Invalid login credentials' }); };
+  const { page } = await openPage(SITE, { routes: { token: slow } });
+  await openAuthBox(page);
+  await fill(page);
+  await page.dblclick('#authSubmit');
+  await page.waitForFunction(() => document.getElementById('authMsg').textContent.length > 0);
+  await page.waitForTimeout(400);
+  assert.equal(log.length, 1);
+  await page.close_();
+}
+
+// 10. Opened and closed before the script loads: the widget is drawn when the
+//     box is next opened, at the right size, not into the hidden box.
+{
+  const { page } = await openPage(SITE, { setup: async (_p, context) => {
+    await context.route(/challenges\.cloudflare\.com/, async (r) => { await new Promise((res) => setTimeout(res, 500)); return r.fallback(); });
+  } });
+  await page.evaluate(() => openAuth());
+  await page.click('#authClose');
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator('#authCaptcha .ts-stub').count(), 0);
+  await page.evaluate(() => openAuth());
+  await page.waitForSelector('#authCaptcha .ts-stub', { state: 'attached' });
+  assert.equal(await page.getAttribute('#authCaptcha .ts-stub', 'data-size'), 'flexible');
+  await page.close_();
+}
+
 console.log('ok');
