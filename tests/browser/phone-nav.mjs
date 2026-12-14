@@ -117,13 +117,12 @@ await run('signed in', { viewport: PHONE, session: USER, routes: signedInRoutes 
   assert.ok(submit.ok, 'trade submit covered by ' + submit.hit);
 });
 
-// 320 wide: no sideways scroll; in every theme the bar fits the screen and
-// its text colour differs from its background. (Some themes' top bars are
-// wider than 320 already, before this bar: that is checked for the bar only.)
+// 320 wide, in every theme: no sideways scroll, every top-bar control and
+// the bottom bar are on screen, and the bar's text colour differs from its
+// background. (body has overflow-x:hidden, which can hide a few pixels of
+// overflow from scrollWidth, so the top bar is also checked control by control.)
 await run('narrow and themes', { viewport: { width: 320, height: 640 }, routes: { teams: () => TEAMS } }, async (page) => {
   await page.locator('#mNav').waitFor({ state: 'visible', timeout: 8000 });
-  const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  assert.ok(over <= 0, 'no sideways scroll at 320 (' + over + ')');
   const themes = await page.evaluate(() => Object.keys(THEMES));
   assert.ok(themes.length >= 10, 'themes found');
   for (const t of themes) {
@@ -135,12 +134,20 @@ await run('narrow and themes', { viewport: { width: 320, height: 640 }, routes: 
       const over = bar.getBoundingClientRect().right - document.documentElement.clientWidth
         + Math.max(0, ...[...bar.querySelectorAll('button')].map((b) => b.getBoundingClientRect().right - document.documentElement.clientWidth));
       const clipped = [...bar.querySelectorAll('button')].some((b) => b.scrollWidth > b.clientWidth + 1);
-      return { bg, colours, over, clipped };
+      const W = document.documentElement.clientWidth;
+      const page = document.documentElement.scrollWidth - W;
+      const offTop = [...document.querySelectorAll('nav:not(#mNav) > *')]
+        .filter((el) => el.getBoundingClientRect().width > 0)
+        .filter((el) => { const r = el.getBoundingClientRect(); return r.left < -0.5 || r.right > W + 0.5; })
+        .map((el) => el.id || el.className);
+      return { bg, colours, over, clipped, page, offTop };
     }, t);
     assert.ok(r.bg !== 'rgba(0, 0, 0, 0)' && r.bg !== 'transparent', t + ': bar has a background');
     for (const c of r.colours) assert.notEqual(c, r.bg, t + ': text colour differs from background');
     assert.ok(r.over <= 0, t + ': bar fits 320 (' + r.over + ')');
     assert.ok(!r.clipped, t + ': labels fit');
+    assert.ok(r.page <= 0, t + ': no sideways scroll at 320 (' + r.page + ')');
+    assert.deepEqual(r.offTop, [], t + ': top bar controls on screen');
   }
 });
 
