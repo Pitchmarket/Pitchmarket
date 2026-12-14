@@ -128,15 +128,19 @@ This tells Stripe where to send its messages.
 
 1. Back in Stripe (still in test mode), click **Developers** (bottom left, or top right in some accounts), then **Webhooks**.
 2. Click **+ Add endpoint** (newer accounts: **+ Add destination**).
-3. If asked, choose events from **Your account**, and **Webhook endpoint** as the destination type.
-4. **Endpoint URL:**
-   `https://ljpwxujlyqhlznasnhfk.supabase.co/functions/v1/stripe-webhook`
-5. Under **Select events** (or **Events to send**), search for and tick exactly these four:
+3. If asked where events come from, choose **Your account**. Leave the API version as it is.
+4. You'll see a list of events. Search for and tick exactly these four:
    - `checkout.session.completed`
    - `customer.subscription.created`
    - `customer.subscription.updated`
    - `customer.subscription.deleted`
-6. Click **Add endpoint** (or **Create destination**).
+
+   Then click **Continue**.
+5. Next you choose the destination type. Pick **Webhook endpoint**, then **Continue**. (Older accounts ask for the URL first and the events after. Do the same things in that order.)
+6. **Endpoint URL:**
+   `https://ljpwxujlyqhlznasnhfk.supabase.co/functions/v1/stripe-webhook`
+
+   Click **Create destination** (or **Add endpoint**).
 7. On the endpoint's page, find **Signing secret** and click **Reveal**. It starts `whsec_`. Leave this tab open: you'll copy it in Part 8.
 
 ## Part 8: Give the function its six secrets
