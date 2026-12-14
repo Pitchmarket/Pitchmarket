@@ -288,6 +288,24 @@ Every league has a chat box on its page, for the members to talk. Only current m
 
 Tests: the database side in `tests/sql/chat*.test.sql`, and the pages in `tests/browser/chat.mjs` and `tests/browser/admin-chat.mjs`.
 
+## Bot protection
+
+Sign-up, sign-in, "Forgot password?" and the admin sign-in show a [Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/) check. Most people just see a box that ticks itself. The site sends the check's token to Supabase with each request, and Supabase refuses requests without a valid one.
+
+- **Site key** (public): `TURNSTILE_SITE_KEY` in the CONFIG block of `index.html` and `admin.html`.
+- **Secret key**: only in Supabase, never in this repo or in chat.
+- If the check's script can't load (an ad blocker, or a bad connection), the site still sends the request without a token. Supabase then refuses it, and the player is told to allow challenges.cloudflare.com and reload.
+
+**Switching it on (after this code is live, never before, or nobody can sign in, the admin included):**
+1. Cloudflare dashboard → **Turnstile** → the PitchMarket widget. Check the hostname list includes `pitchmarketgame.com`. Copy the **Secret key**.
+2. Supabase → **Authentication** → **Attack Protection** (in older dashboards: **Settings** → **Bot and Abuse Protection**). Turn on **Enable Captcha protection**, choose **Turnstile by Cloudflare**, paste the secret key and **Save**.
+3. If you've ever saved the **Privacy** page in admin (Site content), open it and add the new Cloudflare Turnstile sentence from the default text, or reset the page, so the policy mentions the bot check.
+4. Open pitchmarketgame.com in a private window and sign in. If it works, you're done. If it says the bot check didn't go through, check the secret key was pasted whole.
+
+**To switch it off in an emergency:** turn **Enable Captcha protection** off in Supabase. Sign-in works straight away, even if the check itself is broken: when it errors or won't load, the site signs in without it.
+
+**Testing locally:** the real site key only works on pitchmarketgame.com, so on localhost the check errors and sign-in goes without a token. That's fine as long as CAPTCHA is off for the project you test against.
+
 ## Backups
 
 **Code.** Every version is in the git history. After each major change, a branch named `backup/vX.Y-YYYY-MM-DD` keeps a snapshot of the site at that point; open it on GitHub and use **Code → Download ZIP** to get it.

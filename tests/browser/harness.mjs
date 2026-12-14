@@ -2,6 +2,8 @@
 // Supabase calls stubbed. Usage: const { page, errors, calls, browser } = await openPage(url, { routes, session, viewport, storage })
 // storage: localStorage items set before the page's own scripts run.
 // setup: async (page, context) => {} run before the page is opened (e.g. extra routes).
+// turnstile: 'solve' (default), 'pending' (the bot check never finishes), 'error' (it reports an
+// error, e.g. a wrong hostname) or 'fail' (its script won't load).
 // A route handler may return withStatus(code, body) to reply with another HTTP status.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +18,30 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const CHART_STUB = `window.Chart = function Chart(ctx, config) { this.ctx = ctx; this.config = config; this.data = config && config.data; this.options = config && config.options; };
 Chart.prototype.update = function () {}; Chart.prototype.destroy = function () {};
 Chart.defaults = { font: {}, plugins: { legend: { labels: {} } } }; Chart.register = function () {};`;
+
+// Cloudflare Turnstile stand-in. mode 'solve' hands back 'test-token' straight
+// away; 'pending' never does. Each render and reset is counted on window.__ts.
+const turnstileStub = (mode) => `(function(){
+  var ts = window.__ts = { renders: [], resets: 0 };
+  window.turnstile = {
+    render: function (el, o) {
+      var box = typeof el === 'string' ? document.querySelector(el) : el;
+      var w = document.createElement('div'); w.className = 'ts-stub'; w.setAttribute('data-sitekey', o.sitekey); box.appendChild(w);
+      ts.renders.push(o.sitekey); w.setAttribute('data-size', o.size || 'normal');
+      var solve = function () {
+        if (${JSON.stringify(mode)} === 'solve') setTimeout(function () { o.callback && o.callback('test-token'); }, 0);
+        if (${JSON.stringify(mode)} === 'error') setTimeout(function () { o['error-callback'] && o['error-callback']('110200'); }, 0);
+      };
+      ts.solve = solve; solve();
+      return 'w' + ts.renders.length;
+    },
+    reset: function () { ts.resets++; if (ts.solve) ts.solve(); },
+    remove: function () {}
+  };
+  var src = document.currentScript && document.currentScript.src || '';
+  var m = src.match(/[?&]onload=([^&]+)/);
+  if (m && typeof window[m[1]] === 'function') window[m[1]]();
+})();`;
 
 async function loadPlaywright() {
   try { return await import('playwright'); } catch (e) {
@@ -38,7 +64,7 @@ export function makeSession(s) {
   };
 }
 
-export async function openPage(url, { routes = {}, session = null, viewport = { width: 1280, height: 900 }, storage = {}, timezoneId, setup } = {}) {
+export async function openPage(url, { routes = {}, session = null, viewport = { width: 1280, height: 900 }, storage = {}, timezoneId, setup, turnstile = 'solve' } = {}) {
   const { chromium } = await loadPlaywright();
   const browser = await chromium.launch();
   const context = await browser.newContext(timezoneId ? { viewport, timezoneId } : { viewport });
@@ -62,6 +88,9 @@ export async function openPage(url, { routes = {}, session = null, viewport = { 
 
   await context.route(/cdn\.jsdelivr\.net/, (r) => r.fulfill({ status: 200, headers: CORS, contentType: 'application/javascript', body: fs.readFileSync(SUPABASE_JS) }));
   await context.route(/cdnjs\.cloudflare\.com/, (r) => r.fulfill({ status: 200, headers: CORS, contentType: 'application/javascript', body: CHART_STUB }));
+  await context.route(/challenges\.cloudflare\.com/, (r) => turnstile === 'fail'
+    ? r.abort()
+    : r.fulfill({ status: 200, headers: CORS, contentType: 'application/javascript', body: turnstileStub(turnstile) }));
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ status: 200, headers: CORS, contentType: 'text/css', body: '' }));
   await context.route(/\.supabase\.co\//, async (route) => {
     const request = route.request();
