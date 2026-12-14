@@ -98,7 +98,7 @@ await run('signed in', { viewport: PHONE, session: USER, routes: signedInRoutes 
   await page.waitForFunction(() => !document.getElementById('lgPanel').hidden
     && document.getElementById('lbTabLeagues').getAttribute('aria-selected') === 'true', null, { timeout: 5000 });
   await page.waitForFunction(() => {
-    const r = document.querySelector('.lb-tabs').getBoundingClientRect();
+    const r = document.querySelector('#leaderboard .lb-tabs').getBoundingClientRect();
     return r.top >= 0 && r.top < innerHeight * 0.5;
   }, null, { timeout: 5000 });
   await page.waitForFunction(() => document.getElementById('mNavLeagues').getAttribute('aria-current') === 'true', null, { timeout: 5000 });
@@ -107,47 +107,70 @@ await run('signed in', { viewport: PHONE, session: USER, routes: signedInRoutes 
   await page.locator('#nameOverlay.open').waitFor({ timeout: 5000 });
   await page.evaluate(() => document.getElementById('nameOverlay').classList.remove('open'));
 
-  // The trade box's confirm button is not under the bar.
+  // The trade box (a popup) sits over the bar: the bar can't cover its buttons.
   await page.evaluate(() => openTrade('aaaaaaaa-0000-0000-0000-000000000001', 'Brentford', '70'));
   await page.locator('#tradeOverlay.open').waitFor({ timeout: 5000 });
   await page.waitForTimeout(400);
-  await page.$eval('#tradeSubmit', (b) => b.scrollIntoView({ block: 'end' }));
-  await page.waitForTimeout(200);
-  const submit = await uncovered(page, '#tradeSubmit');
-  assert.ok(submit.ok, 'trade submit covered by ' + submit.hit);
+  const underModal = await page.$eval('#mNavMarket', (b) => {
+    const r = b.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && !hit.closest('#mNav') && !!hit.closest('#tradeOverlay');
+  });
+  assert.ok(underModal, 'the open trade box covers the bar');
 });
 
-// 320 wide, in every theme: no sideways scroll, every top-bar control and
-// the bottom bar are on screen, and the bar's text colour differs from its
-// background. (body has overflow-x:hidden, which can hide a few pixels of
-// overflow from scrollWidth, so the top bar is also checked control by control.)
+// Anything wider than the screen. body has overflow-x:hidden, which hides
+// small overflow from scrollWidth, so elements are checked one by one
+// (skipping those inside a box that scrolls or clips sideways on purpose,
+// such as the ticker and the club table).
+const offScreen = (page) => page.evaluate(() => {
+  const W = document.documentElement.clientWidth;
+  const clips = (el) => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { if (getComputedStyle(a).overflowX !== 'visible') return true; } return false; };
+  return {
+    page: document.documentElement.scrollWidth - W,
+    els: [...document.body.querySelectorAll('*')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && (r.right > W + 0.5 || r.left < -0.5) && !clips(el);
+    }).map((el) => el.tagName + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : '')).slice(0, 5),
+  };
+});
+
+// 320, 375 and 414 wide, in every theme: nothing wider than the screen,
+// and the bar's text colour differs from its background with labels that fit.
 await run('narrow and themes', { viewport: { width: 320, height: 640 }, routes: { teams: () => TEAMS } }, async (page) => {
   await page.locator('#mNav').waitFor({ state: 'visible', timeout: 8000 });
   const themes = await page.evaluate(() => Object.keys(THEMES));
   assert.ok(themes.length >= 10, 'themes found');
-  for (const t of themes) {
-    const r = await page.evaluate((t) => {
-      applyTheme(t);
-      const bar = document.getElementById('mNav');
-      const bg = getComputedStyle(bar).backgroundColor;
-      const colours = [...bar.querySelectorAll('button')].map((b) => getComputedStyle(b).color);
-      const over = bar.getBoundingClientRect().right - document.documentElement.clientWidth
-        + Math.max(0, ...[...bar.querySelectorAll('button')].map((b) => b.getBoundingClientRect().right - document.documentElement.clientWidth));
-      const clipped = [...bar.querySelectorAll('button')].some((b) => b.scrollWidth > b.clientWidth + 1);
-      const W = document.documentElement.clientWidth;
-      const page = document.documentElement.scrollWidth - W;
-      const offTop = [...document.querySelectorAll('nav:not(#mNav) > *')]
-        .filter((el) => el.getBoundingClientRect().width > 0)
-        .filter((el) => { const r = el.getBoundingClientRect(); return r.left < -0.5 || r.right > W + 0.5; })
-        .map((el) => el.id || el.className);
-      return { bg, colours, over, clipped, page, offTop };
-    }, t);
-    assert.ok(r.bg !== 'rgba(0, 0, 0, 0)' && r.bg !== 'transparent', t + ': bar has a background');
-    for (const c of r.colours) assert.notEqual(c, r.bg, t + ': text colour differs from background');
-    assert.ok(r.over <= 0, t + ': bar fits 320 (' + r.over + ')');
-    assert.ok(!r.clipped, t + ': labels fit');
-    assert.ok(r.page <= 0, t + ': no sideways scroll at 320 (' + r.page + ')');
-    assert.deepEqual(r.offTop, [], t + ': top bar controls on screen');
+  for (const width of [320, 375, 414]) {
+    await page.setViewportSize({ width, height: 760 });
+    for (const t of themes) {
+      const r = await page.evaluate((t) => {
+        applyTheme(t);
+        const bar = document.getElementById('mNav');
+        const bg = getComputedStyle(bar).backgroundColor;
+        const colours = [...bar.querySelectorAll('button')].map((b) => getComputedStyle(b).color);
+        const clipped = [...bar.querySelectorAll('button')].some((b) => b.scrollWidth > b.clientWidth + 1);
+        return { bg, colours, clipped };
+      }, t);
+      assert.ok(r.bg !== 'rgba(0, 0, 0, 0)' && r.bg !== 'transparent', t + ': bar has a background');
+      for (const c of r.colours) assert.notEqual(c, r.bg, t + ': text colour differs from background');
+      assert.ok(!r.clipped, t + ' at ' + width + ': labels fit');
+      const o = await offScreen(page);
+      assert.ok(o.page <= 0, t + ' at ' + width + ': no sideways scroll (' + o.page + ')');
+      assert.deepEqual(o.els, [], t + ' at ' + width + ': off screen');
+    }
+  }
+});
+
+// Signed in at 320 (the portfolio shows): nothing wider than the screen.
+await run('signed in at 320', { viewport: { width: 320, height: 640 }, session: USER, routes: signedInRoutes }, async (page) => {
+  await page.waitForFunction(() => document.getElementById('portfolio').style.display === 'block', null, { timeout: 8000 });
+  await page.waitForTimeout(400);
+  for (const t of ['normal', 'retro', 'fifa', 'newspaper', 'terrace']) {
+    await page.evaluate((t) => applyTheme(t), t);
+    const o = await offScreen(page);
+    assert.ok(o.page <= 0, t + ' signed in: no sideways scroll (' + o.page + ')');
+    assert.deepEqual(o.els, [], t + ' signed in: off screen');
   }
 });
 
