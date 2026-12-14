@@ -1784,17 +1784,17 @@ html{ scroll-padding-top:56px; }
 
 <section class="hero" style="border-bottom:1px solid var(--border-soft); padding-top:64px;">
   <div class="hero-copy">
-    <div class="eyebrow" id="heroEyebrow">FREE TO PLAY · SEASON-LONG COMPETITION</div>
-    <h1 class="display"><span id="heroLine1">Every club</span><br><span id="heroLine2">has a price.</span><br><span class="line2" id="heroLine3">Trade the table.</span></h1>
-    <p id="heroSubhead">Trade equity in Europe's top five leagues, hold Champions League runs as their own instrument, and back national teams like steady bonds — free to play, with a season-long ranked competition every entrant starts on equal footing.</p>
+    <div class="eyebrow" id="heroEyebrow">FREE FOOTBALL TRADING GAME</div>
+    <h1 class="display"><span id="heroLine1">Back your clubs.</span><br><span id="heroLine2">Beat your mates.</span><br><span class="line2" id="heroLine3" hidden></span></h1>
+    <p id="heroSubhead">Buy shares in clubs with 2,000 free coins. Prices move after every real match — win, and your clubs go up. Top the table with your mates in a private league.</p>
     <div class="hero-actions">
-      <a href="#explorer" class="btn-primary" id="heroBtn1">Start trading</a>
-      <a href="#classes" class="btn-ghost" id="heroBtn2">How it works</a>
+      <a href="#explorer" class="btn-primary" id="heroBtn1">Play free</a>
+      <a href="#" class="btn-ghost" id="heroBtn2" role="button">How it works</a>
     </div>
     <div class="hero-stats">
-      <div class="hstat"><div class="n mono" id="heroStat1N">—</div><div class="l" id="heroStat1L">Listed clubs & teams</div></div>
-      <div class="hstat"><div class="n mono" id="heroStat2N">—</div><div class="l" id="heroStat2L">Markets covered</div></div>
-      <div class="hstat"><div class="n mono" id="heroStat3N">2,000</div><div class="l" id="heroStat3L">Starting coins, everyone</div></div>
+      <div class="hstat"><div class="n mono" id="heroStat1N">2,000</div><div class="l" id="heroStat1L">Free coins to start</div></div>
+      <div class="hstat"><div class="n mono" id="heroStat2N">—</div><div class="l" id="heroStat2L">Clubs to back</div></div>
+      <div class="hstat"><div class="n mono" id="heroStat3N">Free</div><div class="l" id="heroStat3L">Leagues with your mates</div></div>
     </div>
   </div>
   <div class="hero-chart">
@@ -1899,8 +1899,8 @@ html{ scroll-padding-top:56px; }
 <section id="classes">
   <div class="sec-head">
     <div>
-      <div class="sec-eyebrow" id="secClassesEyebrow">ASSET CLASSES</div>
-      <div class="sec-title display" id="secClassesTitle">Two ways to hold the game</div>
+      <div class="sec-eyebrow" id="secClassesEyebrow">WHAT YOU CAN BACK</div>
+      <div class="sec-title display" id="secClassesTitle">Two ways to play</div>
     </div>
   </div>
   <div class="classes" id="classesGrid"></div>
@@ -2131,15 +2131,12 @@ html{ scroll-padding-top:56px; }
     <button class="modal-close" id="helpClose" aria-label="Close">✕</button>
     <h2 id="helpTitle">How PitchMarket works</h2>
     <div class="sub">A free football trading game: back the clubs you rate, and finish top of the leaderboard.</div>
-    <div class="help-grid">
-      <section class="help-item"><h3>Trade clubs</h3><p>Everyone starts with <b>2,000 Fan Coins</b>. Buy shares in clubs from the Market Explorer and sell whenever you like. Fan Coins are free and have no cash value.</p></section>
-      <section class="help-item"><h3>Prices follow real results</h3><p>After every real match, each club's price moves on the result and how big an upset it was. Trading on a club <b>pauses from kickoff</b> until its new price is set, and you can make one trade every few seconds.</p></section>
-      <section class="help-item"><h3>Climb the leaderboard</h3><p>Your score is your coins plus everything you hold at today's prices. Pick a display name by tapping your coin balance at the top.</p></section>
-      <section class="help-item"><h3>Daily Kickabout</h3><p>Four new football games every day at midnight UK time: <b>Scouted</b> (guess the player from clues), <b>Journeyman</b> (guess them from their career), <b>Link-Up</b> (connect two players through club or international teammates) and <b>Ball Knowledge</b> (a four-question quiz). Each win pays <b>5 Fan Coins</b>, up to 20 a day. League tables and weekly results count trading only. Kickabout and achievement coins still add to your total and the overall leaderboard.</p></section>
-      <section class="help-item"><h3>Spotlight and charts</h3><p>The Spotlight shows the week's biggest price movers; click any of them to see its chart. Every chart is drawn from real price history.</p></section>
-      <section class="help-item"><h3>Watchlist and alerts</h3><p>Star a club to follow it, see its last five results and set a price you want to hear about.</p></section>
-      <section class="help-item"><h3>Make it yours</h3><p>The palette button at the top switches between 13 looks, from Normal and Dark to Retro and Chalk tactics. Your choice is remembered.</p></section>
+    <div class="help-grid" style="grid-template-columns:1fr;">
+      <section class="help-item"><h3>1. Buy clubs you rate</h3><p>Everyone starts with <b>2,000 Fan Coins</b>. They are free and have no cash value.</p></section>
+      <section class="help-item"><h3>2. Prices move after real matches</h3><p>Win and your clubs go up; lose and they drop.</p></section>
+      <section class="help-item"><h3>3. Beat your mates</h3><p>Make a free league, share the link, and top the weekly table.</p></section>
     </div>
+    <p class="help-more" style="font-size:13px; color:var(--steel); line-height:1.5; margin:0 0 18px;"><b>More to explore:</b> the daily Kickabout games, the Spotlight of the week's biggest movers, a watchlist with price alerts, 13 themes, and Practice mode to try it with no risk.</p>
     <div class="help-foot">
       <label class="help-toggle"><input type="checkbox" id="helpShowAgain" checked> Show this every time I open PitchMarket</label>
       <span class="help-btns">
@@ -2686,12 +2683,12 @@ let leagues = {
 // ============================================================
 let siteContent = {
   hero: {
-    eyebrow:'FREE TO PLAY · SEASON-LONG COMPETITION',
-    line1:'Every club', line2:'has a price.', line3:'Trade the table.',
-    subhead:"Trade equity in Europe's top five leagues, hold Champions League runs as their own instrument, and back national teams like steady bonds — free to play, with a season-long ranked competition every entrant starts on equal footing.",
-    stat1_n:'—', stat1_l:'Listed clubs & teams',
-    stat2_n:'—', stat2_l:'Markets covered',
-    stat3_n:'2,000', stat3_l:'Starting coins, everyone',
+    eyebrow:'FREE FOOTBALL TRADING GAME',
+    line1:'Back your clubs.', line2:'Beat your mates.', line3:'',
+    subhead:"Buy shares in clubs with 2,000 free coins. Prices move after every real match — win, and your clubs go up. Top the table with your mates in a private league.",
+    stat1_n:'2,000', stat1_l:'Free coins to start',
+    stat2_n:'—', stat2_l:'Clubs to back',
+    stat3_n:'Free', stat3_l:'Leagues with your mates',
   },
   ad_top: { tag:'Sponsored', copy:'', cta_text:'', cta_url:'#' },
   ad_native: { tag:'Sponsored', copy:'', cta_text:'', cta_url:'#' },
@@ -2721,20 +2718,19 @@ let siteContent = {
   // portal link and a Payment Link per price.
   payments: { mode:'test', portal_url:'', links:{} },
   classes:[
-    { icon:'EQ', title:'Club equities', desc:'Ordinary shares in a football club. Price moves with results, transfers, managerial news and European qualification. High liquidity, high volatility, no maturity date.', stat1_n:'—', stat1_l:'Avg. latest move', stat2_n:'—', stat2_l:'League clubs listed' },
-    { icon:'NT', title:'National team bonds', desc:'Fixed-tenor instruments that mature at the end of each major tournament. Low volatility, steady coupon-like appreciation as a squad advances through the knockout rounds.', stat1_n:'Soon', stat1_l:'Opening date', stat2_n:'Senior', stat2_l:"Men's national teams" },
-    { icon:'CL', title:'Continental campaigns', desc:"A club's Champions League run trades as its own instrument, separate from its domestic price. Event-driven — each knockout leg can move it sharply either way.", stat1_n:'—', stat1_l:'Avg. latest move', stat2_n:'—', stat2_l:'Clubs still in' },
+    { icon:'EQ', title:'Club shares', desc:'Buy a share in a club you rate. Its price moves after every real match, so a win can lift it and a defeat can drop it. Sell whenever you like.', stat1_n:'—', stat1_l:'Average price move', stat2_n:'—', stat2_l:'Clubs to back' },
+    { icon:'CL', title:'Champions League runs', desc:"Back a club's run in the Champions League. It has its own price, separate from the league one, and it can jump or drop after each knockout round.", stat1_n:'—', stat1_l:'Average price move', stat2_n:'—', stat2_l:'Clubs still in' },
   ],
   brand:{
     mark:'P', name_1:'Pitch', name_2:'Market',
     nav_markets:'Markets', nav_spotlight:'Spotlight', nav_portfolio:'Portfolio',
     nav_watchlist:'Watchlist', nav_leaderboard:'Leaderboard', nav_pro:'Go Pro',
-    hero_btn_1:'Start trading', hero_btn_2:'How it works',
+    hero_btn_1:'Play free', hero_btn_2:'How it works',
   },
   sections:{
     markets_eyebrow:'MARKET INDICES', markets_title:'Composites, by competition',
     markets_desc:'Every top-flight European league, the major American leagues, and a blended index for the international game.',
-    classes_eyebrow:'ASSET CLASSES', classes_title:'Two ways to hold the game',
+    classes_eyebrow:'WHAT YOU CAN BACK', classes_title:'Two ways to play',
     portfolio_eyebrow:'YOUR POSITIONS', portfolio_title:'Portfolio',
     portfolio_desc:'Everything you currently hold, valued at live market prices.',
     watchlist_eyebrow:'TRACKED TEAMS', watchlist_title:'Watchlist',
@@ -2903,12 +2899,11 @@ function renderLiveStats(){
   const avgMove = (ts)=> ts.length ? '±'+(ts.reduce((a,t)=> a + Math.abs(Number(t.chg) || 0), 0) / ts.length).toFixed(1)+'%' : '—';
   const num = (n)=> live ? Number(n).toLocaleString('en-GB') : '—';
   const set = (sel, val)=>{ document.querySelectorAll(sel).forEach(el=>{ el.textContent = val; }); };
-  set('#heroStat1N', num(open().length));
-  set('#heroStat2N', num(Object.keys(leagues).filter(k=> open([k]).length).length));
+  set('#heroStat2N', num(open().length));
   const clubs = open(LIVE_LEAGUE_KEYS), ucl = open(['championsleague']);
-  set('[data-live="EQ1"]', live ? avgMove(clubs) : '—');      set('[data-live-l="EQ1"]', 'Avg. latest move');
-  set('[data-live="EQ2"]', num(clubs.length));                 set('[data-live-l="EQ2"]', 'League clubs listed');
-  set('[data-live="CL1"]', live ? avgMove(ucl) : '—');        set('[data-live-l="CL1"]', 'Avg. latest move');
+  set('[data-live="EQ1"]', live ? avgMove(clubs) : '—');      set('[data-live-l="EQ1"]', 'Average price move');
+  set('[data-live="EQ2"]', num(clubs.length));                 set('[data-live-l="EQ2"]', 'Clubs to back');
+  set('[data-live="CL1"]', live ? avgMove(ucl) : '—');        set('[data-live-l="CL1"]', 'Average price move');
   set('[data-live="CL2"]', num(ucl.length));                   set('[data-live-l="CL2"]', 'Clubs still in');
 }
 function renderSiteContent(){
@@ -2917,7 +2912,8 @@ function renderSiteContent(){
   document.getElementById('heroEyebrow').textContent = c.hero.eyebrow;
   document.getElementById('heroLine1').textContent = c.hero.line1;
   document.getElementById('heroLine2').textContent = c.hero.line2;
-  document.getElementById('heroLine3').textContent = c.hero.line3;
+  document.getElementById('heroLine3').textContent = c.hero.line3 || '';
+  document.getElementById('heroLine3').hidden = !String(c.hero.line3 || '').trim();
   document.getElementById('heroSubhead').textContent = c.hero.subhead;
   document.getElementById('heroStat1N').textContent = c.hero.stat1_n;
   document.getElementById('heroStat1L').textContent = c.hero.stat1_l;
@@ -5505,6 +5501,7 @@ function closeHelp(){
   if(nameAfterHelp){ nameAfterHelp = false; openNameModal(); }
 }
 document.getElementById('helpBtn').addEventListener('click', openHelp);
+document.getElementById('heroBtn2').addEventListener('click', (e)=>{ e.preventDefault(); openHelp(); });
 document.getElementById('helpClose').addEventListener('click', closeHelp);
 document.getElementById('helpDone').addEventListener('click', closeHelp);
 document.getElementById('helpOverlay').addEventListener('click', (e)=>{ if(e.target.id === 'helpOverlay') closeHelp(); });
