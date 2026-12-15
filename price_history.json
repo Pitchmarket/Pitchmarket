@@ -35572,5 +35572,27 @@
   "label": "v CF Estrela da Amadora 3-2",
   "result": "W",
   "changed_at": "2026-12-13T20:30:00+00:00"
+ },
+ {
+  "id": "6f8915d6-0fda-4197-bab4-b0622c417c40",
+  "team_id": "05774c02-55a5-488e-b556-bfe33942487f",
+  "price": 84.06,
+  "delta_pct": -2.8,
+  "source": "match",
+  "match_event_id": "85ae8d75-b6e5-4c4e-bf0e-d1f4730cd915",
+  "label": "@ Sport Lisboa e Benfica 2-3",
+  "result": "L",
+  "changed_at": "2026-12-14T20:15:00+00:00"
+ },
+ {
+  "id": "a89ffd7e-81af-463b-a7b8-22a31fd4e394",
+  "team_id": "6eb45e80-f2e9-4337-a57d-84b07865d0fc",
+  "price": 199.78,
+  "delta_pct": 2.1,
+  "source": "match",
+  "match_event_id": "85ae8d75-b6e5-4c4e-bf0e-d1f4730cd915",
+  "label": "v Sporting Clube de Braga 3-2",
+  "result": "W",
+  "changed_at": "2026-12-14T20:15:00+00:00"
  }
 ]
