@@ -35574,6 +35574,72 @@
   "changed_at": "2026-12-13T20:30:00+00:00"
  },
  {
+  "id": "b9d144b9-c89e-4fdf-9fd8-d431d225a4d9",
+  "team_id": "6e94f820-0cda-4554-bc93-1bca8d1a8a80",
+  "price": 181.83,
+  "delta_pct": 3.5,
+  "source": "match",
+  "match_event_id": "9e61c5ba-35db-4d52-82f1-3f22107f1bca",
+  "label": "v Genoa CFC 3-0",
+  "result": "W",
+  "changed_at": "2026-12-14T17:30:00+00:00"
+ },
+ {
+  "id": "eb25b672-8c4b-40c4-898c-622cebfa6168",
+  "team_id": "d53f0830-06f4-4099-9142-fda1ea5c7d84",
+  "price": 106.32,
+  "delta_pct": -2.5,
+  "source": "match",
+  "match_event_id": "9e61c5ba-35db-4d52-82f1-3f22107f1bca",
+  "label": "@ Atalanta BC 0-3",
+  "result": "L",
+  "changed_at": "2026-12-14T17:30:00+00:00"
+ },
+ {
+  "id": "2b67f801-6a77-46cb-9b0f-22942a44eea5",
+  "team_id": "9b662444-2f4d-43a6-bdc3-5181761ae05e",
+  "price": 86.81,
+  "delta_pct": -0.8,
+  "source": "match",
+  "match_event_id": "c1bb8051-e1f3-4343-b5d0-7d9adc960a3d",
+  "label": "v RC Celta de Vigo 1-1",
+  "result": "D",
+  "changed_at": "2026-12-14T20:00:00+00:00"
+ },
+ {
+  "id": "b264c8de-8fa7-4116-a645-fb7112a41ff2",
+  "team_id": "8d7ced63-17b1-4d7d-9e12-00169fdde883",
+  "price": 108.22,
+  "delta_pct": 7.5,
+  "source": "match",
+  "match_event_id": "62c0433d-cd62-45a6-b6cc-f5ba82dba208",
+  "label": "v Tottenham Hotspur FC 2-0",
+  "result": "W",
+  "changed_at": "2026-12-14T20:00:00+00:00"
+ },
+ {
+  "id": "ded0d07b-85d0-41da-af3f-52feb588b32e",
+  "team_id": "037156cb-8ee8-4982-bdeb-945c624173b7",
+  "price": 130.45,
+  "delta_pct": 1.2,
+  "source": "match",
+  "match_event_id": "c1bb8051-e1f3-4343-b5d0-7d9adc960a3d",
+  "label": "@ RCD Espanyol de Barcelona 1-1",
+  "result": "D",
+  "changed_at": "2026-12-14T20:00:00+00:00"
+ },
+ {
+  "id": "efdf2a40-9bfc-42d2-b60e-fcebe8f87ee8",
+  "team_id": "f9c19fa8-69af-4b5d-9b25-35aae2ec006e",
+  "price": 230.95,
+  "delta_pct": -6,
+  "source": "match",
+  "match_event_id": "62c0433d-cd62-45a6-b6cc-f5ba82dba208",
+  "label": "@ Hull City AFC 0-2",
+  "result": "L",
+  "changed_at": "2026-12-14T20:00:00+00:00"
+ },
+ {
   "id": "6f8915d6-0fda-4197-bab4-b0622c417c40",
   "team_id": "05774c02-55a5-488e-b556-bfe33942487f",
   "price": 84.06,
