@@ -2,6 +2,8 @@
 // Supabase calls stubbed. Usage: const { page, errors, calls, browser } = await openPage(url, { routes, session, viewport, storage })
 // storage: localStorage items set before the page's own scripts run.
 // setup: async (page, context) => {} run before the page is opened (e.g. extra routes).
+// contextOptions: extra Playwright newContext options (e.g. { hasTouch: true, isMobile: true } or
+// { reducedMotion: 'reduce' }), merged over the viewport and timezone.
 // turnstile: 'solve' (default), 'pending' (the bot check never finishes), 'error' (it reports an
 // error, e.g. a wrong hostname) or 'fail' (its script won't load).
 // A route handler may return withStatus(code, body) to reply with another HTTP status.
@@ -64,10 +66,10 @@ export function makeSession(s) {
   };
 }
 
-export async function openPage(url, { routes = {}, session = null, viewport = { width: 1280, height: 900 }, storage = {}, timezoneId, setup, turnstile = 'solve' } = {}) {
+export async function openPage(url, { routes = {}, session = null, viewport = { width: 1280, height: 900 }, storage = {}, timezoneId, setup, turnstile = 'solve', contextOptions = {} } = {}) {
   const { chromium } = await loadPlaywright();
   const browser = await chromium.launch();
-  const context = await browser.newContext(timezoneId ? { viewport, timezoneId } : { viewport });
+  const context = await browser.newContext({ ...(timezoneId ? { viewport, timezoneId } : { viewport }), ...contextOptions });
   const page = await context.newPage();
   const errors = [];
   const calls = [];

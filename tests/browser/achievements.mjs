@@ -280,8 +280,13 @@ await run('check fails', { session: USER, routes: routes([], {
     'rpc/cash_out_bet': 110, 'rpc/check_my_achievements': EARNED,
   }) }, async (page) => {
     await page.waitForSelector('#betsBody .bet-cashout[data-bet="7"]', { timeout: 8000 });
-    page.once('dialog', (d) => d.accept());
-    await page.click('#betsBody .bet-cashout[data-bet="7"]');
+    // Cash out is held to confirm (0.8 s).
+    await page.locator('#betsBody .bet-cashout[data-bet="7"]').scrollIntoViewIfNeeded();
+    const box = await page.locator('#betsBody .bet-cashout[data-bet="7"]').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(900);
+    await page.mouse.up();
     await page.waitForFunction(() => /Cashed out/.test(document.getElementById('betsMsg').textContent), null, { timeout: 8000 });
     await popIs(page, '🏅 Called it! +35 coins');
     assert.equal(n(log, 'check_my_achievements'), 1);
@@ -408,23 +413,23 @@ await run('signed out, sql missing', { routes: routes([], { achievements: NO_TAB
   });
 }
 
-// 13. A tab clicked while the section says "Loading…" shows as selected at
-//     once, and its content shows when the reply comes.
+// 13. A tab clicked while the section shows its loading skeleton shows as
+//     selected at once, and its content shows when the reply comes.
 {
   let release;
   const gate = new Promise((r) => { release = r; });
   await run('tab while loading', { session: USER, routes: routes([], { 'rpc/my_achievements': async () => { await gate; return achievements(); } }) }, async (page) => {
     await shown(page, '#navAchievements');
     await page.click('#navAchievements');
-    await page.waitForFunction(() => /Loading your achievements/.test(document.getElementById('achPanel').textContent), null, { timeout: 8000 });
+    await page.waitForSelector('#achPanel .pm-skel', { state: 'attached', timeout: 8000 });
     await tab(page, 'badges');
     assert.ok(await page.$eval('#achTabs [data-tab="badges"]', (b) => b.classList.contains('active')), 'badges looks selected');
     assert.equal(await page.getAttribute('#achTabs [data-tab="weekly"]', 'aria-selected'), 'false', 'weekly no longer selected');
     assert.equal(await page.$eval('#achTabs [data-tab="weekly"]', (b) => b.classList.contains('active')), false);
-    assert.match(await flat(page, '#achPanel'), /Loading your achievements/, 'still loading');
+    assert.ok(await page.$$eval('#achPanel .pm-skel', (s) => s.length) > 0, 'still loading');
     release();
     await page.waitForSelector('#achPanel .ach-badge', { timeout: 8000 });
-    assert.doesNotMatch(await flat(page, '#achPanel'), /Loading your achievements/, 'the badges tab once loaded');
+    assert.equal(await page.$$eval('#achPanel .pm-skel', (s) => s.length), 0, 'the badges tab once loaded');
   });
 }
 

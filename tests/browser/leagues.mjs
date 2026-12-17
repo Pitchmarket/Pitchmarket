@@ -65,6 +65,20 @@ async function until(fn, what, ms = 8000) {
   throw new Error('timed out waiting for ' + what);
 }
 const msgIs = (page, id, re) => page.waitForFunction(([id, src]) => new RegExp(src).test(document.getElementById(id)?.textContent || ''), [id, re.source], { timeout: 8000 });
+// Risky actions are held to confirm: presses for ms, returns the note under
+// the button (read mid-hold), and lets go.
+async function hold(page, sel, ms) {
+  const el = page.locator(sel);
+  await el.scrollIntoViewIfNeeded();
+  const b = await el.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(Math.min(ms, 300));
+  const note = await page.$eval(sel, (el) => el.nextElementSibling?.textContent || '');
+  await page.waitForTimeout(ms - Math.min(ms, 300));
+  await page.mouse.up();
+  return note;
+}
 async function openLeagues(page) {
   await page.click('#lbTabLeagues');
   assert.ok(await page.isVisible('#lgPanel'), 'leagues panel shown');
@@ -172,17 +186,16 @@ await run('signed out', {}, async (page) => {
     assert.ok(await page.isVisible('#lgNewCode'));
     assert.equal(await page.locator('.lg-kick').count(), 2, 'kick on the two other members');
     assert.equal(await page.locator('.lg-kick[data-member="11"]').count(), 0);
-    // Kick asks first; dismissing does nothing
-    const asked = new Promise((res) => page.once('dialog', (d) => { res(d.message()); d.dismiss(); }));
-    await page.click('.lg-kick[data-member="13"]');
-    assert.equal(await asked, "Remove Sam from Sunday <i>League</i>? They'll need a new code to rejoin.");
-    assert.equal(count(log, 'kick_member'), 0, 'dismissed: no kick');
+    // Kick is held to confirm; letting go early does nothing
+    const asked = await hold(page, '.lg-kick[data-member="13"]', 500);
+    assert.equal(asked, "Remove Sam? They'll need a new code to rejoin.");
+    await page.waitForTimeout(700);
+    assert.equal(count(log, 'kick_member'), 0, 'let go early: no kick');
     const before = count(log, 'league_detail');
-    page.once('dialog', (d) => d.accept());
-    await page.click('.lg-kick[data-member="13"]');
+    await hold(page, '.lg-kick[data-member="13"]', 1100);
     await msgIs(page, 'lgMembersMsg', /^Removed Sam\. The invite code has changed\.$/);
     await until(() => count(log, 'league_detail') > before, 'view re-fetched after kick');
-    assert.equal(count(log, 'kick_member'), 1, 'only the accepted kick was sent');
+    assert.equal(count(log, 'kick_member'), 1, 'only the full hold was sent');
     assert.deepEqual(log.find((c) => c.name === 'kick_member').body, { p_league: 1, p_member: 13 });
     await page.waitForSelector('#lgMembersMsg.ok', { timeout: 8000 });   // kept after the re-fetch
     // Branding picker for an Ultimate owner
@@ -234,24 +247,22 @@ await run('signed out', {}, async (page) => {
     // Back: the list shows the new name.
     await page.click('#lgBack');
     await page.waitForFunction(() => /Five-a-side/.test(document.querySelector('.lg-item[data-league="1"]')?.textContent || ''), null, { timeout: 8000 });
-    // Delete: dismiss does nothing; accept deletes and returns to the list.
+    // Delete: letting go early does nothing; a full hold deletes and returns to the list.
     await page.click('.lg-item[data-league="1"]');
     await page.waitForSelector('#lgDelete', { timeout: 8000 });
-    const q1 = new Promise((res) => page.once('dialog', (d) => { res(d.message()); d.dismiss(); }));
-    await page.click('#lgDelete');
-    assert.equal(await q1, "Delete Five-a-side for everyone? This can't be undone.");
-    const q2 = new Promise((res) => page.once('dialog', (d) => { res(d.message()); d.accept(); }));
-    await page.click('#lgDelete');
-    await q2;
+    assert.equal(await hold(page, '#lgDelete', 800), "Delete Five-a-side for everyone? This can't be undone.");
+    await page.waitForTimeout(900);
+    assert.equal(count(log, 'delete_league'), 0, 'let go early: no delete');
+    await hold(page, '#lgDelete', 1600);
     await msgIs(page, 'lgListMsg', /^Deleted Five-a-side\.$/);
-    assert.equal(count(log, 'delete_league'), 1, 'only the accepted delete was sent');
+    assert.equal(count(log, 'delete_league'), 1, 'only the full hold was sent');
     assert.deepEqual(log.find((c) => c.name === 'delete_league').body, { p_league: 1 });
     assert.ok(await page.isVisible('#lgList'), 'back on the list');
     assert.ok(!(await page.isVisible('#lgView')), 'view closed');
   });
 }
 
-// 4c. A member leaves: confirm, leave_league, back to the list.
+// 4c. A member leaves: hold to confirm, leave_league, back to the list.
 {
   const log = [];
   await run('member leaves', { session: USER, routes: routes('free', log, {
@@ -260,9 +271,7 @@ await run('signed out', {}, async (page) => {
   }) }, async (page) => {
     await openLeagues(page);
     await openLeague(page, 2);
-    const q = new Promise((res) => page.once('dialog', (d) => { res(d.message()); d.accept(); }));
-    await page.click('#lgLeave');
-    assert.equal(await q, 'Leave Office?');
+    assert.equal(await hold(page, '#lgLeave', 1100), 'Leave Office?');
     await msgIs(page, 'lgListMsg', /^You left Office\.$/);
     assert.deepEqual(log.find((c) => c.name === 'leave_league').body, { p_league: 2 });
     assert.ok(await page.isVisible('#lgList'), 'back on the list');

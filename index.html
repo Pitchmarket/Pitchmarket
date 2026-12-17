@@ -315,6 +315,45 @@ button.mc-item:focus-visible{ outline:2px solid var(--accent); outline-offset:-2
 .ka-list li{ padding:9px 12px; cursor:pointer; display:flex; justify-content:space-between; gap:12px; font-size:14px; }
 .ka-list li span{ color:var(--steel-dim); font-size:12px; white-space:nowrap; }
 .ka-list li[aria-selected="true"], .ka-list li:hover{ background:var(--panel2); }
+/* Club search in the Market header: a 40px magnifier that widens into a box
+   (up to 320px; on phones its own full-width line under the title). The ✕
+   sits over the box's right end, so nothing pokes out while it's narrow. */
+#explorer .sec-head > div:first-child{ flex:1 1 0; min-width:0; }
+.club-search{ position:relative; display:flex; align-items:center; flex:0 0 40px; max-width:100%; height:40px; margin-left:auto;
+  background:var(--panel); border:1px solid var(--border); border-radius:var(--r-sm); }
+.club-search.open{ flex-basis:320px; }
+.club-search.open:focus-within{ border-color:var(--accent); }
+.cs-btn{ flex:0 0 38px; height:38px; display:grid; place-items:center; padding:0; background:none; border:none; border-radius:inherit; color:var(--steel); cursor:pointer; }
+.cs-btn:hover:not(:disabled){ color:var(--chalk); }
+.cs-btn:disabled{ opacity:.45; cursor:default; }
+.club-search input{ flex:1 1 auto; width:0; min-width:0; height:100%; padding:0; background:none; border:none; color:var(--chalk); font-family:inherit; font-size:14px; opacity:0; visibility:hidden; }
+.club-search input:focus{ outline:none; }
+.club-search input::-webkit-search-cancel-button{ -webkit-appearance:none; appearance:none; }
+.cs-close{ position:absolute; right:3px; top:50%; width:32px; height:32px; margin-top:-16px; padding:0; background:none; border:none; border-radius:var(--r-sm); color:var(--steel); font-size:14px; cursor:pointer; opacity:0; visibility:hidden; }
+.cs-close:hover{ color:var(--chalk); }
+.club-search.open input, .club-search.open .cs-close{ opacity:1; visibility:visible; }
+.club-search.open input{ padding-right:34px; }   /* room for the ✕ */
+.cs-list{ position:absolute; z-index:30; top:calc(100% + 6px); left:-1px; right:-1px; list-style:none; background:linear-gradient(var(--panel), var(--panel)), var(--bg);   /* solid even where --panel is see-through */
+  border:1px solid var(--border); border-radius:var(--r-md); box-shadow:0 12px 28px rgba(0,0,0,.35); max-height:360px; overflow-y:auto; text-align:left; }
+.cs-list li{ display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name price" "league price"; column-gap:12px; align-items:center; padding:8px 12px; cursor:pointer; font-size:14px; color:var(--chalk); }
+.cs-list li[aria-selected="true"], .cs-list li[role="option"]:hover{ background:var(--panel2); }
+.cs-list .cs-name{ grid-area:name; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cs-list .cs-league{ grid-area:league; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--steel-dim); font-size:12px; }
+.cs-list .cs-price{ grid-area:price; font-family:var(--font-mono); font-size:13px; color:var(--steel); white-space:nowrap; }
+.cs-list li.cs-empty{ display:block; cursor:default; color:var(--steel); }
+@media (max-width:640px){
+  .club-search.open{ flex-basis:100%; }
+  /* The title keeps the whole line until the box has shrunk back (csCollapse). */
+  #explorer .sec-head.cs-open > div:first-child{ flex-basis:100%; }
+  .club-search input{ font-size:16px; }   /* no zoom-in on iPhone */
+}
+/* A club chosen from the search: briefly outlined and tinted. */
+.mx-table tbody tr.pm-flash{ outline:2px solid var(--gilt); outline-offset:-2px; }
+.mx-table tbody tr.pm-flash > td{ background:color-mix(in srgb, var(--gilt) 14%, transparent); }
+@media (max-width:640px){
+  .mx-table tbody tr.pm-flash{ background:color-mix(in srgb, var(--gilt) 14%, var(--panel)); }
+  .mx-table tbody tr.pm-flash > td{ background:none; }
+}
 .ka-left{ font-family:var(--font-mono); font-size:13px; color:var(--steel); }
 .ka-board{ overflow-x:auto; }
 .ka-grid{ width:100%; border-collapse:separate; border-spacing:4px; min-width:560px; }
@@ -399,7 +438,6 @@ button.mc-item:focus-visible{ outline:2px solid var(--accent); outline-offset:-2
 .help-foot{ display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
 .help-btns{ display:flex; gap:10px; flex-wrap:wrap; }
 .help-toggle{ display:flex; align-items:center; gap:8px; font-size:13px; color:var(--steel); cursor:pointer; }
-.help-toggle input{ width:16px; height:16px; accent-color:var(--accent); }
 .ka-signin{ background:var(--accent-fill); color:var(--on-accent); border:none; border-radius:var(--r-sm); padding:10px 18px; font-weight:700; font-size:13.5px; cursor:pointer; }
 
 /* Clue colours per skin: always a green and a yellow, in each skin's own shade. */
@@ -511,7 +549,7 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 
 /* ===== Achievements: challenges, badges, milestones ===== */
 .ach-list{ list-style:none; display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; }
-.ach-item, .ach-ms{ background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:16px 18px; box-shadow:var(--shadow); min-width:0; display:flex; flex-direction:column; gap:8px; }
+.ach-item, .ach-ms, .ach-skel-item{ background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:16px 18px; box-shadow:var(--shadow); min-width:0; display:flex; flex-direction:column; gap:8px; }
 .ach-item.done{ border-color:color-mix(in srgb, var(--surge) 45%, var(--border)); }
 .ach-top{ display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
 .ach-title{ font-weight:700; font-size:15px; min-width:0; overflow-wrap:anywhere; }
@@ -560,7 +598,7 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .lg-card{ background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:18px 20px; box-shadow:var(--shadow); min-width:0; }
 .lg-h{ font-family:var(--font-mono); font-size:10.5px; font-weight:500; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.06em; margin-bottom:12px; }
 .lg-list{ list-style:none; display:flex; flex-direction:column; gap:8px; }
-.lg-item{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:12px 14px; color:var(--chalk); font:inherit; cursor:pointer; transition:border-color .15s; }
+.lg-item, .lg-skel-item{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:12px 14px; color:var(--chalk); font:inherit; cursor:pointer; transition:border-color .15s; }
 .lg-item:hover{ border-color:var(--steel-dim); }
 .lg-item:focus-visible, .lg-back:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 .lg-item-main{ flex:1; min-width:0; }
@@ -731,12 +769,24 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .email-settings .sub{ margin-bottom:10px; }
 .em-toggle{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--border-soft); font-size:14px; color:var(--chalk); cursor:pointer; }
 .em-toggle small{ display:block; font-size:12px; color:var(--steel); }
-.em-toggle input{ appearance:none; -webkit-appearance:none; margin:0; flex-shrink:0; width:40px; height:22px; border-radius:999px; background:var(--bg); border:1px solid var(--steel-dim); position:relative; cursor:pointer; transition:background .15s; }
-.em-toggle input::after{ content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--steel); transition:transform .15s; }
-.em-toggle input:checked{ background:var(--accent-fill); border-color:transparent; }
-.em-toggle input:checked::after{ transform:translateX(18px); background:var(--on-accent); }
-.em-toggle input:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
-.em-toggle input:disabled{ opacity:.6; }
+/* Shared on/off switch: <label class="pm-switch"><span>text</span><input type="checkbox"><span class="pm-knob-track"><span class="pm-knob"></span></span></label>.
+   The real checkbox sits invisibly over the track, so it takes the click, the keyboard and the focus. */
+.pm-switch{ position:relative; }
+.pm-switch input{ position:absolute; right:0; top:50%; width:40px; height:22px; margin:-11px 0 0; opacity:0; cursor:pointer; z-index:1; }
+.pm-knob-track{ flex-shrink:0; width:40px; height:22px; border-radius:999px; background:var(--bg); border:1px solid var(--steel-dim); position:relative; box-sizing:border-box; }
+.pm-knob{ position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--steel); }
+.pm-switch input:checked + .pm-knob-track{ background:var(--accent-fill); border-color:transparent; }
+.pm-switch input:checked + .pm-knob-track .pm-knob{ transform:translateX(18px); background:var(--on-accent); }
+.pm-switch input:focus-visible + .pm-knob-track{ outline:2px solid var(--accent); outline-offset:2px; }
+.pm-switch input:disabled + .pm-knob-track{ opacity:.6; }
+.pm-switch input:disabled{ cursor:default; }
+/* Squash: the knob stretches wide as it travels, then settles round. */
+@media (prefers-reduced-motion: no-preference){
+  .pm-knob.pm-squash{ animation:pm-squash-off .35s cubic-bezier(.3,.7,.3,1); }
+  .pm-switch input:checked + .pm-knob-track .pm-knob.pm-squash{ animation-name:pm-squash-on; }
+}
+@keyframes pm-squash-on{ from{ transform:translateX(0); } 40%{ transform:translateX(11px) scaleX(1.35) scaleY(.85); } to{ transform:translateX(18px); } }
+@keyframes pm-squash-off{ from{ transform:translateX(18px); } 40%{ transform:translateX(7px) scaleX(1.35) scaleY(.85); } to{ transform:translateX(0); } }
 .email-settings .m-msg{ margin:8px 0 0; }
 .trade-summary{ background:var(--panel2); border:1px solid var(--border-soft); border-radius:var(--r-md); padding:14px; margin-bottom:16px; }
 .trade-summary .tr-name{ font-weight:600; font-size:15px; margin-bottom:2px; }
@@ -861,8 +911,8 @@ body.pv-lock{ overflow:hidden; }
 .notif-bell:hover{ color:var(--chalk); border-color:var(--steel-dim); }
 .notif-bell.has-unread{ color:var(--gilt); border-color:var(--gilt); }
 .notif-badge{ position:absolute; top:-6px; right:-6px; background:var(--drop); color:#fff; font-family:var(--font-mono); font-size:9.5px; font-weight:700; min-width:16px; height:16px; border-radius:var(--r-lg); display:flex; align-items:center; justify-content:center; padding:0 4px; }
-.notif-panel{ display:none; position:absolute; top:calc(100% + 8px); right:0; width:330px; max-height:400px; overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); z-index:120; box-shadow:0 12px 32px rgba(0,0,0,0.5); }
-.notif-panel.open{ display:block; }
+.notif-panel{ visibility:hidden; opacity:0; transform:scale(.95); pointer-events:none; position:absolute; top:calc(100% + 8px); right:0; width:330px; max-height:400px; overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); z-index:120; box-shadow:0 12px 32px rgba(0,0,0,0.5); }
+.notif-panel.open{ visibility:visible; opacity:1; transform:none; pointer-events:auto; }
 .notif-head{ display:flex; justify-content:space-between; align-items:center; padding:12px 14px; border-bottom:1px solid var(--border-soft); font-size:12px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.05em; font-family:var(--font-mono); position:sticky; top:0; background:var(--panel); }
 .notif-head button{ background:none; border:none; color:var(--steel); font-size:11px; cursor:pointer; font-family:var(--font-mono); text-transform:none; letter-spacing:0; }
 .notif-head button:hover{ color:var(--chalk); }
@@ -988,7 +1038,8 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
   .mx-table .buy-btn:not(.paused){ display:none; }
   .mx-table .buy-btn.paused{ padding:3px 6px; font-size:10px; }
   .mx-table .star-btn{ min-width:40px; min-height:40px; font-size:17px; }
-  .mx-table tr.sk-row{ grid-template-areas:"name spark price act"; }
+  .mx-table .sk-btn{ width:24px; height:24px; margin:8px; }
+  .mx-table .sk-spark{ width:56px !important; height:24px; }
 
   /* Portfolio: one card per holding. */
   .pf-table tbody tr{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); grid-template-areas:"name name value" "name name pnl" "shares cost now" "sell sell sell";
@@ -1073,8 +1124,8 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
 .theme-wrap{ position:relative; }
 .theme-btn{ display:flex; align-items:center; gap:7px; background:none; border:1px solid var(--border); color:var(--steel); border-radius:var(--r-md); padding:7px 10px; cursor:pointer; font-family:var(--font-body); font-size:12.5px; font-weight:600; }
 .theme-btn:hover{ color:var(--chalk); border-color:var(--steel-dim); }
-.theme-menu{ display:none; position:absolute; top:calc(100% + 8px); right:0; width:230px; max-height:min(640px, calc(100dvh - 140px)); overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:6px; z-index:130; box-shadow:0 12px 32px rgba(0,0,0,0.35); }
-.theme-menu.open{ display:block; }
+.theme-menu{ visibility:hidden; opacity:0; transform:scale(.95); pointer-events:none; position:absolute; top:calc(100% + 8px); right:0; width:230px; max-height:min(640px, calc(100dvh - 140px)); overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:6px; z-index:130; box-shadow:0 12px 32px rgba(0,0,0,0.35); }
+.theme-menu.open{ visibility:visible; opacity:1; transform:none; pointer-events:auto; }
 .theme-opt{ display:flex; align-items:center; gap:10px; width:100%; background:none; border:none; color:var(--chalk); font-family:var(--font-body); font-size:13px; text-align:left; padding:8px 10px; border-radius:var(--r-sm); cursor:pointer; }
 .theme-opt:hover{ background:var(--panel2); }
 .theme-opt[aria-checked="true"]{ background:var(--panel2); font-weight:600; }
@@ -1678,6 +1729,53 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
 [data-theme="terrace"] .disclaimer-bar{ background:#1F2124; border-top:none; position:relative; }
 [data-theme="terrace"] .disclaimer-bar::before{ content:""; position:absolute; left:0; right:0; top:0; height:4px; background:var(--scarf); }
 
+/* ===== Tap pill glide =====
+   Each row of tabs has one .pm-pill (pillInit) that draws the active
+   marker and glides to the tapped tab. pillMove puts it on the active tab
+   with translate() and gives it the tab's size in --pw / --ph; the rules
+   below draw each theme's own marker from that (the underline, FIFA and
+   Retro's filled block, the trade box's coloured box, the bottom menu's top
+   bar), and the active tab stops drawing it. The tabs sit above the pill. */
+.pm-pill-row{ position:relative; }
+.pm-pill-row > :not(.pm-pill){ position:relative; z-index:1; }
+.pm-pill{
+  position:absolute; left:0; top:0; z-index:0; pointer-events:none; box-sizing:border-box; transform-origin:0 0; opacity:0;
+  width:var(--pw, 0px); height:2px; margin-top:calc(var(--ph, 0px) - 2px); background:var(--gilt);
+}
+html .pm-pill-row > .tab-btn.active.active, html .pm-pill-row > .ka-tab.active.active{ border-bottom-color:transparent; background:none; }
+[data-theme="stickers"] .tabs > .pm-pill, [data-theme="terrace"] .tabs > .pm-pill{ background:var(--accent); }
+[data-theme="fifa"] .tabs > .pm-pill, [data-theme="retro"] .tabs > .pm-pill{ height:var(--ph, 0px); margin-top:0; background:var(--accent); }
+/* Trade box: Buy, Sell and Trade with levels (and Under / Over) in their own colours, from the row's data-tone. */
+.trade-tabs > .pm-pill, .bet-dirs > .pm-pill{ height:var(--ph, 0px); margin-top:0; border:1px solid var(--border); border-radius:var(--r-sm); background:none; }
+[data-tone="buy"] > .pm-pill{ border-color:var(--surge); background:color-mix(in srgb, var(--surge) 8%, transparent); }
+[data-tone="sell"] > .pm-pill{ border-color:var(--drop); background:color-mix(in srgb, var(--drop) 8%, transparent); }
+[data-tone="bet"] > .pm-pill{ border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, transparent); }
+html .pm-pill-row > .trade-tab.active.active{ border-color:transparent; background:none; }
+/* Bottom menu: a 3px bar on top of the middle 56% of the button (pillMove reads the inset). */
+#mNav > .pm-pill{ --pill-inset:.22; margin-top:0; height:3px; border-radius:0 0 3px 3px; background:var(--accent-fill); }
+#mNav.pm-pill-row .m-nav-btn[aria-current="true"]::before{ content:none; }
+
+/* Hold to confirm (bindHold): a fill sweeps across the button while it's
+   held; the explaining line shows just after it. Red for delete, remove and
+   leave; the accent for Cash out. Reduced motion: a plain bar along the bottom. */
+.pm-hold{ position:relative; isolation:isolate; overflow:hidden; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+.pm-hold-fill{ position:absolute; inset:0; z-index:-1; pointer-events:none; transform:scaleX(0); transform-origin:0 50%; background:color-mix(in srgb, var(--hold-c, var(--drop)) 24%, transparent); }
+.pm-hold-accent{ --hold-c:var(--accent); }
+.pm-hold-note{ font-size:12px; line-height:1.45; color:var(--steel); margin-top:6px; }
+.pm-hold-note:empty{ display:none; }
+.lg-member{ flex-wrap:wrap; }
+.lg-member > .pm-hold-note{ flex-basis:100%; margin-top:0; }
+.bet-act{ position:relative; }
+.bet-act .pm-hold-note{ position:absolute; z-index:5; right:0; top:calc(100% - 6px); width:max-content; max-width:min(260px, 80vw); margin:0; padding:6px 10px; background:var(--panel); color:var(--chalk); border:1px solid var(--border); border-radius:var(--r-sm); box-shadow:0 8px 20px rgba(0,0,0,.25); text-align:left; white-space:normal; font-family:var(--font-body); }
+@media (prefers-reduced-motion: no-preference){
+  .pm-hold{ transition:color .15s, border-color .15s; }   /* no press scale: a shrinking edge would read as leaving the button */
+  .pm-hold-fill{ transition:transform .2s cubic-bezier(.2,.8,.2,1), opacity .2s ease; }
+  .pm-hold.pm-hold-done .pm-hold-fill{ opacity:0; }
+}
+@media (prefers-reduced-motion: reduce){
+  .pm-hold-fill{ top:auto; height:3px; background:var(--hold-c, var(--drop)); transition:none; }
+}
+
 /* Motion: smooth section links, eased-in sections and popups, and a
    cross-fade between this page and admin. Off for reduced motion. */
 html{ scroll-padding-top:56px; }
@@ -1688,8 +1786,17 @@ html{ scroll-padding-top:56px; }
   .modal-overlay.open .modal{ animation:pm-pop .24s cubic-bezier(.2,.8,.2,1); }
   section.rise{ opacity:0; transform:translateY(18px); }
   section.rise.in{ opacity:1; transform:none; transition:opacity .5s ease-out, transform .5s cubic-bezier(.2,.8,.2,1); }
-  .theme-menu.open, .notif-panel.open, .ka-list:not([hidden]){ animation:pm-drop .16s ease-out; }
+  .ka-list:not([hidden]), .cs-list:not([hidden]){ animation:pm-drop .16s ease-out; }
+  /* Search expand: the one place a size (the box's flex-basis) animates. */
+  .club-search{ transition:flex-basis .22s cubic-bezier(.2,.8,.2,1); }
+  .club-search input, .club-search .cs-close{ transition:opacity .12s ease-in, visibility 0s linear .12s; }
+  .club-search.open input, .club-search.open .cs-close{ transition:opacity .18s ease-out .06s, visibility 0s; }
+  /* Pop-up menus grow out of their button (setMenuOrigin) and shrink back into it.
+     Closing, they stay visible until the fade ends but take no taps. */
+  .theme-menu, .notif-panel{ transition:opacity .18s ease-in, transform .18s ease-in, visibility 0s linear .18s; }
+  .theme-menu.open, .notif-panel.open{ transition:opacity .18s ease-out, transform .18s cubic-bezier(.2,.8,.2,1), visibility 0s; }
   .tab-btn, .ka-tab, .nav-links a, .bk-option, .buy-btn, .btn-primary, .btn-ghost, .nav-cta{ transition:color .15s, background-color .15s, border-color .15s, transform .12s; }
+  .pm-pill{ transition:transform .22s cubic-bezier(.2,.8,.2,1), opacity .12s ease; }
   .btn-primary:active, .nav-cta:active, .m-btn:active, .bk-option:active:not(:disabled), .buy-btn:active{ transform:scale(.97); }
 }
 @keyframes pm-fade{ from{ opacity:0; } }
@@ -1697,9 +1804,30 @@ html{ scroll-padding-top:56px; }
 @keyframes pm-drop{ from{ opacity:0; transform:translateY(-4px); } }
 .nav-links a.on{ color:var(--chalk); box-shadow:inset 0 -2px 0 var(--gilt); }
 /* Placeholders while the first data loads */
-.sk{ display:inline-block; height:12px; border-radius:4px; vertical-align:middle; background:linear-gradient(90deg, var(--panel2) 25%, var(--border) 50%, var(--panel2) 75%); background-size:200% 100%; }
-@media (prefers-reduced-motion: no-preference){ .sk{ animation:pm-shimmer 1.3s linear infinite; } }
-@keyframes pm-shimmer{ to{ background-position:-200% 0; } }
+/* Magnetic buttons (magnetize()): JS sets --mag-x / --mag-y while a mouse is
+   near; the button follows over 150ms and springs back over 250ms. */
+@media (prefers-reduced-motion: no-preference) and (hover:hover) and (pointer:fine){
+  [data-magnet]{ transform:translate(var(--mag-x, 0px), var(--mag-y, 0px)); transition:transform .25s cubic-bezier(.2,.8,.2,1); }
+  [data-magnet].pm-mag-near{ transition:transform .15s ease-out; }
+  /* Play free keeps its colour transitions from the rule further up. */
+  .btn-primary[data-magnet]{ transition:color .15s, background-color .15s, border-color .15s, transform .25s cubic-bezier(.2,.8,.2,1); }
+  .btn-primary[data-magnet].pm-mag-near{ transition:color .15s, background-color .15s, border-color .15s, transform .15s ease-out; }
+  .btn-primary[data-magnet]:active, .m-btn[data-magnet]:active, .pro-btn[data-magnet]:active{ transform:translate(var(--mag-x, 0px), var(--mag-y, 0px)) scale(.97); }
+}
+/* .pm-skel: a rounded grey bar sized in em, so a line of skeleton is as
+   tall as the line of text it stands in for. skelSwap() crossfades it out. */
+.pm-skel{ display:inline-block; position:relative; overflow:hidden; height:.8em; max-width:100%; border-radius:4px; vertical-align:middle; background:var(--border-soft); }
+.pm-skel.block{ display:block; }
+.pm-skel-fill{ position:absolute; inset:0; width:auto; height:auto; border-radius:var(--r-sm); }
+.sk-spark{ display:block; height:34px; margin-top:8px; opacity:.6; }   /* as .spark, so rows keep their height */
+.sk-btn{ width:58px; height:24px; border-radius:var(--r-sm); }
+.lg-skel-item{ cursor:default; }
+.lg-skel-item .sk-badge{ width:38px; height:38px; border-radius:var(--r-md); flex-shrink:0; }
+.ach-skel-item .ach-title{ flex:1; }
+@media (prefers-reduced-motion: no-preference){
+  .pm-skel::after{ content:""; position:absolute; inset:0; background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--chalk) 9%, transparent), transparent); transform:translateX(-100%); animation:pm-shimmer 1.4s ease-in-out infinite; }
+}
+@keyframes pm-shimmer{ to{ transform:translateX(100%); } }
 
 /* "PitchMarket has been updated" note from the service worker */
 .pm-updated{ position:fixed; z-index:200; left:50%; bottom:calc(20px + var(--mnav-h) + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); display:flex; align-items:center; gap:12px; padding:10px 12px 10px 16px; border-radius:999px; background:var(--panel); border:1px solid var(--border); color:var(--chalk); box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:13.5px; animation:pm-rise .25s ease-out; }
@@ -1865,13 +1993,13 @@ html{ scroll-padding-top:56px; }
   <div class="hero-chart">
     <div class="hc-top">
       <div>
-        <div class="hc-title" id="heroChartTitle">Loading market…</div>
-        <div class="hc-value mono" id="heroChartValue">—</div>
+        <div class="hc-title" id="heroChartTitle"><span class="pm-skel" style="width:190px"></span></div>
+        <div class="hc-value mono" id="heroChartValue"><span class="pm-skel" style="width:96px"></span></div>
       </div>
-      <div class="hc-chg" id="heroChartChg">—</div>
+      <div class="hc-chg" id="heroChartChg"><span class="pm-skel" style="width:48px"></span></div>
     </div>
-    <div class="hc-sub" id="heroChartSub">&nbsp;</div>
-    <div style="position:relative; height:190px;"><canvas id="heroChart"></canvas></div>
+    <div class="hc-sub" id="heroChartSub"><span class="pm-skel" style="width:220px"></span></div>
+    <div style="position:relative; height:190px;"><canvas id="heroChart"></canvas><span class="pm-skel pm-skel-fill" aria-hidden="true"></span></div>
   </div>
 </section>
 
@@ -1917,16 +2045,16 @@ html{ scroll-padding-top:56px; }
   <div class="cupwatch">
     <div>
       <div class="cw-badge" id="cwBadge">BIGGEST MOVER · LAST 7 DAYS</div>
-      <div class="cw-name display" id="cwName">Loading the market…</div>
-      <div class="cw-meta" id="cwMeta">&nbsp;</div>
+      <div class="cw-name display" id="cwName"><span class="pm-skel" style="width:220px"></span></div>
+      <div class="cw-meta" id="cwMeta"><span class="pm-skel" style="width:170px"></span></div>
       <div class="cw-price-row">
-        <div class="cw-price mono" id="cwPrice"></div>
-        <div class="cw-price-chg" id="cwPriceChg"></div>
+        <div class="cw-price mono" id="cwPrice"><span class="pm-skel" style="width:120px"></span></div>
+        <div class="cw-price-chg" id="cwPriceChg"><span class="pm-skel" style="width:100px"></span></div>
       </div>
       <div class="cw-stages" id="cwStages"></div>
       <div class="mini-caps" id="miniCaps"></div>
     </div>
-    <div class="cw-chart-wrap"><canvas id="cupChart"></canvas></div>
+    <div class="cw-chart-wrap"><canvas id="cupChart"></canvas><span class="pm-skel pm-skel-fill" aria-hidden="true"></span></div>
   </div>
 </section>
 
@@ -2136,6 +2264,15 @@ html{ scroll-padding-top:56px; }
       <div class="sec-eyebrow" id="secExplorerEyebrow">MARKET EXPLORER</div>
       <div class="sec-title display" id="secExplorerTitle">Browse listed clubs and teams</div>
     </div>
+    <div class="club-search" id="clubSearch">
+      <button type="button" class="cs-btn" id="clubSearchBtn" aria-label="Search clubs" aria-expanded="false" aria-controls="clubSearchInput" disabled>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>
+      </button>
+      <input id="clubSearchInput" type="search" placeholder="Search clubs" aria-label="Search clubs" autocomplete="off" spellcheck="false"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="clubSearchList" tabindex="-1">
+      <button type="button" class="cs-close" id="clubSearchClose" aria-label="Close search" tabindex="-1">✕</button>
+      <ul class="cs-list" id="clubSearchList" role="listbox" aria-label="Clubs" hidden></ul>
+    </div>
   </div>
   <div class="tabs" id="tabBar"></div>
   <div class="mx-scroll">
@@ -2226,7 +2363,7 @@ html{ scroll-padding-top:56px; }
     </div>
     <p class="help-more" style="font-size:13px; color:var(--steel); line-height:1.5; margin:0 0 18px;"><b>More to explore:</b> the daily Kickabout games, the Spotlight of the week's biggest movers, a watchlist with price alerts, 13 themes, and Practice mode to try it with no risk.</p>
     <div class="help-foot">
-      <label class="help-toggle"><input type="checkbox" id="helpShowAgain" checked> Show this every time I open PitchMarket</label>
+      <label class="help-toggle pm-switch"><span>Show this every time I open PitchMarket</span><input type="checkbox" id="helpShowAgain" checked><span class="pm-knob-track"><span class="pm-knob"></span></span></label>
       <span class="help-btns">
         <button class="m-btn ghost" id="helpPractise" type="button" style="width:auto; margin:0; padding:10px 22px;">Practise first</button>
         <button class="m-btn primary" id="helpDone" style="width:auto; margin:0; padding:10px 22px;">Start playing</button>
@@ -2283,8 +2420,8 @@ html{ scroll-padding-top:56px; }
     <div class="email-settings" id="emailSettings" role="group" aria-labelledby="emailSettingsTitle" hidden>
       <h3 id="emailSettingsTitle">Email settings</h3>
       <div class="sub">Changes save straight away.</div>
-      <label class="em-toggle"><span>Monday recap<small>Around 07:00 UK time</small></span><input type="checkbox" id="emailRecap"></label>
-      <label class="em-toggle"><span>Thursday preview<small>Around 18:00 UK time</small></span><input type="checkbox" id="emailPreview"></label>
+      <label class="em-toggle pm-switch"><span>Monday recap<small>Around 07:00 UK time</small></span><input type="checkbox" id="emailRecap"><span class="pm-knob-track"><span class="pm-knob"></span></span></label>
+      <label class="em-toggle pm-switch"><span>Thursday preview<small>Around 18:00 UK time</small></span><input type="checkbox" id="emailPreview"><span class="pm-knob-track"><span class="pm-knob"></span></span></label>
       <div class="m-msg" id="emailMsg" role="status"></div>
     </div>
     <button class="m-btn ghost" id="namePractise" type="button" style="margin-top:16px;">Practise</button>
@@ -2391,6 +2528,24 @@ const BET_MATH = globalThis.PitchPractice || {
 // their device for reduced motion.
 // ============================================================
 const calm = ()=> matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionOK = ()=> !matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Makes a pop-up menu grow from (and shrink back into) the centre of the button
+// that opens it. Measured from layout offsets, so the menu's own scale doesn't skew it.
+function setMenuOrigin(menu, trigger){
+  const at = (el)=>{ let x = 0, y = 0; for(; el; el = el.offsetParent){ x += el.offsetLeft; y += el.offsetTop; } return [x, y]; };
+  const [mx, my] = at(menu), [tx, ty] = at(trigger);
+  menu.style.transformOrigin = (tx + trigger.offsetWidth / 2 - mx) + 'px ' + (ty + trigger.offsetHeight / 2 - my) + 'px';
+}
+// Switches: the knob squashes as it travels (CSS pm-squash), restarting on each change.
+document.addEventListener('change', (e)=>{
+  const sw = e.target.closest && e.target.closest('.pm-switch');
+  if(!sw || !motionOK()) return;
+  const knob = sw.querySelector('.pm-knob');
+  knob.classList.remove('pm-squash');
+  void knob.offsetWidth;   // restart the animation if it is mid-way
+  knob.classList.add('pm-squash');
+});
+document.addEventListener('animationend', (e)=>{ if(e.target.classList.contains('pm-knob')) e.target.classList.remove('pm-squash'); });
 // Cross-fades a change made by update(); browsers without view transitions
 // (or with reduced motion) just make the change.
 function withTransition(update){
@@ -2401,6 +2556,321 @@ function withTransition(update){
 function fadeIn(el){
   if(!el || calm() || !el.animate) return;
   el.animate([{ opacity:0, transform:'translateY(6px)' }, { opacity:1, transform:'none' }], { duration:220, easing:'cubic-bezier(.2,.8,.2,1)' });
+}
+// Magnetic buttons: with a mouse, a [data-magnet] button within 60px of the
+// pointer drifts up to 6px towards it (eased: stronger the closer it is),
+// and springs back over 250ms when the pointer leaves. Only its transform
+// moves (via --mag-x / --mag-y, see the CSS), so layout never changes.
+// Touch screens and reduced motion get nothing. Disabled buttons stay put.
+const MAG_REACH = 60, MAG_MAX = 6;
+const magnetOK = ()=> matchMedia('(hover:hover) and (pointer:fine)').matches && motionOK();
+let magPointer = null, magFrame = 0;
+function magnetize(el){
+  if(!el || !magnetOK()) return;
+  el.setAttribute('data-magnet', '');
+  if(magnetize.bound) return;
+  magnetize.bound = true;
+  document.addEventListener('pointermove', (e)=>{
+    if(e.pointerType !== 'mouse') return;
+    magPointer = { x:e.clientX, y:e.clientY };
+    if(!magFrame) magFrame = requestAnimationFrame(magUpdate);
+  }, { passive:true });
+  const again = ()=>{ if(!magFrame) magFrame = requestAnimationFrame(magUpdate); };
+  const away = ()=>{ magPointer = null; again(); };
+  document.addEventListener('pointerout', (e)=>{ if(!e.relatedTarget) away(); });   // left the window
+  addEventListener('blur', away);
+  addEventListener('scroll', ()=>{ if(magPointer) again(); }, { passive:true });   // the page moved under the mouse
+}
+function magSet(el, x, y){
+  const near = x !== 0 || y !== 0;
+  el.style.setProperty('--mag-x', x.toFixed(2) + 'px');
+  el.style.setProperty('--mag-y', y.toFixed(2) + 'px');
+  el.classList.toggle('pm-mag-near', near);
+}
+function magUpdate(){
+  magFrame = 0;
+  const on = magnetOK();
+  document.querySelectorAll('[data-magnet]').forEach((el)=>{
+    const off = !on || !magPointer || el.disabled || el.getAttribute('aria-disabled') === 'true';
+    const r = el.getBoundingClientRect();
+    if(off || !r.width){ if(el.classList.contains('pm-mag-near')) magSet(el, 0, 0); return; }
+    // Work from the button's resting box, not where the magnet has moved it.
+    const cx = r.left + r.width / 2 - (el._magX || 0), cy = r.top + r.height / 2 - (el._magY || 0);
+    const dx = magPointer.x - cx, dy = magPointer.y - cy;
+    const edge = Math.hypot(Math.max(Math.abs(dx) - r.width / 2, 0), Math.max(Math.abs(dy) - r.height / 2, 0));
+    if(edge > MAG_REACH){ el._magX = el._magY = 0; if(el.classList.contains('pm-mag-near')) magSet(el, 0, 0); return; }
+    const t = 1 - edge / MAG_REACH, pull = 1 - (1 - t) * (1 - t);   // ease-out: firmer as it gets closer
+    let x = dx / (r.width / 2 + MAG_REACH) * MAG_MAX * pull, y = dy / (r.height / 2 + MAG_REACH) * MAG_MAX * pull;
+    const len = Math.hypot(x, y);
+    if(len > MAG_MAX){ x *= MAG_MAX / len; y *= MAG_MAX / len; }
+    el._magX = x; el._magY = y;
+    magSet(el, x, y);
+  });
+}
+// The main calls to action. The Go Pro plan buttons are redrawn by renderPlans().
+magnetize(document.getElementById('heroBtn1'));
+magnetize(document.getElementById('tradeSubmit'));
+// Skeleton handoff: box holds .pm-skel placeholders; render() draws the real
+// content. The placeholders fade out (100ms), render() runs, and the content
+// fades in (100ms): a 200ms crossfade. With reduced motion, or no skeleton in
+// box, render() runs at once. Calls made during the fade replace the pending
+// render, so only the latest one runs; if something else redraws the box
+// meanwhile (an error message), the pending render is dropped. Any
+// placeholders render() didn't overwrite are removed.
+const SKEL_FADE = 100;
+function skelSwap(box, render){
+  const sk = box ? [...box.querySelectorAll('.pm-skel')] : [];
+  if(box && box._skelRender){ box._skelRender = render; return; }
+  const finish = ()=>{ render(); sk.forEach((el)=>{ if(el.isConnected && box.contains(el)) el.remove(); }); };
+  if(!sk.length) return render();
+  if(!motionOK() || !box.animate) return finish();
+  box._skelRender = render;
+  sk.forEach((el)=> el.animate([{ opacity:1 }, { opacity:0 }], { duration:SKEL_FADE, easing:'ease-in', fill:'forwards' }));
+  setTimeout(()=>{
+    const latest = box._skelRender;
+    box._skelRender = null;
+    if(!sk.some((el)=> el.isConnected && box.contains(el))) return;   // redrawn meanwhile
+    render = latest;
+    finish();
+    box.animate([{ opacity:0 }, { opacity:1 }], { duration:SKEL_FADE, easing:'ease-out' });
+  }, SKEL_FADE);
+}
+// Hold to confirm: risky actions need a press-and-hold (pointer, touch, or
+// Space / Enter held) while .pm-hold-fill sweeps across the button. The
+// explaining line (opts.note) is written into the .pm-hold-note after the
+// button when the press starts, and doesn't change during the hold. Letting
+// go within 150 ms is a tap: it shows "Hold to confirm" for 2 s. Letting go
+// later, before the end, cancels and the fill drains. A finished hold calls
+// opts.onConfirm once. opts.label (chat delete) swaps the button's text
+// while pressed instead of a note. Listeners are delegated on root, so the
+// buttons can be rebuilt; while a hold runs, re-renders wait (holdAfter).
+const HOLD_TAP_MS = 150, HOLD_HINT_MS = 2000;
+let holdNow = null;                 // the hold in progress
+const holdQueue = new Set();        // re-renders waiting for it to end
+// Busy while a hold runs, and while a confirmed action's request is in
+// flight, so its button isn't rebuilt (enabled) before the reply.
+const holdBusy = ()=> !!holdNow || holdPending > 0;
+function holdAfter(fn){ if(holdBusy()) holdQueue.add(fn); else fn(); }
+function holdFlush(){
+  if(holdBusy()) return;
+  const waiting = [...holdQueue];
+  holdQueue.clear();
+  for(const fn of waiting){ try { fn(); } catch(e){ setTimeout(()=>{ throw e; }); } }
+}
+const holdMs = (btn)=> Number(btn.dataset.holdMs) || 1000;
+const HOLD_FILL = '<span class="pm-hold-fill" aria-hidden="true"></span>';
+// On every .pm-hold button: screen readers (whose click comes with no press) say why.
+const HOLD_ARIA = ' aria-description="Press and hold to confirm"';
+const HOLD_MOVE = 10;     // px a pointer may wander before the hold cancels (a scroll, a drag)
+let holdPending = 0;      // confirmed actions whose request is still on its way
+function holdNoteEl(btn){
+  let n = btn.nextElementSibling;
+  if(!n || !n.classList.contains('pm-hold-note')){
+    n = document.createElement('div');
+    n.className = 'pm-hold-note';
+    n.setAttribute('role', 'status');
+    btn.after(n);
+  }
+  return n;
+}
+function holdFillEl(btn){
+  let f = btn.querySelector('.pm-hold-fill');
+  if(!f){
+    f = document.createElement('span');
+    f.className = 'pm-hold-fill';
+    f.setAttribute('aria-hidden', 'true');
+    btn.appendChild(f);
+  }
+  return f;
+}
+// The button's own text (its first text node), for opts.label.
+function holdLabel(btn, text){
+  const t = [...btn.childNodes].find((n)=> n.nodeType === 3);
+  if(!t) return;
+  if(btn.dataset.holdText == null) btn.dataset.holdText = t.nodeValue;
+  t.nodeValue = text == null ? btn.dataset.holdText : text;
+}
+// The tap hint, and putting the note and label back.
+function holdRest(btn, opts, hint){
+  clearTimeout(btn._holdHint);
+  const note = opts.note && btn.nextElementSibling && btn.nextElementSibling.classList.contains('pm-hold-note') ? btn.nextElementSibling : null;
+  const clear = ()=>{ if(note) note.textContent = ''; if(opts.label) holdLabel(btn, null); };
+  if(!hint) return clear();
+  if(opts.note) holdNoteEl(btn).textContent = 'Hold to confirm';
+  btn._holdHint = setTimeout(clear, HOLD_HINT_MS);
+}
+function holdStart(btn, opts, how, e){
+  if(holdNow || btn.disabled) return;
+  const ms = typeof opts.ms === 'function' ? opts.ms(btn) : opts.ms;
+  clearTimeout(btn._holdHint);
+  clearTimeout(btn._holdDone);
+  if(opts.note) holdNoteEl(btn).textContent = opts.note(btn) || '';
+  if(opts.label) holdLabel(btn, opts.label);
+  const fill = holdFillEl(btn);
+  fill.style.transition = 'none';
+  fill.style.opacity = '';
+  btn.classList.remove('pm-hold-done');
+  btn.classList.add('pm-holding');
+  const h = holdNow = { btn, opts, ms, how, fill, start:performance.now() };
+  if(how === 'pointer'){
+    h.id = e.pointerId; h.x = e.clientX; h.y = e.clientY;
+    h.leave = ()=> holdEnd(h, false, true);
+    btn.addEventListener('pointerleave', h.leave);
+  }
+  h.timer = setTimeout(()=> holdEnd(h, true), ms);
+  // Driven by the clock, not a CSS transition, so nothing can stall it.
+  const tick = ()=>{
+    if(holdNow !== h) return;
+    if(!btn.isConnected) return holdEnd(h, false);
+    fill.style.transform = 'scaleX(' + Math.min(1, (performance.now() - h.start) / ms) + ')';
+    h.raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+// quiet: cancelled by a scroll, a drag or leaving the button, so no tap hint.
+function holdEnd(h, done, quiet){
+  if(!h || holdNow !== h) return;
+  holdNow = null;
+  clearTimeout(h.timer);
+  cancelAnimationFrame(h.raf);
+  const { btn, opts, fill } = h;
+  if(h.leave) btn.removeEventListener('pointerleave', h.leave);
+  btn.classList.remove('pm-holding');
+  fill.style.transition = '';   // the CSS drains it (or, reduced motion, resets it)
+  if(done){
+    holdRest(btn, opts, false);
+    fill.style.transform = 'scaleX(1)';
+    btn.classList.add('pm-hold-done');
+    btn._holdDone = setTimeout(()=>{ btn.classList.remove('pm-hold-done'); fill.style.transition = 'none'; fill.style.transform = 'scaleX(0)'; }, 260);
+    // Re-renders wait for the action's request too (a returned promise).
+    let r;
+    try { r = opts.onConfirm(btn); } catch(e){ setTimeout(()=>{ throw e; }); }
+    if(r && typeof r.then === 'function'){
+      holdPending++;
+      const settle = ()=>{ holdPending--; holdFlush(); };
+      r.then(settle, (e)=>{ settle(); setTimeout(()=>{ throw e; }); });
+    }
+  } else {
+    holdRest(btn, opts, !quiet && performance.now() - h.start < HOLD_TAP_MS);
+    fill.style.transform = 'scaleX(0)';
+  }
+  holdFlush();
+}
+function bindHold(root, selector, opts){
+  if(!root) return;
+  const find = (e)=>{ const b = e.target.closest && e.target.closest(selector); return b && root.contains(b) ? b : null; };
+  root.addEventListener('pointerdown', (e)=>{
+    if(e.button !== 0) return;
+    const btn = find(e);
+    if(btn) holdStart(btn, opts, 'pointer', e);
+  });
+  root.addEventListener('keydown', (e)=>{
+    if(e.key !== ' ' && e.key !== 'Enter') return;
+    const btn = find(e);
+    if(!btn) return;
+    e.preventDefault();   // no click from Enter; the hold decides
+    if(!e.repeat) holdStart(btn, opts, 'key');
+  });
+}
+// Releases, wherever they happen; and no long-press menu on hold buttons.
+document.addEventListener('pointerup', ()=>{ if(holdNow && holdNow.how === 'pointer') holdEnd(holdNow, false); });
+// A scroll starting (touch-action:manipulation) cancels; so does a drag.
+document.addEventListener('pointercancel', ()=>{ if(holdNow && holdNow.how === 'pointer') holdEnd(holdNow, false, true); });
+document.addEventListener('pointermove', (e)=>{
+  const h = holdNow;
+  if(h && h.how === 'pointer' && e.pointerId === h.id && Math.hypot(e.clientX - h.x, e.clientY - h.y) > HOLD_MOVE) holdEnd(h, false, true);
+});
+document.addEventListener('keyup', (e)=>{
+  if(e.key !== ' ' && e.key !== 'Enter') return;
+  if(e.target.closest && e.target.closest('.pm-hold')) e.preventDefault();   // no click from Space
+  if(holdNow && holdNow.how === 'key') holdEnd(holdNow, false);
+});
+document.addEventListener('focusout', (e)=>{ if(holdNow && holdNow.how === 'key' && e.target === holdNow.btn) holdEnd(holdNow, false); });
+window.addEventListener('blur', ()=>{ if(holdNow) holdEnd(holdNow, false, true); });
+document.addEventListener('contextmenu', (e)=>{ if(e.target.closest && e.target.closest('.pm-hold')) e.preventDefault(); });
+// Tap pill glide: one .pm-pill per row of tabs draws the active marker (its
+// look per theme is in the CSS) and glides to the tapped tab. The row
+// watches itself, so any change to .active, aria-selected, aria-current or
+// hidden moves the pill, and a resize of the row or a tab re-places it
+// without animating. Safe to call again on a row whose buttons were rebuilt.
+function pillInit(row, itemSelector, activeSelector){
+  if(!row) return;
+  row.classList.add('pm-pill-row');
+  let st = row._pill;
+  if(!st){
+    st = row._pill = { items:itemSelector, active:activeSelector, last:null, timer:0 };
+    st.ro = new ResizeObserver(()=> pillMove(row, false));
+    st.mo = new MutationObserver((recs)=>{
+      if(recs.some((r)=> r.type === 'childList')) pillInit(row, st.items, st.active);
+      else pillMove(row, true);
+    });
+    st.mo.observe(row, { subtree:true, childList:true, attributes:true, attributeFilter:['class', 'aria-selected', 'aria-current', 'hidden'] });
+  }
+  if(!row.querySelector(':scope > .pm-pill')){
+    const pill = document.createElement('span');
+    pill.className = 'pm-pill';
+    pill.setAttribute('aria-hidden', 'true');
+    row.appendChild(pill);
+  }
+  st.ro.observe(row);
+  for(const el of row.querySelectorAll(':scope > ' + itemSelector)) st.ro.observe(el);
+  pillMove(row, true);
+}
+function pillMove(row, animate){
+  const st = row && row._pill, pill = st && row.querySelector(':scope > .pm-pill');
+  if(!pill) return;
+  const item = row.querySelector(':scope > ' + st.active);
+  const rr = row.getBoundingClientRect();
+  if(!item || !rr.width || !row.offsetWidth || !item.getClientRects().length){
+    clearTimeout(st.timer); st.timer = 0; st.last = null; pill.style.opacity = '0';
+    return;
+  }
+  // Buy, Sell, bet (and Under / Over): the pill takes the active tab's colour.
+  const tone = ['buy', 'sell', 'bet'].find((c)=> item.classList.contains(c));
+  if(tone) row.dataset.tone = tone; else delete row.dataset.tone;
+  // In the row's own pixels (even while an opening popup is scaled), and in
+  // whole device pixels from where the browser draws the pill's corner, so
+  // its edges land exactly where the tab's own border would have been drawn.
+  // --pill-inset (the bottom menu's bar) takes that share of the tab's width off each side.
+  const s = rr.width / row.offsetWidth, ir = item.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  const snap = (v)=> Math.round(v * dpr) / dpr;
+  const inset = (parseFloat(getComputedStyle(pill).getPropertyValue('--pill-inset')) || 0) * ir.width;
+  const l = snap(ir.left + inset), r = snap(ir.right - inset);
+  const px = rr.left + row.clientLeft * s, py = rr.top + row.clientTop * s;
+  const to = { x:(l - snap(px)) / s, y:(snap(ir.top) - snap(py)) / s, w:(r - l) / s, h:(snap(ir.bottom) - snap(ir.top)) / s };
+  const last = st.last, shown = pill.style.opacity === '1';
+  if(last && Math.abs(last.x - to.x) < .5 && Math.abs(last.y - to.y) < .5 && Math.abs(last.w - to.w) < .5 && Math.abs(last.h - to.h) < .5 && (shown || st.timer)) return;
+  clearTimeout(st.timer); st.timer = 0;
+  st.last = to;
+  const place = (x, y, w, h, sx, sy)=>{
+    pill.style.setProperty('--pw', w + 'px');
+    pill.style.setProperty('--ph', h + 'px');
+    pill.style.transform = 'translate(' + x + 'px,' + y + 'px)' + (sx === 1 && sy === 1 ? '' : ' scale(' + sx + ',' + sy + ')');
+  };
+  const jump = (fade)=>{   // straight there; fading in if asked
+    pill.style.transition = 'none';
+    place(to.x, to.y, to.w, to.h, 1, 1);
+    if(!fade) pill.style.opacity = '1';
+    void pill.offsetWidth;
+    pill.style.transition = '';
+    pill.style.opacity = '1';
+  };
+  if(!animate || !last || !shown || !motionOK()) return jump(false);
+  if(Math.abs(last.y - to.y) > 1){
+    // Another line of a wrapped row: fade out, move, fade back in (not a diagonal flight).
+    pill.style.opacity = '0';
+    st.timer = setTimeout(()=>{ st.timer = 0; jump(true); }, 120);
+    return;
+  }
+  // Glide: start from where the pill is drawn now (even mid-glide), at the new
+  // size scaled back to the old one, then let the transform run to rest.
+  const m = new DOMMatrixReadOnly(getComputedStyle(pill).transform === 'none' ? undefined : getComputedStyle(pill).transform);
+  const pw = parseFloat(pill.style.getPropertyValue('--pw')) || to.w, ph = parseFloat(pill.style.getPropertyValue('--ph')) || to.h;
+  pill.style.transition = 'none';
+  place(m.e, m.f, to.w, to.h, to.w ? pw * m.a / to.w : 1, to.h ? ph * m.d / to.h : 1);
+  void pill.offsetWidth;
+  pill.style.transition = '';
+  place(to.x, to.y, to.w, to.h, 1, 1);
 }
 
 // ============================================================
@@ -2593,7 +3063,9 @@ function checkProSkin(){
 document.getElementById('themeBtn').onclick = (e)=>{
   e.stopPropagation();
   const menu = document.getElementById('themeMenu');
-  const open = menu.classList.toggle('open');
+  const opening = !menu.classList.contains('open');
+  if(opening) setMenuOrigin(menu, document.getElementById('themeBtn'));
+  const open = menu.classList.toggle('open', opening);
   document.getElementById('themeBtn').setAttribute('aria-expanded', String(open));
   if(open) updateMenuCue();
 };
@@ -2936,6 +3408,7 @@ function renderPlans(){
       planButton(card)+
     '</div>';
   }).join('');
+  grid.querySelectorAll('.pro-btn').forEach(magnetize);
   const note = document.getElementById('planTestNote');
   note.textContent = PLAN_TEST_NOTE;
   note.style.display = paymentsSettings().mode === 'test' ? '' : 'none';
@@ -3128,7 +3601,7 @@ function up(v){ return v>=0; }
 // cards and table show grey placeholders rather than the built-in sample
 // clubs, so made-up prices never flash up first.
 const awaitingData = ()=> !teamsLoaded && supaConfigured();
-const skel = (w)=> '<span class="sk" style="width:'+w+'"></span>';
+const skel = (w, cls)=> '<span class="pm-skel'+(cls ? ' '+cls : '')+'" style="width:'+w+'"></span>';
 function buildTicker(){
   if(awaitingData()){
     document.getElementById('tickerTrack').innerHTML = Array.from({ length: 24 }, ()=> '<span class="tick">'+skel('140px')+'</span>').join('');
@@ -3179,9 +3652,13 @@ const tabBar = document.getElementById('tabBar');
 const tableBody = document.getElementById('tableBody');
 function renderTable(key){
   if(awaitingData()){
-    tableBody.innerHTML = Array.from({ length: 8 }, ()=> '<tr class="sk-row"><td>'+skel('46%')+'</td><td class="num">'+skel('64px')+'</td><td class="num">'+skel('56px')+'</td><td>'+skel('90px')+'</td><td></td></tr>').join('');
+    // Shaped like a club row: name over league, price, change chip, trend, button.
+    tableBody.innerHTML = Array.from({ length: 20 }, (_, i)=> '<tr class="sk-row" aria-hidden="true"><td><div class="team-name">'+skel((58 - i % 3 * 8)+'%')+'</div><div class="team-tier">'+skel('26%')+'</div></td><td class="num">'+skel('64px')+'</td><td class="num">'+skel('56px')+'</td><td class="spark-cell">'+skel('90px', 'sk-spark')+'</td><td>'+skel('58px', 'sk-btn')+'</td></tr>').join('');
     return;
   }
+  skelSwap(tableBody, ()=> drawTable(key));
+}
+function drawTable(key){
   const data = leagues[key].teams;
   tableBody.innerHTML = data.map(t=>{
     const series = teamSeries(t, 20);
@@ -3224,9 +3701,150 @@ function buildTabs(){
       fadeIn(tableBody);
     });
   });
+  pillInit(tabBar, '.tab-btn', '.tab-btn.active');
   renderTable(orderedKeys[0]);
 }
 buildTabs();
+
+// Club search (Market header). The magnifier widens into a box; typing
+// lists up to 8 of the clubs already loaded, each once under its domestic
+// league (Champions League, Europa and cup entries are skipped). Choosing
+// one switches to its league tab, scrolls its row into view, flashes it
+// and, signed in, opens its trade box. Disabled until the clubs load.
+const SEARCH_SKIP = new Set(['championsleague', 'europa', 'cups']);
+const CS_MAX = 8, CS_FLASH_MS = 1200, CS_SHRINK_MS = 240;
+function normalizeName(s){
+  return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+function searchClubs(q){
+  const nq = normalizeName(q);
+  if(!nq) return [];
+  const seen = new Set(), hits = [];
+  for(const key of orderedLeagueKeys()){
+    if(SEARCH_SKIP.has(key)) continue;
+    for(const t of leagues[key].teams || []){
+      const uid = t.id != null && t.id !== '' ? 'id:' + t.id : 'name:' + key + ':' + t.name;
+      if(seen.has(uid)) continue;
+      seen.add(uid);
+      const n = normalizeName(t.name);
+      const whole = n.startsWith(nq);
+      if(!whole && !n.split(/[\s-]+/).some((w)=> w.startsWith(nq))) continue;
+      hits.push({ id:t.id, name:t.name, key, label:leagues[key].label, price:t.price, n, whole });
+    }
+  }
+  hits.sort((a, b)=> (b.whole - a.whole) || a.n.localeCompare(b.n));
+  return hits.slice(0, CS_MAX).map(({ id, name, key, label, price })=> ({ id, name, key, label, price }));
+}
+const csBox = document.getElementById('clubSearch');
+const csBtn = document.getElementById('clubSearchBtn');
+const csInput = document.getElementById('clubSearchInput');
+const csClose = document.getElementById('clubSearchClose');
+const csList = document.getElementById('clubSearchList');
+const csHead = csBox.parentElement;
+let csHits = [], csActive = -1, csShrink = 0;
+function csReady(){ csBtn.disabled = awaitingData(); }
+csReady();
+const csIsOpen = ()=> csBox.classList.contains('open');
+function csOpen(){
+  if(csBtn.disabled) return;
+  if(!csIsOpen()){
+    clearTimeout(csShrink);
+    csHead.classList.add('cs-open');
+    csBox.classList.add('open');
+    csBtn.setAttribute('aria-expanded', 'true');
+    csInput.tabIndex = 0; csClose.tabIndex = 0;
+  }
+  csInput.focus({ preventScroll:true });
+}
+function csHide(){
+  csList.hidden = true;
+  csActive = -1;
+  csInput.setAttribute('aria-expanded', 'false');
+  csInput.removeAttribute('aria-activedescendant');
+}
+// refocus: Escape, ✕ or a chosen club put the focus back on the magnifier.
+function csCollapse(refocus){
+  if(!csIsOpen()) return;
+  csBox.classList.remove('open');
+  csBtn.setAttribute('aria-expanded', 'false');
+  csInput.value = '';
+  csHide();
+  if(refocus) csBtn.focus({ preventScroll:true });
+  csInput.tabIndex = -1; csClose.tabIndex = -1;
+  clearTimeout(csShrink);
+  if(motionOK()) csShrink = setTimeout(()=> csHead.classList.remove('cs-open'), CS_SHRINK_MS);
+  else csHead.classList.remove('cs-open');
+}
+function csRender(){
+  const q = csInput.value;
+  if(!normalizeName(q)){ csHide(); return; }
+  csHits = searchClubs(q);
+  csActive = -1;
+  csList.innerHTML = csHits.length
+    ? csHits.map((c, i)=> '<li role="option" id="csOpt'+i+'" data-id="'+escapeHtml(c.id ?? '')+'" data-key="'+escapeHtml(c.key)+'" aria-selected="false">'+
+        '<span class="cs-name">'+escapeHtml(c.name)+'</span>'+
+        '<span class="cs-price">'+(c.price == null || c.price === '' || isNaN(c.price) ? '—' : coin(c.price))+'</span>'+
+        '<span class="cs-league">'+escapeHtml(c.label)+'</span></li>').join('')
+    : '<li class="cs-empty">No clubs match \''+escapeHtml(q.trim())+'\'</li>';
+  csList.hidden = false;
+  csList.scrollTop = 0;
+  csInput.setAttribute('aria-expanded', 'true');
+  csInput.removeAttribute('aria-activedescendant');
+}
+function csMove(step){
+  if(csList.hidden) csRender();
+  const items = [...csList.querySelectorAll('li[role="option"]')];
+  if(!items.length) return;
+  csActive = csActive < 0 ? (step > 0 ? 0 : items.length - 1) : (csActive + step + items.length) % items.length;
+  items.forEach((li, i)=> li.setAttribute('aria-selected', String(i === csActive)));
+  csInput.setAttribute('aria-activedescendant', items[csActive].id);
+  items[csActive].scrollIntoView({ block:'nearest' });
+}
+function csChoose(i){
+  const c = csHits[i];
+  if(!c) return;
+  csCollapse(true);
+  const tab = [...tabBar.querySelectorAll('.tab-btn')].find((b)=> b.dataset.key === c.key);
+  if(tab && !tab.classList.contains('active')) tab.click();
+  const row = [...tableBody.querySelectorAll('tr')].find((tr)=> c.id != null && c.id !== ''
+    ? [...tr.querySelectorAll('[data-id]')].some((el)=> el.dataset.id === String(c.id))
+    : tr.querySelector('.team-name')?.textContent === c.name);
+  if(!row) return;
+  row.scrollIntoView({ block:'center', behavior: motionOK() ? 'smooth' : 'auto' });
+  row.classList.add('pm-flash');
+  clearTimeout(row._flash);
+  row._flash = setTimeout(()=> row.classList.remove('pm-flash'), CS_FLASH_MS);
+  // Signed in: open the trade box, as tapping the row does (not for paused or closed clubs).
+  const buy = row.querySelector('.buy-btn:not(.paused)');
+  if(currentSession && buy && buy.dataset.id) openTrade(buy.dataset.id, buy.dataset.name, buy.dataset.price);
+}
+csBtn.addEventListener('click', csOpen);
+csClose.addEventListener('click', ()=> csCollapse(true));
+// Taps inside the open box keep the focus in the text box.
+[csBtn, csClose, csList].forEach((el)=> el.addEventListener('mousedown', (e)=>{ if(csIsOpen()) e.preventDefault(); }));
+csList.addEventListener('click', (e)=>{
+  const li = e.target.closest('li[role="option"]');
+  if(li) csChoose([...csList.querySelectorAll('li[role="option"]')].indexOf(li));
+});
+csInput.addEventListener('input', csRender);
+csInput.addEventListener('focus', ()=>{ if(csIsOpen() && normalizeName(csInput.value)) csRender(); });
+csInput.addEventListener('keydown', (e)=>{
+  if(e.key === 'ArrowDown'){ e.preventDefault(); csMove(1); }
+  else if(e.key === 'ArrowUp'){ e.preventDefault(); csMove(-1); }
+  else if(e.key === 'Enter'){
+    e.preventDefault();
+    if(!csList.hidden && csHits.length) csChoose(csActive < 0 ? 0 : csActive);
+  }
+});
+csBox.addEventListener('keydown', (e)=>{
+  if(e.key === 'Escape' && csIsOpen()){ e.preventDefault(); e.stopPropagation(); csCollapse(true); }
+});
+// Leaving the box: empty, it shrinks back to the magnifier; with text, the list hides.
+csBox.addEventListener('focusout', (e)=>{
+  if(!csIsOpen() || (e.relatedTarget && csBox.contains(e.relatedTarget))) return;
+  if(normalizeName(csInput.value)) csHide();
+  else csCollapse(false);
+});
 
 // ============================================================
 // Supabase: auth + live team data + trading
@@ -3531,12 +4149,12 @@ async function loadBets(){
   const bets = [...(open.data || []), ...(closed.data || [])];
   betRows = new Map(bets.map(b=>[String(b.id), b]));
   let openValue = 0;
-  const body = document.getElementById('betsBody');
   if(bets.length === 0){
-    body.innerHTML = '<tr><td colspan="7" class="pf-empty">No bets yet. In a league club\'s trade box, choose Trade with levels to back it going down (Under) or up (Over).</td></tr>';
+    betsHtml = '<tr><td colspan="7" class="pf-empty">No bets yet. In a league club\'s trade box, choose Trade with levels to back it going down (Under) or up (Over).</td></tr>';
+    holdAfter(betsPaint);
     return 0;
   }
-  body.innerHTML = bets.map(b=>{
+  betsHtml = bets.map(b=>{
     const stake = Number(b.stake), entry = Number(b.entry_price);
     const isOpen = !b.closed_at;
     const value = isOpen ? round2(betValueAt(b.direction, stake, entry, betPrice(b))) : Number(b.payout);
@@ -3551,21 +4169,27 @@ async function loadBets(){
       '<td class="num mono">'+coin(value)+'</td>'+
       '<td class="num"><span class="chip '+(pnl>=0?'up':'down')+'">'+(pnl>=0?'+':'−')+Math.abs(pnl).toFixed(2)+'</span></td>'+
       (isOpen
-        ? '<td><button class="sell-btn bet-cashout" data-bet="'+escapeHtml(b.id)+'">Cash out</button></td>'
+        ? '<td class="bet-act"><button class="sell-btn bet-cashout pm-hold pm-hold-accent" data-bet="'+escapeHtml(b.id)+'" data-hold-ms="800"'+HOLD_ARIA+'>Cash out'+HOLD_FILL+'</button><div class="pm-hold-note" role="status"></div></td>'
         : '<td><span class="bet-how">'+escapeHtml(BET_CLOSED_HOW[b.closed_how] || 'Closed')+'</span></td>')+
     '</tr>';
   }).join('');
+  holdAfter(betsPaint);   // not while a Cash out is being held
   return openValue;
 }
+let betsHtml = '';
+function betsPaint(){ document.getElementById('betsBody').innerHTML = betsHtml; }
 
-// Cash out: ask with what the database will pay, then show what it paid.
-document.getElementById('betsBody').addEventListener('click', async (e)=>{
-  const btn = e.target.closest('.bet-cashout');
-  const b = btn && betRows.get(btn.dataset.bet);
-  if(!b) return;
+// Cash out: hold to confirm, with what the database will pay at the moment
+// the press starts; then show what it paid.
+bindHold(document.getElementById('betsBody'), '.bet-cashout', { ms:holdMs, note:(btn)=>{
+  const b = betRows.get(btn.dataset.bet);
+  if(!b) return '';
   const { payout, fee } = betCashOut(b, betPrice(b));
-  if(!confirm('Cash out your '+(b.direction === 'down' ? 'Under' : 'Over')+' bet on '+betClub(b)+"? You'll get "+payout.toFixed(2)+' coins'+
-    (b.stop != null ? ' (includes a '+fee.toFixed(2)+' early-exit fee)' : '')+'.')) return;
+  return 'Cash out your '+(b.direction === 'down' ? 'Under' : 'Over')+' bet on '+betClub(b)+"? You'll get "+payout.toFixed(2)+' coins'+
+    (b.stop != null ? ' (includes a '+fee.toFixed(2)+' early-exit fee)' : '')+'.';
+}, onConfirm: async (btn)=>{
+  const b = betRows.get(btn.dataset.bet);
+  if(!b) return;
   const msg = document.getElementById('betsMsg');
   msg.className = 'm-msg';
   btn.disabled = true;
@@ -3574,7 +4198,7 @@ document.getElementById('betsBody').addEventListener('click', async (e)=>{
   msg.textContent = 'Cashed out: +' + Number(data).toFixed(2) + ' coins.'; msg.className = 'm-msg ok';
   refreshWallet();
   achCheck();
-});
+} });
 
 // Sell straight from the portfolio — reuses the same trade modal, opened
 // on the sell tab so the flow is identical to selling from the market.
@@ -3797,6 +4421,14 @@ function achShow(mode){
   document.getElementById('achBody').hidden = mode !== 'body';
 }
 function achPanelNote(html){ document.getElementById('achPanel').innerHTML = '<p class="ach-note">' + html + '</p>'; }
+// While my_achievements loads: a note line and three challenge cards.
+function achPanelSkel(){
+  document.getElementById('achPanel').innerHTML = '<p class="ach-note">' + skel('62%') + '</p>' +
+    '<div class="ach-list" aria-hidden="true">' + ['70%', '58%', '64%'].map((w)=>
+      '<div class="ach-skel-item"><div class="ach-top"><span class="ach-title">' + skel(w) + '</span></div>' +
+      '<span class="ach-tier">' + skel('40px') + '</span><div class="ach-desc">' + skel('88%') + '</div>' +
+      '<div class="ach-bar"></div><div class="ach-foot">' + skel('30%') + '</div></div>').join('') + '</div>';
+}
 
 // Called whenever the signed-in player changes: probe the catalogue.
 async function achAuthChanged(){
@@ -3811,7 +4443,7 @@ async function achAuthChanged(){
   if(!achAvail) return;
   if(!currentSession) return achShow('teaser');
   achShow('body');
-  achPanelNote('Loading your achievements…');
+  achPanelSkel();
   if(achInView) achLoad();
 }
 // Opens the section: my_achievements, then the tabs.
@@ -3945,23 +4577,26 @@ function achRender(){
   const d = achData;
   if(!d) return;
   const panel = document.getElementById('achPanel');
+  let html;
   if(achTab === 'weekly'){
-    panel.innerHTML = '<p class="ach-note">One easy, one medium and one hard challenge, new every Monday.</p>' +
+    html = '<p class="ach-note">One easy, one medium and one hard challenge, new every Monday.</p>' +
       achItemsHtml(d.weekly && d.weekly.items, 'Ends Sunday', "This week's challenges aren't ready yet. Check back soon.");
   } else if(achTab === 'monthly'){
     const ends = d.monthly && d.monthly.ends ? 'Ends ' + achCalDay(d.monthly.ends) : '';
-    panel.innerHTML = '<p class="ach-note">The same three challenges for everyone this month.</p>' +
+    html = '<p class="ach-note">The same three challenges for everyone this month.</p>' +
       achItemsHtml(d.monthly && d.monthly.items, ends, "This month's challenges aren't ready yet. Check back soon.");
   } else if(achTab === 'season'){
     const started = !!(d.season && d.season.started);
-    panel.innerHTML = (started ? '<p class="ach-note">Counted from the start of this season.</p>'
+    html = (started ? '<p class="ach-note">Counted from the start of this season.</p>'
                                : '<p class="ach-note">Starts with the new season.</p>') +
       achItemsHtml(d.season && d.season.items, started ? 'This season' : 'Starts with the new season', 'No season challenges yet.');
   } else {
-    panel.innerHTML = achBadgesHtml(d);
+    html = achBadgesHtml(d);
   }
+  skelSwap(panel, ()=>{ panel.innerHTML = html; });
 }
 
+pillInit(document.getElementById('achTabs'), '.tab-btn', '.tab-btn.active');
 document.getElementById('achTabs').addEventListener('click', (e)=>{
   const b = e.target.closest('.tab-btn');
   if(!b) return;
@@ -4087,6 +4722,7 @@ document.getElementById('notifBell').addEventListener('click', async (e)=>{
   e.stopPropagation();
   const panel = document.getElementById('notifPanel');
   const opening = !panel.classList.contains('open');
+  if(opening) setMenuOrigin(panel, document.getElementById('notifBell'));
   panel.classList.toggle('open', opening);
   if(opening){
     // Opening the panel counts as seeing them, so clear the badge.
@@ -4333,7 +4969,8 @@ function buildSpotlight(){
 
 // Draws the card and chart for the selected club, and the row of top movers
 // underneath, which switch the card when clicked.
-function showSpotlight(){
+function showSpotlight(){ skelSwap(document.querySelector('#spotlight .cupwatch'), drawSpotlight); }
+function drawSpotlight(){
   const caps = document.getElementById('miniCaps');
   if(spotChart){ spotChart.destroy(); spotChart = null; }
   if(!spotMoves.length){
@@ -4442,6 +5079,7 @@ function applyTeams(data){
   leagues = grouped;
   teamById = byId;
   teamsLoaded = true;
+  csReady();
   // Portfolio and watchlist may have drawn before the clubs' closed state arrived.
   if(closedChanged && currentSession){ loadPortfolio(); loadWatchlist(); }
 
@@ -4455,6 +5093,7 @@ function applyTeams(data){
     if(btn){
       tabBar.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
       btn.classList.add('active');
+      pillMove(tabBar, false);   // a reload, not a tap: no glide from the first tab
       renderTable(activeKey);
     }
   }
@@ -4693,11 +5332,20 @@ function lgRenderList(){
   const box = document.getElementById('lgList');
   if(!box) return;
   if(lgRows === null){
-    box.innerHTML = lgListState === 'error'
-      ? '<div class="lg-empty">Couldn\'t load your leagues. <button type="button" class="lg-btn ghost small" id="lgRetry">Try again</button></div>'
-      : '<div class="lg-empty">Loading your leagues…</div>';
+    if(lgListState === 'error')
+      box.innerHTML = '<div class="lg-empty">Couldn\'t load your leagues. <button type="button" class="lg-btn ghost small" id="lgRetry">Try again</button></div>';
+    // While loading: two placeholder rows shaped like league rows.
+    else if(!box.querySelector('.lg-skel-item'))
+      box.innerHTML = '<ul class="lg-list" aria-hidden="true">' + ['52%', '38%'].map((w)=>
+        '<li><div class="lg-skel-item">'+skel('38px', 'sk-badge')+
+        '<span class="lg-item-main"><span class="lg-item-name">'+skel(w)+'</span><span class="lg-item-meta">'+skel('64%')+'</span></span></div></li>').join('') + '</ul>';
     return;
   }
+  skelSwap(box, lgDrawList);
+}
+function lgDrawList(){
+  const box = document.getElementById('lgList');
+  if(!box || lgRows === null) return;
   if(!lgRows.length){
     box.innerHTML = '<div class="lg-empty">You\'re not in any leagues yet. Create one, or join with a code from a friend.</div>';
     return;
@@ -4812,6 +5460,7 @@ async function lgLoadView(){
   lgRenderView();
 }
 function lgRenderView(){
+  if(holdBusy()) return holdAfter(lgRenderView);   // not under a held button
   const view = document.getElementById('lgView');
   const chatFocus = lgChatFocus();
   const back = '<button type="button" class="lg-back" id="lgBack">← My leagues</button>';
@@ -4846,7 +5495,7 @@ function lgRenderView(){
       '<div class="lg-side">'+
         '<div class="lg-card"><div class="lg-h">Player of the week</div><div id="lgPotw">'+lgPotwHtml(potw, L)+'</div></div>'+
         (owner ? lgCodeHtml(L) + lgSettingsHtml(L) : '')+
-        '<div class="lg-card"><button type="button" class="lg-btn ghost" id="lgLeave">Leave league</button>'+
+        '<div class="lg-card"><button type="button" class="lg-btn ghost pm-hold" id="lgLeave" data-hold-ms="1000"'+HOLD_ARIA+'>Leave league'+HOLD_FILL+'</button><div class="pm-hold-note" role="status"></div>'+
           (owner && members.length > 1 ? '<p class="lg-note" style="margin-top:10px">If you leave, another member becomes the owner, usually the member who\'s been in the league longest.</p>' : '')+
           lgMsg('lgLeaveMsg')+'</div>'+
       '</div>'+
@@ -4942,7 +5591,7 @@ function lgMembersHtml(members, owner){
     '<li class="lg-member"><div class="lg-mmain"><div class="lg-mline"><span class="lg-mname">'+escapeHtml(m.display_name || 'Trader')+'</span>'+
       tierBadge(m.tier)+(m.is_owner ? '<span class="lg-tag">Owner</span>' : '')+'</div>'+
       '<div class="lg-mdate">Joined '+escapeHtml(lgShortDate(m.joined_at))+'</div></div>'+
-      (owner && !m.is_owner ? '<button type="button" class="lg-btn danger small lg-kick" data-member="'+escapeHtml(m.member_id)+'">Kick</button>' : '')+
+      (owner && !m.is_owner ? '<button type="button" class="lg-btn danger small lg-kick pm-hold" data-member="'+escapeHtml(m.member_id)+'" data-hold-ms="1000"'+HOLD_ARIA+'>Kick'+HOLD_FILL+'</button><div class="pm-hold-note" role="status"></div>' : '')+
     '</li>').join('')+'</ul>';
 }
 function lgCodeHtml(L){
@@ -4978,7 +5627,7 @@ function lgSettingsHtml(L){
       '<div class="lg-row"><input class="lg-input" id="lgRenameInput" maxlength="40" value="'+escapeHtml(L.name)+'">'+
       '<button type="submit" class="lg-btn ghost" id="lgRenameBtn">Rename</button></div>'+lgMsg('lgRenameMsg')+'</form>'+
     '<div class="lg-set" id="lgBrand">'+lgBrandHtml(L)+'</div>'+
-    '<div class="lg-set"><button type="button" class="lg-btn danger" id="lgDelete">Delete league</button>'+lgMsg('lgDeleteMsg')+'</div>'+
+    '<div class="lg-set"><button type="button" class="lg-btn danger pm-hold" id="lgDelete" data-hold-ms="1500"'+HOLD_ARIA+'>Delete league'+HOLD_FILL+'</button><div class="pm-hold-note" role="status"></div>'+lgMsg('lgDeleteMsg')+'</div>'+
   '</div>';
 }
 function lgBrandPicked(){
@@ -5010,10 +5659,10 @@ function lgChatRowHtml(m){
   const id = escapeHtml(m.id);
   if(m.kind === 'system')
     return '<li class="lg-chat-row sys" data-id="'+id+'">'+(m.deleted ? '<span class="lg-chat-body gone">Message deleted</span>' : escapeHtml(m.body))+time+
-      (m.can_delete && !m.deleted ? '<button type="button" class="lg-chat-del" data-id="'+id+'" aria-label="Delete this message">Delete</button>' : '')+'</li>';
+      (m.can_delete && !m.deleted ? '<button type="button" class="lg-chat-del pm-hold" data-id="'+id+'" data-hold-ms="600"'+HOLD_ARIA+' aria-label="Delete this message">Delete'+HOLD_FILL+'</button>' : '')+'</li>';
   return '<li class="lg-chat-row'+(m.is_me ? ' me' : '')+'" data-id="'+id+'">'+
     '<div class="lg-chat-meta"><span class="lg-chat-name">'+escapeHtml(m.name || 'Trader')+'</span>'+time+
-      (m.can_delete && !m.deleted ? '<button type="button" class="lg-chat-del" data-id="'+id+'" aria-label="Delete this message">Delete</button>' : '')+'</div>'+
+      (m.can_delete && !m.deleted ? '<button type="button" class="lg-chat-del pm-hold" data-id="'+id+'" data-hold-ms="600"'+HOLD_ARIA+' aria-label="Delete this message">Delete'+HOLD_FILL+'</button>' : '')+'</div>'+
     (m.deleted ? '<div class="lg-chat-body gone">Message deleted</div>' : '<div class="lg-chat-body">'+escapeHtml(m.body)+'</div>')+
   '</li>';
 }
@@ -5053,6 +5702,7 @@ function lgChatMounted(focus){
 }
 // Redraws just the chat card (when its state changes).
 function lgChatRender(){
+  if(holdBusy()) return holdAfter(lgChatRender);
   const card = document.getElementById('lgChat');
   if(!card){
     // The card appears with the view (lgRenderView); before that there's nothing to draw.
@@ -5129,7 +5779,7 @@ async function lgChatFetch(mode){
       c.msgs = got;
       c.newest = got.length ? newest(got) : null;
       if(first){ c.state = 'ok'; c.stick = true; }
-      if(first || !document.getElementById('lgChatList')) lgChatRender();
+      if(first || holdBusy() || !document.getElementById('lgChatList')) lgChatRender();
       else {
         const list = document.getElementById('lgChatList');
         list.innerHTML = lgChatListHtml(c);
@@ -5147,7 +5797,8 @@ async function lgChatFetch(mode){
         c.msgs = all.slice(drop);
         c.newest = newest(fresh);
         const list = document.getElementById('lgChatList');
-        if(list){
+        if(holdBusy()) lgChatRender();   // redrawn whole once the hold ends
+        else if(list){
           if(drop >= had) list.innerHTML = lgChatListHtml(c);
           else {
             if(drop){
@@ -5205,6 +5856,7 @@ function lgChatSendState(){
 }
 
 // ----- Actions -----
+pillInit(document.querySelector('#leaderboard .lb-tabs'), '.tab-btn', '.tab-btn.active');
 document.getElementById('lbTabOverall').addEventListener('click', ()=>lgSetTab(false));
 document.getElementById('lbTabLeagues').addEventListener('click', ()=>lgSetTab(true));
 document.getElementById('lgPanel').addEventListener('click', async (e)=>{
@@ -5218,17 +5870,7 @@ document.getElementById('lgPanel').addEventListener('click', async (e)=>{
   if(t.id === 'lgViewRetry') return lgLoadView();
   if(!L) return;
   const id = L.id;
-  if(t.classList.contains('lg-chat-del')){
-    const c = lgChat;
-    if(!c || !confirm('Delete this message?')) return;
-    const r = await lgCall('league_chat_delete', { p_message:Number(t.dataset.id) }, 'lgChatMsg', t);
-    if(r.ok && c === lgChat) lgChatFetch('full');
-  } else if(t.classList.contains('lg-kick')){
-    const m = (L.members || []).find((x)=>String(x.member_id) === t.dataset.member);
-    if(!m || !confirm('Remove '+(m.display_name || 'Trader')+' from '+L.name+"? They'll need a new code to rejoin.")) return;
-    const r = await lgCall('kick_member', { p_league:id, p_member:m.member_id }, 'lgMembersMsg', t);
-    if(r.ok){ lgSetMsg('lgMembersMsg', 'Removed '+(m.display_name || 'Trader')+'. The invite code has changed.', 'ok'); lgLoadView(); }
-  } else if(t.id === 'lgCopy' || t.id === 'lgShare'){
+  if(t.id === 'lgCopy' || t.id === 'lgShare'){
     // Share uses the phone's share menu where there is one; otherwise, and
     // for Copy link, the link goes to the clipboard.
     const code = L.invite_code || '';
@@ -5253,18 +5895,50 @@ document.getElementById('lgPanel').addEventListener('click', async (e)=>{
     const pick = t.id === 'lgBrandSave' ? lgBrandPick : { colour:null, emblem:null };
     const r = await lgCall('set_league_branding', { p_league:id, p_colour:pick.colour, p_emblem:pick.emblem }, 'lgBrandMsg', t);
     if(r.ok){ lgSetMsg('lgBrandMsg', t.id === 'lgBrandSave' ? 'Branding saved.' : 'Branding removed.', 'ok'); lgLoadView(); }
-  } else if(t.id === 'lgDelete'){
-    if(!confirm('Delete '+L.name+" for everyone? This can't be undone.")) return;
-    const r = await lgCall('delete_league', { p_league:id }, 'lgDeleteMsg', t);
-    if(r.ok) lgClose('Deleted '+L.name+'.');
-  } else if(t.id === 'lgLeave'){
-    const alone = (L.members || []).length <= 1;
-    const q = 'Leave '+L.name+'?' + (L.is_owner ? (alone ? " You're the only member, so the league will be deleted." : ' Another member becomes the owner, usually the member who\'s been in the league longest.') : '');
-    if(!confirm(q)) return;
-    const r = await lgCall('leave_league', { p_league:id }, 'lgLeaveMsg', t);
-    if(r.ok) lgClose('You left '+L.name+'.');
   }
 });
+// The risky ones are held to confirm (bindHold): the line under the button
+// says what will happen, from the league as it was when the press started.
+{
+  const panel = document.getElementById('lgPanel');
+  const league = ()=> lgData && lgData.detail;
+  const member = (t)=>{ const L = league(); return L && (L.members || []).find((x)=>String(x.member_id) === t.dataset.member); };
+  bindHold(panel, '.lg-chat-del', { ms:holdMs, label:'Hold to delete', onConfirm: async (t)=>{
+    const c = lgChat;
+    if(!c || !league()) return;
+    const r = await lgCall('league_chat_delete', { p_message:Number(t.dataset.id) }, 'lgChatMsg', t);
+    if(r.ok && c === lgChat) lgChatFetch('full');
+  } });
+  bindHold(panel, '.lg-kick', { ms:holdMs, note:(t)=>{
+    const m = member(t);
+    return m ? 'Remove '+(m.display_name || 'Trader')+"? They'll need a new code to rejoin." : '';
+  }, onConfirm: async (t)=>{
+    const L = league(), m = member(t);
+    if(!L || !m) return;
+    const r = await lgCall('kick_member', { p_league:L.id, p_member:m.member_id }, 'lgMembersMsg', t);
+    if(r.ok){ lgSetMsg('lgMembersMsg', 'Removed '+(m.display_name || 'Trader')+'. The invite code has changed.', 'ok'); lgLoadView(); }
+  } });
+  bindHold(panel, '#lgDelete', { ms:holdMs, note:()=>{
+    const L = league();
+    return L ? 'Delete '+L.name+" for everyone? This can't be undone." : '';
+  }, onConfirm: async (t)=>{
+    const L = league();
+    if(!L) return;
+    const r = await lgCall('delete_league', { p_league:L.id }, 'lgDeleteMsg', t);
+    if(r.ok) lgClose('Deleted '+L.name+'.');
+  } });
+  bindHold(panel, '#lgLeave', { ms:holdMs, note:()=>{
+    const L = league();
+    if(!L) return '';
+    const alone = (L.members || []).length <= 1;
+    return 'Leave '+L.name+'?' + (L.is_owner ? (alone ? " You're the only member, so the league will be deleted." : ' Another member becomes the owner, usually the member who\'s been in the league longest.') : '');
+  }, onConfirm: async (t)=>{
+    const L = league();
+    if(!L) return;
+    const r = await lgCall('leave_league', { p_league:L.id }, 'lgLeaveMsg', t);
+    if(r.ok) lgClose('You left '+L.name+'.');
+  } });
+}
 document.getElementById('lgPanel').addEventListener('submit', async (e)=>{
   e.preventDefault();
   const f = e.target;
@@ -5568,6 +6242,7 @@ function mNavMark(id){
     else b.removeAttribute('aria-current');
   }
 }
+pillInit(document.getElementById('mNav'), '.m-nav-btn', '.m-nav-btn[aria-current="true"]');
 document.getElementById('mNavMarket').addEventListener('click', ()=>{
   document.getElementById('explorer').scrollIntoView({ block:'start' });
   mNavMark('mNavMarket');
@@ -6047,6 +6722,8 @@ tradeOverlay.addEventListener('click', (e)=>{ if(e.target===tradeOverlay) closeT
 
 // Buy, Sell or Trade with levels: highlight the tab and show its form.
 const TRADE_TABS = { buy: 'tabBuy', sell: 'tabSell', bet: 'tabBet' };
+pillInit(document.querySelector('#tradeOverlay .trade-tabs'), '.trade-tab', '.trade-tab.active');
+pillInit(document.getElementById('betDirs'), '.trade-tab', '.trade-tab.active');
 function showTradeTab(side){
   tradeSide = side;
   for(const [s, tabId] of Object.entries(TRADE_TABS)){
@@ -6570,6 +7247,7 @@ function renderPractice(){
     '<button type="button" class="m-btn primary pv-play" id="pvPlay">Play matchday '+(state.day + 1)+'</button></section>';
   document.getElementById('pvBody').innerHTML = stats + results +
     '<div class="pv-grid"><div class="pv-col">'+clubs+'</div><div class="pv-col">'+pvPositionsHtml()+fixtures+'</div></div>';
+  for(const row of document.querySelectorAll('#pvBody .trade-tabs, #pvBody .bet-dirs')) pillInit(row, '.trade-tab', '.trade-tab.active');
   pvUpdatePanel();
 }
 
@@ -7065,6 +7743,7 @@ document.getElementById('kaList').addEventListener('mousedown', (e)=>{
   if(li){ e.preventDefault(); kaSubmit(li.dataset.id); }
 });
 document.getElementById('kaInput').addEventListener('blur', ()=> setTimeout(()=>{ document.getElementById('kaList').hidden = true; }, 150));
+pillInit(document.querySelector('.ka-tabs'), '.ka-tab', '.ka-tab.active');
 document.querySelectorAll('.ka-tab[data-game]').forEach(tab=> tab.addEventListener('click', ()=>{
   document.querySelectorAll('.ka-tab').forEach(t=>t.classList.remove('active'));
   tab.classList.add('active');
@@ -7111,7 +7790,9 @@ loadSiteSettings();
 function drawHeroChart(){
   const keys = orderedLeagueKeys();
   if(!teamsLoaded || !keys.length) return;
-  const key = keys[0];
+  skelSwap(document.querySelector('.hero-chart'), ()=> drawHeroChartNow(keys[0]));
+}
+function drawHeroChartNow(key){
   const c = leagueComposite(key);
   document.getElementById('heroChartTitle').textContent = leagues[key].label.toUpperCase() + ' · COMPOSITE';
   document.getElementById('heroChartValue').textContent = c.value.toFixed(2);
