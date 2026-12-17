@@ -5,7 +5,7 @@
 // live re-renders wait for the hold, and keyboard, touch and reduced motion
 // all keep the hold.
 import assert from 'node:assert/strict';
-import { openPage } from './harness.mjs';
+import { openPage, withStatus } from './harness.mjs';
 
 const URL_ = 'http://127.0.0.1:8765/index.html';
 const USER = { id: 'u1', email: 'fan@example.com' };
@@ -58,7 +58,7 @@ async function run(name, opts, fn) {
     await page.waitForSelector('#lbTabLeagues', { timeout: 8000 });
     await fn(page);
     assert.equal(dialogs, 0, 'no confirm() pop-up');
-    assert.deepEqual(errors, [], 'page errors');
+    assert.deepEqual(errors.filter((e) => !(opts.allow && opts.allow.test(e))), [], 'page errors');
   } catch (e) { e.message = name + ': ' + e.message; throw e; }
   finally { await browser.close(); }
 }
@@ -92,6 +92,12 @@ const scaleOf = (page, sel) => page.$eval(sel + ' .pm-hold-fill', (f) => { const
     await openLeague(page);
     assert.equal(await page.$eval('#lgDelete', (b) => b.classList.contains('pm-hold')), true, 'Delete league is a hold button');
     assert.equal(await page.$eval('#lgDelete', (b) => b.dataset.holdMs), '1500');
+    // Screen readers and switch access are told it needs a hold.
+    for (const sel of ['#lgDelete', '#lgLeave', '.lg-kick', '.lg-chat-del']) {
+      await page.waitForSelector(sel, { timeout: 8000 });
+      assert.deepEqual(await page.$$eval(sel, (els) => [...new Set(els.map((b) => b.getAttribute('aria-description')))]), ['Press and hold to confirm'], sel + ' aria-description');
+    }
+    assert.equal(await page.getAttribute('.lg-chat-del', 'aria-label'), 'Delete this message');
     await page.click('#lgDelete');
     assert.equal(await noteOf(page, '#lgDelete'), 'Hold to confirm');
     assert.ok(await page.isVisible('#lgDelete + .pm-hold-note'), 'hint shown');
@@ -202,13 +208,14 @@ const scaleOf = (page, sel) => page.$eval(sel + ' .pm-hold-fill', (f) => { const
   });
 }
 
-// 5. survives re-render: a league reload mid-hold waits; the hold completes once,
-//    then the deferred re-render runs.
+// 5. survives re-render: a league reload mid-hold waits; the hold completes once;
+//    the deferred re-render waits for the reply too (here a refusal, so the
+//    view stays), so a second full hold before the reply sends nothing.
 {
   const log = [];
   const state = { name: 'Sunday League' };
-  await run('survives re-render', { session: USER, routes: leagueRoutes(log, state, {
-    'rpc/delete_league': async () => { await sleep(1500); return null; },
+  await run('survives re-render', { session: USER, allow: /status of 400/, routes: leagueRoutes(log, state, {
+    'rpc/delete_league': async () => { await sleep(2500); return withStatus(400, { code: 'P0001', message: 'Try again later.' }); },
   }) }, async (page) => {
     await openLeague(page);
     await page.$eval('#lgDelete', (b) => { b.dataset.mark = 'first'; });
@@ -224,8 +231,15 @@ const scaleOf = (page, sel) => page.$eval(sel + ' .pm-hold-fill', (f) => { const
     await sleep(800);   // ~1.6 s in
     await page.mouse.up();
     await until(() => count(log, 'delete_league') === 1, 'delete_league');
-    await page.waitForFunction(() => document.getElementById('lgViewName')?.textContent === 'Renamed FC', null, { timeout: 3000 });
-    await page.waitForFunction(() => /Deleted Renamed FC\./.test(document.getElementById('lgListMsg').textContent), null, { timeout: 8000 });
+    // The reply is still on its way: no rebuild yet, and a second hold sends nothing.
+    assert.equal(await page.textContent('#lgViewName'), 'Sunday League', 're-render waits for the reply');
+    await hold(page, '#lgDelete', 1600);
+    assert.equal(count(log, 'delete_league'), 1, 'no second call while the first is in flight');
+    // The reply: the deferred re-render runs, with the refusal kept.
+    await page.waitForFunction(() => document.getElementById('lgViewName')?.textContent === 'Renamed FC', null, { timeout: 5000 });
+    await page.waitForFunction(() => /Try again later\./.test(document.getElementById('lgDeleteMsg')?.textContent || ''), null, { timeout: 5000 });
+    assert.notEqual(await page.$eval('#lgDelete', (b) => b.dataset.mark || ''), 'first', 'rebuilt after the reply');
+    assert.equal(await page.isDisabled('#lgDelete'), false, 'can try again');
     assert.equal(count(log, 'delete_league'), 1, 'exactly one call');
     assert.equal(await page.evaluate(() => holdBusy()), false);
   });
@@ -262,27 +276,75 @@ const scaleOf = (page, sel) => page.$eval(sel + ' .pm-hold-fill', (f) => { const
   });
 }
 
-// 7. touch: a long press completes and doesn't select text or open a menu.
+// 7. touch (a phone context, CDP touch events): a still long press completes
+//    and doesn't select text or open a menu; a drag that starts on a hold
+//    button scrolls and never confirms. Desktop: moving off the button cancels.
+const PHONE = { viewport: { width: 375, height: 700 }, contextOptions: { hasTouch: true, isMobile: true } };
+async function touchDrag(page, sel, steps, dy, gap) {
+  const cdp = await page.context().newCDPSession(page);
+  await page.$eval(sel, (b) => b.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await sleep(400);
+  const b = await page.locator(sel).first().boundingBox();
+  const x = b.x + b.width / 2; let y = b.y + b.height / 2;
+  const y0 = await page.evaluate(() => scrollY);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let i = 0; i < steps; i++) { y -= dy; await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] }); await sleep(gap); }
+  if (!steps) await sleep(gap);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(500);
+  return (await page.evaluate(() => scrollY)) - y0;
+}
 {
   const log = [];
-  let cdp;
-  await run('touch', { session: USER, routes: leagueRoutes(log, { name: 'Sunday League' }), setup: async (page, context) => {
-    cdp = await context.newCDPSession(page);
-    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
-  } }, async (page) => {
+  await run('touch: still hold', { session: USER, ...PHONE, routes: leagueRoutes(log, { name: 'Sunday League' }) }, async (page) => {
     await openLeague(page);
     await page.locator('#lgDelete').scrollIntoViewIfNeeded();
-    assert.equal(await page.$eval('#lgDelete', (b) => getComputedStyle(b).userSelect), 'none');
+    const st = await page.$eval('#lgDelete', (b) => { const c = getComputedStyle(b); return { us: c.userSelect, ta: c.touchAction }; });
+    assert.equal(st.us, 'none');
+    assert.equal(st.ta, 'manipulation', 'the page can still scroll from the button');
     assert.equal(await page.$eval('#lgDelete', (b) => {
       const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
       b.dispatchEvent(e); return e.defaultPrevented;
     }), true, 'long-press menu prevented');
-    const b = await page.locator('#lgDelete').boundingBox();
-    const pt = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt] });
-    await sleep(1600);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touchDrag(page, '#lgDelete', 0, 0, 1700);
     await until(() => count(log, 'delete_league') === 1, 'delete_league');
+  });
+}
+{
+  const log = [];
+  await run('touch: drag on Delete league', { session: USER, ...PHONE, routes: leagueRoutes(log, { name: 'Sunday League' }) }, async (page) => {
+    await openLeague(page);
+    const moved = await touchDrag(page, '#lgDelete', 20, 15, 90);   // 1.8 s, 300px up
+    await sleep(500);
+    assert.equal(count(log, 'delete_league'), 0, 'a drag never deletes (scrolled ' + moved + 'px)');
+    assert.equal(await noteOf(page, '#lgDelete'), '', 'no "Hold to confirm" hint after a drag');
+  });
+}
+{
+  const log = [];
+  await run('touch: drag on a chat Delete', { session: USER, ...PHONE, routes: leagueRoutes(log, { name: 'Sunday League' }) }, async (page) => {
+    await openLeague(page);
+    await page.waitForSelector('.lg-chat-del', { timeout: 8000 });
+    await touchDrag(page, '.lg-chat-del', 8, 15, 90);   // 720 ms, 120px up
+    await sleep(300);
+    assert.equal(count(log, 'league_chat_delete'), 0, 'a drag never deletes a message');
+    assert.equal((await page.textContent('.lg-chat-del')).trim(), 'Delete', 'label back, no hint');
+  });
+}
+{
+  const log = [];
+  await run('desktop: moving off the button cancels', { session: USER, routes: leagueRoutes(log, { name: 'Sunday League' }) }, async (page) => {
+    await openLeague(page);
+    await press(page, '#lgDelete');
+    await sleep(200);
+    const b = await page.locator('#lgDelete').boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y - 80, { steps: 5 });
+    await sleep(1600);
+    await page.mouse.up();
+    await sleep(300);
+    assert.equal(count(log, 'delete_league'), 0, 'moved off: nothing sent');
+    assert.equal(await noteOf(page, '#lgDelete'), '', 'no hint after moving off');
+    assert.equal(await scaleOf(page, '#lgDelete'), 0, 'fill drained');
   });
 }
 
@@ -334,6 +396,7 @@ const bet = (price) => ({ id: 7, team_id: BRENTFORD, direction: 'down', stake: 1
     const btn = '#betsBody .bet-cashout[data-bet="7"]';
     await page.waitForSelector(btn, { timeout: 8000 });
     assert.equal(await page.$eval(btn, (b) => b.dataset.holdMs), '800');
+    assert.equal(await page.getAttribute(btn, 'aria-description'), 'Press and hold to confirm');
     // Not at 500 ms
     await hold(page, btn, 500);
     await sleep(400);

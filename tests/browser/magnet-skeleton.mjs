@@ -15,6 +15,11 @@ const TEAMS = NAMES.map((name, i) => ({
   id: 'aaaaaaaa-0000-0000-0000-00000000000' + (i + 1), name, league: 'epl', league_label: 'Premier League',
   tier: 'EPL', price: 70 + i, chg: i % 2 ? 1.5 : -0.5, league_order: 1, closed: false, ucl_stage: null,
 }));
+// A full Premier League (20 clubs): the table skeleton has 20 rows, so it doesn't jump.
+const TEAMS20 = Array.from({ length: 20 }, (_, i) => ({
+  id: 'bbbbbbbb-0000-0000-0000-' + String(i + 1).padStart(12, '0'), name: NAMES[i] || 'Club ' + (i + 1), league: 'epl', league_label: 'Premier League',
+  tier: 'EPL', price: 70 + i, chg: i % 2 ? 1.5 : -0.5, league_order: 1, closed: false, ucl_stage: null,
+}));
 const LIST = [
   { league_id: 1, name: 'Sunday League', type: 'classic', is_owner: true, member_count: 3, colour: null, emblem: null },
   { league_id: 2, name: 'Office', type: 'classic', is_owner: false, member_count: 12, colour: null, emblem: null },
@@ -111,7 +116,7 @@ await run('magnet buttons', { routes: { teams: () => TEAMS } }, async (page) => 
 });
 
 // ----- Skeletons -----
-await run('skeletons while loading', { routes: { teams: delayed(1500, TEAMS) } }, async (page) => {
+await run('skeletons while loading', { routes: { teams: delayed(1500, TEAMS20) } }, async (page) => {
   await page.waitForSelector('#tableBody tr', { timeout: 8000 });
   await page.waitForTimeout(200);
   const r = await page.evaluate(() => ({
@@ -123,12 +128,12 @@ await run('skeletons while loading', { routes: { teams: delayed(1500, TEAMS) } }
     loaded: teamsLoaded,
   }));
   assert.equal(r.loaded, false, 'still waiting for the clubs');
-  assert.ok(r.rows >= 5, 'table skeleton rows: ' + r.rows);
+  assert.equal(r.rows, 20, 'table skeleton rows');
   assert.ok(r.hero, 'hero chart skeleton');
   assert.ok(r.cw, 'club of the week skeleton');
   assert.ok(!r.text, 'no "Loading market…" text');
 
-  await page.waitForFunction(() => document.querySelectorAll('#tableBody tr:not(.sk-row)').length === 8, null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelectorAll('#tableBody tr:not(.sk-row)').length === 20, null, { timeout: 8000 });
   await page.waitForTimeout(400);
   const after = await page.evaluate(() => ({
     skel: document.querySelectorAll('.pm-skel').length,
