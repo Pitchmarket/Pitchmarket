@@ -510,7 +510,7 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 
 /* ===== Achievements: challenges, badges, milestones ===== */
 .ach-list{ list-style:none; display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; }
-.ach-item, .ach-ms{ background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:16px 18px; box-shadow:var(--shadow); min-width:0; display:flex; flex-direction:column; gap:8px; }
+.ach-item, .ach-ms, .ach-skel-item{ background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:16px 18px; box-shadow:var(--shadow); min-width:0; display:flex; flex-direction:column; gap:8px; }
 .ach-item.done{ border-color:color-mix(in srgb, var(--surge) 45%, var(--border)); }
 .ach-top{ display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
 .ach-title{ font-weight:700; font-size:15px; min-width:0; overflow-wrap:anywhere; }
@@ -559,7 +559,7 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .lg-card{ background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:18px 20px; box-shadow:var(--shadow); min-width:0; }
 .lg-h{ font-family:var(--font-mono); font-size:10.5px; font-weight:500; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.06em; margin-bottom:12px; }
 .lg-list{ list-style:none; display:flex; flex-direction:column; gap:8px; }
-.lg-item{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:12px 14px; color:var(--chalk); font:inherit; cursor:pointer; transition:border-color .15s; }
+.lg-item, .lg-skel-item{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:12px 14px; color:var(--chalk); font:inherit; cursor:pointer; transition:border-color .15s; }
 .lg-item:hover{ border-color:var(--steel-dim); }
 .lg-item:focus-visible, .lg-back:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 .lg-item-main{ flex:1; min-width:0; }
@@ -999,7 +999,8 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
   .mx-table .buy-btn:not(.paused){ display:none; }
   .mx-table .buy-btn.paused{ padding:3px 6px; font-size:10px; }
   .mx-table .star-btn{ min-width:40px; min-height:40px; font-size:17px; }
-  .mx-table tr.sk-row{ grid-template-areas:"name spark price act"; }
+  .mx-table .sk-btn{ width:24px; height:24px; margin:8px; }
+  .mx-table .sk-spark{ width:56px !important; height:24px; }
 
   /* Portfolio: one card per holding. */
   .pf-table tbody tr{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); grid-template-areas:"name name value" "name name pnl" "shares cost now" "sell sell sell";
@@ -1761,9 +1762,30 @@ html{ scroll-padding-top:56px; }
 @keyframes pm-drop{ from{ opacity:0; transform:translateY(-4px); } }
 .nav-links a.on{ color:var(--chalk); box-shadow:inset 0 -2px 0 var(--gilt); }
 /* Placeholders while the first data loads */
-.sk{ display:inline-block; height:12px; border-radius:4px; vertical-align:middle; background:linear-gradient(90deg, var(--panel2) 25%, var(--border) 50%, var(--panel2) 75%); background-size:200% 100%; }
-@media (prefers-reduced-motion: no-preference){ .sk{ animation:pm-shimmer 1.3s linear infinite; } }
-@keyframes pm-shimmer{ to{ background-position:-200% 0; } }
+/* Magnetic buttons (magnetize()): JS sets --mag-x / --mag-y while a mouse is
+   near; the button follows over 150ms and springs back over 250ms. */
+@media (prefers-reduced-motion: no-preference) and (hover:hover) and (pointer:fine){
+  [data-magnet]{ transform:translate(var(--mag-x, 0px), var(--mag-y, 0px)); transition:transform .25s cubic-bezier(.2,.8,.2,1); }
+  [data-magnet].pm-mag-near{ transition:transform .15s ease-out; }
+  /* Play free keeps its colour transitions from the rule further up. */
+  .btn-primary[data-magnet]{ transition:color .15s, background-color .15s, border-color .15s, transform .25s cubic-bezier(.2,.8,.2,1); }
+  .btn-primary[data-magnet].pm-mag-near{ transition:color .15s, background-color .15s, border-color .15s, transform .15s ease-out; }
+  .btn-primary[data-magnet]:active, .m-btn[data-magnet]:active, .pro-btn[data-magnet]:active{ transform:translate(var(--mag-x, 0px), var(--mag-y, 0px)) scale(.97); }
+}
+/* .pm-skel: a rounded grey bar sized in em, so a line of skeleton is as
+   tall as the line of text it stands in for. skelSwap() crossfades it out. */
+.pm-skel{ display:inline-block; position:relative; overflow:hidden; height:.8em; max-width:100%; border-radius:4px; vertical-align:middle; background:var(--border-soft); }
+.pm-skel.block{ display:block; }
+.pm-skel-fill{ position:absolute; inset:0; width:auto; height:auto; border-radius:var(--r-sm); }
+.sk-spark{ height:34px; opacity:.6; vertical-align:baseline; }
+.sk-btn{ width:58px; height:24px; border-radius:var(--r-sm); }
+.lg-skel-item{ cursor:default; }
+.lg-skel-item .sk-badge{ width:38px; height:38px; border-radius:var(--r-md); flex-shrink:0; }
+.ach-skel-item .ach-title{ flex:1; }
+@media (prefers-reduced-motion: no-preference){
+  .pm-skel::after{ content:""; position:absolute; inset:0; background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--chalk) 9%, transparent), transparent); transform:translateX(-100%); animation:pm-shimmer 1.4s ease-in-out infinite; }
+}
+@keyframes pm-shimmer{ to{ transform:translateX(100%); } }
 
 /* "PitchMarket has been updated" note from the service worker */
 .pm-updated{ position:fixed; z-index:200; left:50%; bottom:calc(20px + var(--mnav-h) + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); display:flex; align-items:center; gap:12px; padding:10px 12px 10px 16px; border-radius:999px; background:var(--panel); border:1px solid var(--border); color:var(--chalk); box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:13.5px; animation:pm-rise .25s ease-out; }
@@ -1929,13 +1951,13 @@ html{ scroll-padding-top:56px; }
   <div class="hero-chart">
     <div class="hc-top">
       <div>
-        <div class="hc-title" id="heroChartTitle">Loading market…</div>
-        <div class="hc-value mono" id="heroChartValue">—</div>
+        <div class="hc-title" id="heroChartTitle"><span class="pm-skel" style="width:190px"></span></div>
+        <div class="hc-value mono" id="heroChartValue"><span class="pm-skel" style="width:96px"></span></div>
       </div>
-      <div class="hc-chg" id="heroChartChg">—</div>
+      <div class="hc-chg" id="heroChartChg"><span class="pm-skel" style="width:48px"></span></div>
     </div>
-    <div class="hc-sub" id="heroChartSub">&nbsp;</div>
-    <div style="position:relative; height:190px;"><canvas id="heroChart"></canvas></div>
+    <div class="hc-sub" id="heroChartSub"><span class="pm-skel" style="width:220px"></span></div>
+    <div style="position:relative; height:190px;"><canvas id="heroChart"></canvas><span class="pm-skel pm-skel-fill" aria-hidden="true"></span></div>
   </div>
 </section>
 
@@ -1981,16 +2003,16 @@ html{ scroll-padding-top:56px; }
   <div class="cupwatch">
     <div>
       <div class="cw-badge" id="cwBadge">BIGGEST MOVER · LAST 7 DAYS</div>
-      <div class="cw-name display" id="cwName">Loading the market…</div>
-      <div class="cw-meta" id="cwMeta">&nbsp;</div>
+      <div class="cw-name display" id="cwName"><span class="pm-skel" style="width:220px"></span></div>
+      <div class="cw-meta" id="cwMeta"><span class="pm-skel" style="width:170px"></span></div>
       <div class="cw-price-row">
-        <div class="cw-price mono" id="cwPrice"></div>
-        <div class="cw-price-chg" id="cwPriceChg"></div>
+        <div class="cw-price mono" id="cwPrice"><span class="pm-skel" style="width:120px"></span></div>
+        <div class="cw-price-chg" id="cwPriceChg"><span class="pm-skel" style="width:100px"></span></div>
       </div>
       <div class="cw-stages" id="cwStages"></div>
       <div class="mini-caps" id="miniCaps"></div>
     </div>
-    <div class="cw-chart-wrap"><canvas id="cupChart"></canvas></div>
+    <div class="cw-chart-wrap"><canvas id="cupChart"></canvas><span class="pm-skel pm-skel-fill" aria-hidden="true"></span></div>
   </div>
 </section>
 
@@ -2483,6 +2505,84 @@ function withTransition(update){
 function fadeIn(el){
   if(!el || calm() || !el.animate) return;
   el.animate([{ opacity:0, transform:'translateY(6px)' }, { opacity:1, transform:'none' }], { duration:220, easing:'cubic-bezier(.2,.8,.2,1)' });
+}
+// Magnetic buttons: with a mouse, a [data-magnet] button within 60px of the
+// pointer drifts up to 6px towards it (eased: stronger the closer it is),
+// and springs back over 250ms when the pointer leaves. Only its transform
+// moves (via --mag-x / --mag-y, see the CSS), so layout never changes.
+// Touch screens and reduced motion get nothing. Disabled buttons stay put.
+const MAG_REACH = 60, MAG_MAX = 6;
+const magnetOK = ()=> matchMedia('(hover:hover) and (pointer:fine)').matches && motionOK();
+let magPointer = null, magFrame = 0;
+function magnetize(el){
+  if(!el || !magnetOK()) return;
+  el.setAttribute('data-magnet', '');
+  if(magnetize.bound) return;
+  magnetize.bound = true;
+  document.addEventListener('pointermove', (e)=>{
+    if(e.pointerType !== 'mouse') return;
+    magPointer = { x:e.clientX, y:e.clientY };
+    if(!magFrame) magFrame = requestAnimationFrame(magUpdate);
+  }, { passive:true });
+  const again = ()=>{ if(!magFrame) magFrame = requestAnimationFrame(magUpdate); };
+  const away = ()=>{ magPointer = null; again(); };
+  document.addEventListener('pointerout', (e)=>{ if(!e.relatedTarget) away(); });   // left the window
+  addEventListener('blur', away);
+  addEventListener('scroll', ()=>{ if(magPointer) again(); }, { passive:true });   // the page moved under the mouse
+}
+function magSet(el, x, y){
+  const near = x !== 0 || y !== 0;
+  el.style.setProperty('--mag-x', x.toFixed(2) + 'px');
+  el.style.setProperty('--mag-y', y.toFixed(2) + 'px');
+  el.classList.toggle('pm-mag-near', near);
+}
+function magUpdate(){
+  magFrame = 0;
+  const on = magnetOK();
+  document.querySelectorAll('[data-magnet]').forEach((el)=>{
+    const off = !on || !magPointer || el.disabled || el.getAttribute('aria-disabled') === 'true';
+    const r = el.getBoundingClientRect();
+    if(off || !r.width){ if(el.classList.contains('pm-mag-near')) magSet(el, 0, 0); return; }
+    // Work from the button's resting box, not where the magnet has moved it.
+    const cx = r.left + r.width / 2 - (el._magX || 0), cy = r.top + r.height / 2 - (el._magY || 0);
+    const dx = magPointer.x - cx, dy = magPointer.y - cy;
+    const edge = Math.hypot(Math.max(Math.abs(dx) - r.width / 2, 0), Math.max(Math.abs(dy) - r.height / 2, 0));
+    if(edge > MAG_REACH){ el._magX = el._magY = 0; if(el.classList.contains('pm-mag-near')) magSet(el, 0, 0); return; }
+    const t = 1 - edge / MAG_REACH, pull = 1 - (1 - t) * (1 - t);   // ease-out: firmer as it gets closer
+    let x = dx / (r.width / 2 + MAG_REACH) * MAG_MAX * pull, y = dy / (r.height / 2 + MAG_REACH) * MAG_MAX * pull;
+    const len = Math.hypot(x, y);
+    if(len > MAG_MAX){ x *= MAG_MAX / len; y *= MAG_MAX / len; }
+    el._magX = x; el._magY = y;
+    magSet(el, x, y);
+  });
+}
+// The main calls to action. The Go Pro plan buttons are redrawn by renderPlans().
+magnetize(document.getElementById('heroBtn1'));
+magnetize(document.getElementById('tradeSubmit'));
+// Skeleton handoff: box holds .pm-skel placeholders; render() draws the real
+// content. The placeholders fade out (100ms), render() runs, and the content
+// fades in (100ms): a 200ms crossfade. With reduced motion, or no skeleton in
+// box, render() runs at once. Calls made during the fade replace the pending
+// render, so only the latest one runs; if something else redraws the box
+// meanwhile (an error message), the pending render is dropped. Any
+// placeholders render() didn't overwrite are removed.
+const SKEL_FADE = 100;
+function skelSwap(box, render){
+  const sk = box ? [...box.querySelectorAll('.pm-skel')] : [];
+  if(box && box._skelRender){ box._skelRender = render; return; }
+  const finish = ()=>{ render(); sk.forEach((el)=>{ if(el.isConnected && box.contains(el)) el.remove(); }); };
+  if(!sk.length) return render();
+  if(!motionOK() || !box.animate) return finish();
+  box._skelRender = render;
+  sk.forEach((el)=> el.animate([{ opacity:1 }, { opacity:0 }], { duration:SKEL_FADE, easing:'ease-in', fill:'forwards' }));
+  setTimeout(()=>{
+    const latest = box._skelRender;
+    box._skelRender = null;
+    if(!sk.some((el)=> el.isConnected && box.contains(el))) return;   // redrawn meanwhile
+    render = latest;
+    finish();
+    box.animate([{ opacity:0 }, { opacity:1 }], { duration:SKEL_FADE, easing:'ease-out' });
+  }, SKEL_FADE);
 }
 // Hold to confirm: risky actions need a press-and-hold (pointer, touch, or
 // Space / Enter held) while .pm-hold-fill sweeps across the button. The
@@ -3228,6 +3328,7 @@ function renderPlans(){
       planButton(card)+
     '</div>';
   }).join('');
+  grid.querySelectorAll('.pro-btn').forEach(magnetize);
   const note = document.getElementById('planTestNote');
   note.textContent = PLAN_TEST_NOTE;
   note.style.display = paymentsSettings().mode === 'test' ? '' : 'none';
@@ -3420,7 +3521,7 @@ function up(v){ return v>=0; }
 // cards and table show grey placeholders rather than the built-in sample
 // clubs, so made-up prices never flash up first.
 const awaitingData = ()=> !teamsLoaded && supaConfigured();
-const skel = (w)=> '<span class="sk" style="width:'+w+'"></span>';
+const skel = (w, cls)=> '<span class="pm-skel'+(cls ? ' '+cls : '')+'" style="width:'+w+'"></span>';
 function buildTicker(){
   if(awaitingData()){
     document.getElementById('tickerTrack').innerHTML = Array.from({ length: 24 }, ()=> '<span class="tick">'+skel('140px')+'</span>').join('');
@@ -3471,9 +3572,13 @@ const tabBar = document.getElementById('tabBar');
 const tableBody = document.getElementById('tableBody');
 function renderTable(key){
   if(awaitingData()){
-    tableBody.innerHTML = Array.from({ length: 8 }, ()=> '<tr class="sk-row"><td>'+skel('46%')+'</td><td class="num">'+skel('64px')+'</td><td class="num">'+skel('56px')+'</td><td>'+skel('90px')+'</td><td></td></tr>').join('');
+    // Shaped like a club row: name over league, price, change chip, trend, button.
+    tableBody.innerHTML = Array.from({ length: 8 }, (_, i)=> '<tr class="sk-row" aria-hidden="true"><td><div class="team-name">'+skel((58 - i % 3 * 8)+'%')+'</div><div class="team-tier">'+skel('26%')+'</div></td><td class="num">'+skel('64px')+'</td><td class="num">'+skel('56px')+'</td><td class="spark-cell">'+skel('90px', 'sk-spark')+'</td><td>'+skel('58px', 'sk-btn')+'</td></tr>').join('');
     return;
   }
+  skelSwap(tableBody, ()=> drawTable(key));
+}
+function drawTable(key){
   const data = leagues[key].teams;
   tableBody.innerHTML = data.map(t=>{
     const series = teamSeries(t, 20);
@@ -4096,6 +4201,14 @@ function achShow(mode){
   document.getElementById('achBody').hidden = mode !== 'body';
 }
 function achPanelNote(html){ document.getElementById('achPanel').innerHTML = '<p class="ach-note">' + html + '</p>'; }
+// While my_achievements loads: a note line and three challenge cards.
+function achPanelSkel(){
+  document.getElementById('achPanel').innerHTML = '<p class="ach-note">' + skel('62%') + '</p>' +
+    '<div class="ach-list" aria-hidden="true">' + ['70%', '58%', '64%'].map((w)=>
+      '<div class="ach-skel-item"><div class="ach-top"><span class="ach-title">' + skel(w) + '</span></div>' +
+      '<span class="ach-tier">' + skel('40px') + '</span><div class="ach-desc">' + skel('88%') + '</div>' +
+      '<div class="ach-bar"></div><div class="ach-foot">' + skel('30%') + '</div></div>').join('') + '</div>';
+}
 
 // Called whenever the signed-in player changes: probe the catalogue.
 async function achAuthChanged(){
@@ -4110,7 +4223,7 @@ async function achAuthChanged(){
   if(!achAvail) return;
   if(!currentSession) return achShow('teaser');
   achShow('body');
-  achPanelNote('Loading your achievements…');
+  achPanelSkel();
   if(achInView) achLoad();
 }
 // Opens the section: my_achievements, then the tabs.
@@ -4244,21 +4357,23 @@ function achRender(){
   const d = achData;
   if(!d) return;
   const panel = document.getElementById('achPanel');
+  let html;
   if(achTab === 'weekly'){
-    panel.innerHTML = '<p class="ach-note">One easy, one medium and one hard challenge, new every Monday.</p>' +
+    html = '<p class="ach-note">One easy, one medium and one hard challenge, new every Monday.</p>' +
       achItemsHtml(d.weekly && d.weekly.items, 'Ends Sunday', "This week's challenges aren't ready yet. Check back soon.");
   } else if(achTab === 'monthly'){
     const ends = d.monthly && d.monthly.ends ? 'Ends ' + achCalDay(d.monthly.ends) : '';
-    panel.innerHTML = '<p class="ach-note">The same three challenges for everyone this month.</p>' +
+    html = '<p class="ach-note">The same three challenges for everyone this month.</p>' +
       achItemsHtml(d.monthly && d.monthly.items, ends, "This month's challenges aren't ready yet. Check back soon.");
   } else if(achTab === 'season'){
     const started = !!(d.season && d.season.started);
-    panel.innerHTML = (started ? '<p class="ach-note">Counted from the start of this season.</p>'
+    html = (started ? '<p class="ach-note">Counted from the start of this season.</p>'
                                : '<p class="ach-note">Starts with the new season.</p>') +
       achItemsHtml(d.season && d.season.items, started ? 'This season' : 'Starts with the new season', 'No season challenges yet.');
   } else {
-    panel.innerHTML = achBadgesHtml(d);
+    html = achBadgesHtml(d);
   }
+  skelSwap(panel, ()=>{ panel.innerHTML = html; });
 }
 
 pillInit(document.getElementById('achTabs'), '.tab-btn', '.tab-btn.active');
@@ -4634,7 +4749,8 @@ function buildSpotlight(){
 
 // Draws the card and chart for the selected club, and the row of top movers
 // underneath, which switch the card when clicked.
-function showSpotlight(){
+function showSpotlight(){ skelSwap(document.querySelector('#spotlight .cupwatch'), drawSpotlight); }
+function drawSpotlight(){
   const caps = document.getElementById('miniCaps');
   if(spotChart){ spotChart.destroy(); spotChart = null; }
   if(!spotMoves.length){
@@ -4995,11 +5111,20 @@ function lgRenderList(){
   const box = document.getElementById('lgList');
   if(!box) return;
   if(lgRows === null){
-    box.innerHTML = lgListState === 'error'
-      ? '<div class="lg-empty">Couldn\'t load your leagues. <button type="button" class="lg-btn ghost small" id="lgRetry">Try again</button></div>'
-      : '<div class="lg-empty">Loading your leagues…</div>';
+    if(lgListState === 'error')
+      box.innerHTML = '<div class="lg-empty">Couldn\'t load your leagues. <button type="button" class="lg-btn ghost small" id="lgRetry">Try again</button></div>';
+    // While loading: two placeholder rows shaped like league rows.
+    else if(!box.querySelector('.lg-skel-item'))
+      box.innerHTML = '<ul class="lg-list" aria-hidden="true">' + ['52%', '38%'].map((w)=>
+        '<li><div class="lg-skel-item">'+skel('38px', 'sk-badge')+
+        '<span class="lg-item-main"><span class="lg-item-name">'+skel(w)+'</span><span class="lg-item-meta">'+skel('64%')+'</span></span></div></li>').join('') + '</ul>';
     return;
   }
+  skelSwap(box, lgDrawList);
+}
+function lgDrawList(){
+  const box = document.getElementById('lgList');
+  if(!box || lgRows === null) return;
   if(!lgRows.length){
     box.innerHTML = '<div class="lg-empty">You\'re not in any leagues yet. Create one, or join with a code from a friend.</div>';
     return;
@@ -7444,7 +7569,9 @@ loadSiteSettings();
 function drawHeroChart(){
   const keys = orderedLeagueKeys();
   if(!teamsLoaded || !keys.length) return;
-  const key = keys[0];
+  skelSwap(document.querySelector('.hero-chart'), ()=> drawHeroChartNow(keys[0]));
+}
+function drawHeroChartNow(key){
   const c = leagueComposite(key);
   document.getElementById('heroChartTitle').textContent = leagues[key].label.toUpperCase() + ' · COMPOSITE';
   document.getElementById('heroChartValue').textContent = c.value.toFixed(2);
