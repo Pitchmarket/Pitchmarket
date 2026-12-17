@@ -1,6 +1,6 @@
 // Your bets: the portfolio lists open bets (valued at the club's live price)
-// and the last closed ones, Cash out asks to confirm with what the database
-// will pay, the total counts open bets, the bell explains bets that closed by
+// and the last closed ones, Cash out is held to confirm with what the
+// database will pay shown under it, the total counts open bets, the bell explains bets that closed by
 // themselves, and nothing breaks before the bets table exists.
 import assert from 'node:assert/strict';
 import { openPage, withStatus } from './harness.mjs';
@@ -48,6 +48,20 @@ async function run(name, opts, fn, allow = /^$/) {
   } catch (e) { e.message = name + ': ' + e.message; throw e; }
   finally { await browser.close(); }
 }
+// Cash out is held to confirm (0.8 s): presses for ms, returns the note
+// under the button (read mid-hold), and lets go.
+async function hold(page, sel, ms) {
+  const el = page.locator(sel);
+  await el.scrollIntoViewIfNeeded();
+  const b = await el.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(Math.min(ms, 300));
+  const note = await page.$eval(sel, (el) => el.nextElementSibling?.textContent || '');
+  await page.waitForTimeout(ms - Math.min(ms, 300));
+  await page.mouse.up();
+  return note;
+}
 const flat = (page, sel) => page.$eval(sel, (el) => el.textContent.replace(/\s+/g, ' ').trim());
 const rowTexts = (page) => page.$$eval('#betsBody tr', (rows) => rows.map((r) => r.innerText.replace(/\s+/g, ' ').trim()));
 const waitBets = (page) => page.waitForFunction(() => document.querySelectorAll('#betsBody tr').length >= 1 && !document.getElementById('betsWrap').hidden, null, { timeout: 8000 });
@@ -83,7 +97,7 @@ await run('your bets', { session: USER, routes: routes() }, async (page) => {
   await page.waitForFunction(() => /2160\.00/.test(document.getElementById('pfTotal').textContent), null, { timeout: 8000 });
 });
 
-// 2. Cash out: the confirm shows what the database will pay, and the payout it returns.
+// 2. Cash out: the hold's note shows what the database will pay, and the payout it returns.
 {
   const sent = [];
   let cashed = false;
@@ -92,25 +106,22 @@ await run('your bets', { session: USER, routes: routes() }, async (page) => {
     bets: (req) => betsRoute(cashed ? OPEN.slice(1) : OPEN)(req),
   }) }, async (page, calls) => {
     await waitBets(page);
-    // Saying no sends nothing.
-    let asked = '';
-    page.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
-    await page.click('#betsBody .bet-cashout[data-bet="7"]');
+    // Letting go early sends nothing.
+    let asked = await hold(page, '#betsBody .bet-cashout[data-bet="7"]', 400);
     assert.match(asked, /You'll get 99\.29 coins \(includes a 10\.71 early-exit fee\)/);
+    await page.waitForTimeout(600);
     assert.deepEqual(sent, []);
 
     const before = calls.filter((c) => c === 'profiles').length;
-    page.once('dialog', (d) => { asked = d.message(); d.accept(); });
-    await page.click('#betsBody .bet-cashout[data-bet="7"]');
+    await hold(page, '#betsBody .bet-cashout[data-bet="7"]', 900);
     await page.waitForFunction(() => /99\.29/.test(document.getElementById('betsMsg').textContent), null, { timeout: 8000 });
     assert.deepEqual(sent, [{ p_bet_id: 7 }]);
     assert.match(await flat(page, '#betsMsg'), /Cashed out: \+99\.29 coins/);
     await page.waitForFunction(() => document.querySelectorAll('#betsBody .bet-cashout').length === 1, null, { timeout: 8000 });
     assert.ok(calls.filter((c) => c === 'profiles').length > before, 'wallet refreshed');
 
-    // No levels: no fee in the question.
-    page.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
-    await page.click('#betsBody .bet-cashout[data-bet="8"]');
+    // No levels: no fee in the note.
+    asked = await hold(page, '#betsBody .bet-cashout[data-bet="8"]', 300);
     assert.match(asked, /You'll get 50\.00 coins/);
     assert.doesNotMatch(asked, /fee/);
   });
@@ -121,8 +132,7 @@ await run('cash out refused', { session: USER, routes: routes({
   'rpc/cash_out_bet': () => withStatus(400, { code: 'P0001', message: 'Please wait a few seconds between trades' }),
 }) }, async (page) => {
   await waitBets(page);
-  page.once('dialog', (d) => d.accept());
-  await page.click('#betsBody .bet-cashout[data-bet="7"]');
+  await hold(page, '#betsBody .bet-cashout[data-bet="7"]', 900);
   await page.waitForFunction(() => /Please wait a few seconds between trades/.test(document.getElementById('betsMsg').textContent), null, { timeout: 8000 });
   assert.match(await page.getAttribute('#betsMsg', 'class'), /err/);
   assert.equal(await page.isDisabled('#betsBody .bet-cashout[data-bet="7"]'), false, 'can try again');

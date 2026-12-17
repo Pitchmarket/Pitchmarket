@@ -177,14 +177,26 @@ const setVisible = (page, visible) => page.evaluate((v) => {
     const atBottom = await page.$eval('#lgChatList', (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 2);
     assert.ok(atBottom, 'kept at the bottom');
 
-    // Delete: dismiss does nothing; accept deletes, then reloads the chat.
-    const q1 = new Promise((res) => page.once('dialog', (d) => { res(d.message()); d.dismiss(); }));
-    await page.click('.lg-chat-row[data-id="6"] .lg-chat-del');
-    assert.equal(await q1, 'Delete this message?');
+    // Delete is held to confirm (0.6 s, on the page's clock): the label says
+    // so while pressed; letting go early does nothing; a full hold deletes,
+    // then reloads the chat.
+    const del = '.lg-chat-row[data-id="6"] .lg-chat-del';
+    const pressDel = async (ms) => {
+      await page.locator(del).scrollIntoViewIfNeeded();
+      const b = await page.locator(del).boundingBox();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.clock.runFor(ms);
+      const label = (await page.textContent(del)).trim();
+      await page.mouse.up();
+      return label;
+    };
+    assert.equal(await pressDel(300), 'Hold to delete');
+    await page.clock.runFor(500);
     assert.equal(calls(log, 'league_chat_delete').length, 0);
+    assert.equal((await page.textContent(del)).trim(), 'Delete');
     const full = calls(log, 'league_chat').length;
-    page.once('dialog', (d) => d.accept());
-    await page.click('.lg-chat-row[data-id="6"] .lg-chat-del');
+    await pressDel(700);
     await until(() => calls(log, 'league_chat').length > full, 'reload after delete');
     assert.deepEqual(calls(log, 'league_chat_delete')[0].body, { p_message: 6 });
     assert.deepEqual(calls(log, 'league_chat').at(-1).body, { p_league: 1 }, 'full reload');

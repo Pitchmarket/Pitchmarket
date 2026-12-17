@@ -1715,6 +1715,28 @@ html .pm-pill-row > .trade-tab.active.active{ border-color:transparent; backgrou
 #mNav > .pm-pill{ --pill-inset:.22; margin-top:0; height:3px; border-radius:0 0 3px 3px; background:var(--accent-fill); }
 #mNav.pm-pill-row .m-nav-btn[aria-current="true"]::before{ content:none; }
 
+/* Hold to confirm (bindHold): a fill sweeps across the button while it's
+   held; the explaining line shows just after it. Red for delete, remove and
+   leave; the accent for Cash out. Reduced motion: a plain bar along the bottom. */
+.pm-hold{ position:relative; isolation:isolate; overflow:hidden; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; -webkit-tap-highlight-color:transparent; }
+.pm-hold-fill{ position:absolute; inset:0; z-index:-1; pointer-events:none; transform:scaleX(0); transform-origin:0 50%; background:color-mix(in srgb, var(--hold-c, var(--drop)) 24%, transparent); }
+.pm-hold-accent{ --hold-c:var(--accent); }
+.pm-hold-note{ font-size:12px; line-height:1.45; color:var(--steel); margin-top:6px; }
+.pm-hold-note:empty{ display:none; }
+.lg-member{ flex-wrap:wrap; }
+.lg-member > .pm-hold-note{ flex-basis:100%; margin-top:0; }
+.bet-act{ position:relative; }
+.bet-act .pm-hold-note{ position:absolute; z-index:5; right:0; top:calc(100% - 6px); width:max-content; max-width:min(260px, 80vw); margin:0; padding:6px 10px; background:var(--panel); color:var(--chalk); border:1px solid var(--border); border-radius:var(--r-sm); box-shadow:0 8px 20px rgba(0,0,0,.25); text-align:left; white-space:normal; font-family:var(--font-body); }
+@media (prefers-reduced-motion: no-preference){
+  .pm-hold{ transition:transform .15s ease, color .15s, border-color .15s; }
+  .pm-hold.pm-holding{ transform:scale(.97); }
+  .pm-hold-fill{ transition:transform .2s cubic-bezier(.2,.8,.2,1), opacity .2s ease; }
+  .pm-hold.pm-hold-done .pm-hold-fill{ opacity:0; }
+}
+@media (prefers-reduced-motion: reduce){
+  .pm-hold-fill{ top:auto; height:3px; background:var(--hold-c, var(--drop)); transition:none; }
+}
+
 /* Motion: smooth section links, eased-in sections and popups, and a
    cross-fade between this page and admin. Off for reduced motion. */
 html{ scroll-padding-top:56px; }
@@ -2462,6 +2484,130 @@ function fadeIn(el){
   if(!el || calm() || !el.animate) return;
   el.animate([{ opacity:0, transform:'translateY(6px)' }, { opacity:1, transform:'none' }], { duration:220, easing:'cubic-bezier(.2,.8,.2,1)' });
 }
+// Hold to confirm: risky actions need a press-and-hold (pointer, touch, or
+// Space / Enter held) while .pm-hold-fill sweeps across the button. The
+// explaining line (opts.note) is written into the .pm-hold-note after the
+// button when the press starts, and doesn't change during the hold. Letting
+// go within 150 ms is a tap: it shows "Hold to confirm" for 2 s. Letting go
+// later, before the end, cancels and the fill drains. A finished hold calls
+// opts.onConfirm once. opts.label (chat delete) swaps the button's text
+// while pressed instead of a note. Listeners are delegated on root, so the
+// buttons can be rebuilt; while a hold runs, re-renders wait (holdAfter).
+const HOLD_TAP_MS = 150, HOLD_HINT_MS = 2000;
+let holdNow = null;                 // the hold in progress
+const holdQueue = new Set();        // re-renders waiting for it to end
+const holdBusy = ()=> !!holdNow;
+function holdAfter(fn){ if(holdNow) holdQueue.add(fn); else fn(); }
+const holdMs = (btn)=> Number(btn.dataset.holdMs) || 1000;
+const HOLD_FILL = '<span class="pm-hold-fill" aria-hidden="true"></span>';
+function holdNoteEl(btn){
+  let n = btn.nextElementSibling;
+  if(!n || !n.classList.contains('pm-hold-note')){
+    n = document.createElement('div');
+    n.className = 'pm-hold-note';
+    n.setAttribute('role', 'status');
+    btn.after(n);
+  }
+  return n;
+}
+function holdFillEl(btn){
+  let f = btn.querySelector('.pm-hold-fill');
+  if(!f){
+    f = document.createElement('span');
+    f.className = 'pm-hold-fill';
+    f.setAttribute('aria-hidden', 'true');
+    btn.appendChild(f);
+  }
+  return f;
+}
+// The button's own text (its first text node), for opts.label.
+function holdLabel(btn, text){
+  const t = [...btn.childNodes].find((n)=> n.nodeType === 3);
+  if(!t) return;
+  if(btn.dataset.holdText == null) btn.dataset.holdText = t.nodeValue;
+  t.nodeValue = text == null ? btn.dataset.holdText : text;
+}
+// The tap hint, and putting the note and label back.
+function holdRest(btn, opts, hint){
+  clearTimeout(btn._holdHint);
+  const note = opts.note && btn.nextElementSibling && btn.nextElementSibling.classList.contains('pm-hold-note') ? btn.nextElementSibling : null;
+  const clear = ()=>{ if(note) note.textContent = ''; if(opts.label) holdLabel(btn, null); };
+  if(!hint) return clear();
+  if(opts.note) holdNoteEl(btn).textContent = 'Hold to confirm';
+  btn._holdHint = setTimeout(clear, HOLD_HINT_MS);
+}
+function holdStart(btn, opts, how){
+  if(holdNow || btn.disabled) return;
+  const ms = typeof opts.ms === 'function' ? opts.ms(btn) : opts.ms;
+  clearTimeout(btn._holdHint);
+  clearTimeout(btn._holdDone);
+  if(opts.note) holdNoteEl(btn).textContent = opts.note(btn) || '';
+  if(opts.label) holdLabel(btn, opts.label);
+  const fill = holdFillEl(btn);
+  fill.style.transition = 'none';
+  fill.style.opacity = '';
+  btn.classList.remove('pm-hold-done');
+  btn.classList.add('pm-holding');
+  const h = holdNow = { btn, opts, ms, how, fill, start:performance.now() };
+  h.timer = setTimeout(()=> holdEnd(h, true), ms);
+  // Driven by the clock, not a CSS transition, so nothing can stall it.
+  const tick = ()=>{
+    if(holdNow !== h) return;
+    if(!btn.isConnected) return holdEnd(h, false);
+    fill.style.transform = 'scaleX(' + Math.min(1, (performance.now() - h.start) / ms) + ')';
+    h.raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+function holdEnd(h, done){
+  if(!h || holdNow !== h) return;
+  holdNow = null;
+  clearTimeout(h.timer);
+  cancelAnimationFrame(h.raf);
+  const { btn, opts, fill } = h;
+  btn.classList.remove('pm-holding');
+  fill.style.transition = '';   // the CSS drains it (or, reduced motion, resets it)
+  if(done){
+    holdRest(btn, opts, false);
+    fill.style.transform = 'scaleX(1)';
+    btn.classList.add('pm-hold-done');
+    btn._holdDone = setTimeout(()=>{ btn.classList.remove('pm-hold-done'); fill.style.transition = 'none'; fill.style.transform = 'scaleX(0)'; }, 260);
+    try { opts.onConfirm(btn); } catch(e){ setTimeout(()=>{ throw e; }); }
+  } else {
+    holdRest(btn, opts, performance.now() - h.start < HOLD_TAP_MS);
+    fill.style.transform = 'scaleX(0)';
+  }
+  const waiting = [...holdQueue];
+  holdQueue.clear();
+  for(const fn of waiting){ try { fn(); } catch(e){ setTimeout(()=>{ throw e; }); } }
+}
+function bindHold(root, selector, opts){
+  if(!root) return;
+  const find = (e)=>{ const b = e.target.closest && e.target.closest(selector); return b && root.contains(b) ? b : null; };
+  root.addEventListener('pointerdown', (e)=>{
+    if(e.button !== 0) return;
+    const btn = find(e);
+    if(btn) holdStart(btn, opts, 'pointer');
+  });
+  root.addEventListener('keydown', (e)=>{
+    if(e.key !== ' ' && e.key !== 'Enter') return;
+    const btn = find(e);
+    if(!btn) return;
+    e.preventDefault();   // no click from Enter; the hold decides
+    if(!e.repeat) holdStart(btn, opts, 'key');
+  });
+}
+// Releases, wherever they happen; and no long-press menu on hold buttons.
+document.addEventListener('pointerup', ()=>{ if(holdNow && holdNow.how === 'pointer') holdEnd(holdNow, false); });
+document.addEventListener('pointercancel', ()=>{ if(holdNow && holdNow.how === 'pointer') holdEnd(holdNow, false); });
+document.addEventListener('keyup', (e)=>{
+  if(e.key !== ' ' && e.key !== 'Enter') return;
+  if(e.target.closest && e.target.closest('.pm-hold')) e.preventDefault();   // no click from Space
+  if(holdNow && holdNow.how === 'key') holdEnd(holdNow, false);
+});
+document.addEventListener('focusout', (e)=>{ if(holdNow && holdNow.how === 'key' && e.target === holdNow.btn) holdEnd(holdNow, false); });
+window.addEventListener('blur', ()=>{ if(holdNow) holdEnd(holdNow, false); });
+document.addEventListener('contextmenu', (e)=>{ if(e.target.closest && e.target.closest('.pm-hold')) e.preventDefault(); });
 // Tap pill glide: one .pm-pill per row of tabs draws the active marker (its
 // look per theme is in the CSS) and glides to the tapped tab. The row
 // watches itself, so any change to .active, aria-selected, aria-current or
@@ -3678,12 +3824,12 @@ async function loadBets(){
   const bets = [...(open.data || []), ...(closed.data || [])];
   betRows = new Map(bets.map(b=>[String(b.id), b]));
   let openValue = 0;
-  const body = document.getElementById('betsBody');
   if(bets.length === 0){
-    body.innerHTML = '<tr><td colspan="7" class="pf-empty">No bets yet. In a league club\'s trade box, choose Trade with levels to back it going down (Under) or up (Over).</td></tr>';
+    betsHtml = '<tr><td colspan="7" class="pf-empty">No bets yet. In a league club\'s trade box, choose Trade with levels to back it going down (Under) or up (Over).</td></tr>';
+    holdAfter(betsPaint);
     return 0;
   }
-  body.innerHTML = bets.map(b=>{
+  betsHtml = bets.map(b=>{
     const stake = Number(b.stake), entry = Number(b.entry_price);
     const isOpen = !b.closed_at;
     const value = isOpen ? round2(betValueAt(b.direction, stake, entry, betPrice(b))) : Number(b.payout);
@@ -3698,21 +3844,27 @@ async function loadBets(){
       '<td class="num mono">'+coin(value)+'</td>'+
       '<td class="num"><span class="chip '+(pnl>=0?'up':'down')+'">'+(pnl>=0?'+':'−')+Math.abs(pnl).toFixed(2)+'</span></td>'+
       (isOpen
-        ? '<td><button class="sell-btn bet-cashout" data-bet="'+escapeHtml(b.id)+'">Cash out</button></td>'
+        ? '<td class="bet-act"><button class="sell-btn bet-cashout pm-hold pm-hold-accent" data-bet="'+escapeHtml(b.id)+'" data-hold-ms="800">Cash out'+HOLD_FILL+'</button><div class="pm-hold-note" role="status"></div></td>'
         : '<td><span class="bet-how">'+escapeHtml(BET_CLOSED_HOW[b.closed_how] || 'Closed')+'</span></td>')+
     '</tr>';
   }).join('');
+  holdAfter(betsPaint);   // not while a Cash out is being held
   return openValue;
 }
+let betsHtml = '';
+function betsPaint(){ document.getElementById('betsBody').innerHTML = betsHtml; }
 
-// Cash out: ask with what the database will pay, then show what it paid.
-document.getElementById('betsBody').addEventListener('click', async (e)=>{
-  const btn = e.target.closest('.bet-cashout');
-  const b = btn && betRows.get(btn.dataset.bet);
-  if(!b) return;
+// Cash out: hold to confirm, with what the database will pay at the moment
+// the press starts; then show what it paid.
+bindHold(document.getElementById('betsBody'), '.bet-cashout', { ms:holdMs, note:(btn)=>{
+  const b = betRows.get(btn.dataset.bet);
+  if(!b) return '';
   const { payout, fee } = betCashOut(b, betPrice(b));
-  if(!confirm('Cash out your '+(b.direction === 'down' ? 'Under' : 'Over')+' bet on '+betClub(b)+"? You'll get "+payout.toFixed(2)+' coins'+
-    (b.stop != null ? ' (includes a '+fee.toFixed(2)+' early-exit fee)' : '')+'.')) return;
+  return 'Cash out your '+(b.direction === 'down' ? 'Under' : 'Over')+' bet on '+betClub(b)+"? You'll get "+payout.toFixed(2)+' coins'+
+    (b.stop != null ? ' (includes a '+fee.toFixed(2)+' early-exit fee)' : '')+'.';
+}, onConfirm: async (btn)=>{
+  const b = betRows.get(btn.dataset.bet);
+  if(!b) return;
   const msg = document.getElementById('betsMsg');
   msg.className = 'm-msg';
   btn.disabled = true;
@@ -3721,7 +3873,7 @@ document.getElementById('betsBody').addEventListener('click', async (e)=>{
   msg.textContent = 'Cashed out: +' + Number(data).toFixed(2) + ' coins.'; msg.className = 'm-msg ok';
   refreshWallet();
   achCheck();
-});
+} });
 
 // Sell straight from the portfolio — reuses the same trade modal, opened
 // on the sell tab so the flow is identical to selling from the market.
@@ -4962,6 +5114,7 @@ async function lgLoadView(){
   lgRenderView();
 }
 function lgRenderView(){
+  if(holdBusy()) return holdAfter(lgRenderView);   // not under a held button
   const view = document.getElementById('lgView');
   const chatFocus = lgChatFocus();
   const back = '<button type="button" class="lg-back" id="lgBack">← My leagues</button>';
@@ -4996,7 +5149,7 @@ function lgRenderView(){
       '<div class="lg-side">'+
         '<div class="lg-card"><div class="lg-h">Player of the week</div><div id="lgPotw">'+lgPotwHtml(potw, L)+'</div></div>'+
         (owner ? lgCodeHtml(L) + lgSettingsHtml(L) : '')+
-        '<div class="lg-card"><button type="button" class="lg-btn ghost" id="lgLeave">Leave league</button>'+
+        '<div class="lg-card"><button type="button" class="lg-btn ghost pm-hold" id="lgLeave" data-hold-ms="1000">Leave league'+HOLD_FILL+'</button><div class="pm-hold-note" role="status"></div>'+
           (owner && members.length > 1 ? '<p class="lg-note" style="margin-top:10px">If you leave, another member becomes the owner, usually the member who\'s been in the league longest.</p>' : '')+
           lgMsg('lgLeaveMsg')+'</div>'+
       '</div>'+
@@ -5092,7 +5245,7 @@ function lgMembersHtml(members, owner){
     '<li class="lg-member"><div class="lg-mmain"><div class="lg-mline"><span class="lg-mname">'+escapeHtml(m.display_name || 'Trader')+'</span>'+
       tierBadge(m.tier)+(m.is_owner ? '<span class="lg-tag">Owner</span>' : '')+'</div>'+
       '<div class="lg-mdate">Joined '+escapeHtml(lgShortDate(m.joined_at))+'</div></div>'+
-      (owner && !m.is_owner ? '<button type="button" class="lg-btn danger small lg-kick" data-member="'+escapeHtml(m.member_id)+'">Kick</button>' : '')+
+      (owner && !m.is_owner ? '<button type="button" class="lg-btn danger small lg-kick pm-hold" data-member="'+escapeHtml(m.member_id)+'" data-hold-ms="1000">Kick'+HOLD_FILL+'</button><div class="pm-hold-note" role="status"></div>' : '')+
     '</li>').join('')+'</ul>';
 }
 function lgCodeHtml(L){
@@ -5128,7 +5281,7 @@ function lgSettingsHtml(L){
       '<div class="lg-row"><input class="lg-input" id="lgRenameInput" maxlength="40" value="'+escapeHtml(L.name)+'">'+
       '<button type="submit" class="lg-btn ghost" id="lgRenameBtn">Rename</button></div>'+lgMsg('lgRenameMsg')+'</form>'+
     '<div class="lg-set" id="lgBrand">'+lgBrandHtml(L)+'</div>'+
-    '<div class="lg-set"><button type="button" class="lg-btn danger" id="lgDelete">Delete league</button>'+lgMsg('lgDeleteMsg')+'</div>'+
+    '<div class="lg-set"><button type="button" class="lg-btn danger pm-hold" id="lgDelete" data-hold-ms="1500">Delete league'+HOLD_FILL+'</button><div class="pm-hold-note" role="status"></div>'+lgMsg('lgDeleteMsg')+'</div>'+
   '</div>';
 }
 function lgBrandPicked(){
@@ -5160,10 +5313,10 @@ function lgChatRowHtml(m){
   const id = escapeHtml(m.id);
   if(m.kind === 'system')
     return '<li class="lg-chat-row sys" data-id="'+id+'">'+(m.deleted ? '<span class="lg-chat-body gone">Message deleted</span>' : escapeHtml(m.body))+time+
-      (m.can_delete && !m.deleted ? '<button type="button" class="lg-chat-del" data-id="'+id+'" aria-label="Delete this message">Delete</button>' : '')+'</li>';
+      (m.can_delete && !m.deleted ? '<button type="button" class="lg-chat-del pm-hold" data-id="'+id+'" data-hold-ms="600" aria-label="Delete this message">Delete'+HOLD_FILL+'</button>' : '')+'</li>';
   return '<li class="lg-chat-row'+(m.is_me ? ' me' : '')+'" data-id="'+id+'">'+
     '<div class="lg-chat-meta"><span class="lg-chat-name">'+escapeHtml(m.name || 'Trader')+'</span>'+time+
-      (m.can_delete && !m.deleted ? '<button type="button" class="lg-chat-del" data-id="'+id+'" aria-label="Delete this message">Delete</button>' : '')+'</div>'+
+      (m.can_delete && !m.deleted ? '<button type="button" class="lg-chat-del pm-hold" data-id="'+id+'" data-hold-ms="600" aria-label="Delete this message">Delete'+HOLD_FILL+'</button>' : '')+'</div>'+
     (m.deleted ? '<div class="lg-chat-body gone">Message deleted</div>' : '<div class="lg-chat-body">'+escapeHtml(m.body)+'</div>')+
   '</li>';
 }
@@ -5203,6 +5356,7 @@ function lgChatMounted(focus){
 }
 // Redraws just the chat card (when its state changes).
 function lgChatRender(){
+  if(holdBusy()) return holdAfter(lgChatRender);
   const card = document.getElementById('lgChat');
   if(!card){
     // The card appears with the view (lgRenderView); before that there's nothing to draw.
@@ -5279,7 +5433,7 @@ async function lgChatFetch(mode){
       c.msgs = got;
       c.newest = got.length ? newest(got) : null;
       if(first){ c.state = 'ok'; c.stick = true; }
-      if(first || !document.getElementById('lgChatList')) lgChatRender();
+      if(first || holdBusy() || !document.getElementById('lgChatList')) lgChatRender();
       else {
         const list = document.getElementById('lgChatList');
         list.innerHTML = lgChatListHtml(c);
@@ -5297,7 +5451,8 @@ async function lgChatFetch(mode){
         c.msgs = all.slice(drop);
         c.newest = newest(fresh);
         const list = document.getElementById('lgChatList');
-        if(list){
+        if(holdBusy()) lgChatRender();   // redrawn whole once the hold ends
+        else if(list){
           if(drop >= had) list.innerHTML = lgChatListHtml(c);
           else {
             if(drop){
@@ -5369,17 +5524,7 @@ document.getElementById('lgPanel').addEventListener('click', async (e)=>{
   if(t.id === 'lgViewRetry') return lgLoadView();
   if(!L) return;
   const id = L.id;
-  if(t.classList.contains('lg-chat-del')){
-    const c = lgChat;
-    if(!c || !confirm('Delete this message?')) return;
-    const r = await lgCall('league_chat_delete', { p_message:Number(t.dataset.id) }, 'lgChatMsg', t);
-    if(r.ok && c === lgChat) lgChatFetch('full');
-  } else if(t.classList.contains('lg-kick')){
-    const m = (L.members || []).find((x)=>String(x.member_id) === t.dataset.member);
-    if(!m || !confirm('Remove '+(m.display_name || 'Trader')+' from '+L.name+"? They'll need a new code to rejoin.")) return;
-    const r = await lgCall('kick_member', { p_league:id, p_member:m.member_id }, 'lgMembersMsg', t);
-    if(r.ok){ lgSetMsg('lgMembersMsg', 'Removed '+(m.display_name || 'Trader')+'. The invite code has changed.', 'ok'); lgLoadView(); }
-  } else if(t.id === 'lgCopy' || t.id === 'lgShare'){
+  if(t.id === 'lgCopy' || t.id === 'lgShare'){
     // Share uses the phone's share menu where there is one; otherwise, and
     // for Copy link, the link goes to the clipboard.
     const code = L.invite_code || '';
@@ -5404,18 +5549,50 @@ document.getElementById('lgPanel').addEventListener('click', async (e)=>{
     const pick = t.id === 'lgBrandSave' ? lgBrandPick : { colour:null, emblem:null };
     const r = await lgCall('set_league_branding', { p_league:id, p_colour:pick.colour, p_emblem:pick.emblem }, 'lgBrandMsg', t);
     if(r.ok){ lgSetMsg('lgBrandMsg', t.id === 'lgBrandSave' ? 'Branding saved.' : 'Branding removed.', 'ok'); lgLoadView(); }
-  } else if(t.id === 'lgDelete'){
-    if(!confirm('Delete '+L.name+" for everyone? This can't be undone.")) return;
-    const r = await lgCall('delete_league', { p_league:id }, 'lgDeleteMsg', t);
-    if(r.ok) lgClose('Deleted '+L.name+'.');
-  } else if(t.id === 'lgLeave'){
-    const alone = (L.members || []).length <= 1;
-    const q = 'Leave '+L.name+'?' + (L.is_owner ? (alone ? " You're the only member, so the league will be deleted." : ' Another member becomes the owner, usually the member who\'s been in the league longest.') : '');
-    if(!confirm(q)) return;
-    const r = await lgCall('leave_league', { p_league:id }, 'lgLeaveMsg', t);
-    if(r.ok) lgClose('You left '+L.name+'.');
   }
 });
+// The risky ones are held to confirm (bindHold): the line under the button
+// says what will happen, from the league as it was when the press started.
+{
+  const panel = document.getElementById('lgPanel');
+  const league = ()=> lgData && lgData.detail;
+  const member = (t)=>{ const L = league(); return L && (L.members || []).find((x)=>String(x.member_id) === t.dataset.member); };
+  bindHold(panel, '.lg-chat-del', { ms:holdMs, label:'Hold to delete', onConfirm: async (t)=>{
+    const c = lgChat;
+    if(!c || !league()) return;
+    const r = await lgCall('league_chat_delete', { p_message:Number(t.dataset.id) }, 'lgChatMsg', t);
+    if(r.ok && c === lgChat) lgChatFetch('full');
+  } });
+  bindHold(panel, '.lg-kick', { ms:holdMs, note:(t)=>{
+    const m = member(t);
+    return m ? 'Remove '+(m.display_name || 'Trader')+"? They'll need a new code to rejoin." : '';
+  }, onConfirm: async (t)=>{
+    const L = league(), m = member(t);
+    if(!L || !m) return;
+    const r = await lgCall('kick_member', { p_league:L.id, p_member:m.member_id }, 'lgMembersMsg', t);
+    if(r.ok){ lgSetMsg('lgMembersMsg', 'Removed '+(m.display_name || 'Trader')+'. The invite code has changed.', 'ok'); lgLoadView(); }
+  } });
+  bindHold(panel, '#lgDelete', { ms:holdMs, note:()=>{
+    const L = league();
+    return L ? 'Delete '+L.name+" for everyone? This can't be undone." : '';
+  }, onConfirm: async (t)=>{
+    const L = league();
+    if(!L) return;
+    const r = await lgCall('delete_league', { p_league:L.id }, 'lgDeleteMsg', t);
+    if(r.ok) lgClose('Deleted '+L.name+'.');
+  } });
+  bindHold(panel, '#lgLeave', { ms:holdMs, note:()=>{
+    const L = league();
+    if(!L) return '';
+    const alone = (L.members || []).length <= 1;
+    return 'Leave '+L.name+'?' + (L.is_owner ? (alone ? " You're the only member, so the league will be deleted." : ' Another member becomes the owner, usually the member who\'s been in the league longest.') : '');
+  }, onConfirm: async (t)=>{
+    const L = league();
+    if(!L) return;
+    const r = await lgCall('leave_league', { p_league:L.id }, 'lgLeaveMsg', t);
+    if(r.ok) lgClose('You left '+L.name+'.');
+  } });
+}
 document.getElementById('lgPanel').addEventListener('submit', async (e)=>{
   e.preventDefault();
   const f = e.target;

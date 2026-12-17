@@ -280,8 +280,13 @@ await run('check fails', { session: USER, routes: routes([], {
     'rpc/cash_out_bet': 110, 'rpc/check_my_achievements': EARNED,
   }) }, async (page) => {
     await page.waitForSelector('#betsBody .bet-cashout[data-bet="7"]', { timeout: 8000 });
-    page.once('dialog', (d) => d.accept());
-    await page.click('#betsBody .bet-cashout[data-bet="7"]');
+    // Cash out is held to confirm (0.8 s).
+    await page.locator('#betsBody .bet-cashout[data-bet="7"]').scrollIntoViewIfNeeded();
+    const box = await page.locator('#betsBody .bet-cashout[data-bet="7"]').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(900);
+    await page.mouse.up();
     await page.waitForFunction(() => /Cashed out/.test(document.getElementById('betsMsg').textContent), null, { timeout: 8000 });
     await popIs(page, '🏅 Called it! +35 coins');
     assert.equal(n(log, 'check_my_achievements'), 1);
