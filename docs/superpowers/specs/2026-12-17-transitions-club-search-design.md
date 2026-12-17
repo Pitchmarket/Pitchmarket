@@ -88,3 +88,20 @@ Make PitchMarket feel polished and premium as the owner starts showing it to fri
 - How the pill element is added: one absolutely-positioned element per tab row, positioned with `transform`.
 - How each skeleton is shaped, as long as it matches the content's size.
 - How hold-to-confirm buttons are built inside the league page's generated HTML.
+
+## Decisions after the builder check (my calls, for the owner to check)
+- **Switches.** `.em-toggle` is already a switch. Make it one shared switch component with the squash. `.help-toggle` (`#helpShowAgain`) adopts the same switch; small layout changes in the help box are fine.
+- **Hold to confirm, re-renders.** A hold must survive live re-renders:
+  - while a hold is in progress, re-rendering of that button's area waits until the hold ends;
+  - the builder picks the mechanism (delegated events or deferring the re-render).
+- **Hold to confirm, explaining text.** The text is captured when the press starts and doesn't change during the hold. Cash out still pays whatever the database works out, as it does today.
+- **Hold to confirm, Remove member.** The line reads "Remove <name>? They'll need a new code to rejoin."
+- **Hold to confirm, chat delete.** It keeps the hold at 0.6s. The explaining line is replaced by the button's own label changing to "Hold to delete" while it's pressed.
+- **Hold to confirm, hint.** Releasing before 150ms counts as a tap and shows the "Hold to confirm" hint for 2s, every time; it is not remembered. Releasing after 150ms but before the end cancels with no hint, and the fill drains.
+- **Search, which clubs.** Search covers each club once, under its domestic league; Champions League, Europa and cup entries aren't separate results. The price shown is the domestic price, or "—" when there's none.
+  - Before the clubs have loaded, the search button is disabled, and the explorer shows its skeleton.
+- **Search on phones.** When expanded on narrow screens, the box takes the full width of the section header row, on its own line below the title. The results list overlays the content below it rather than pushing it down. No overflow at 320, 375 or 414px.
+  - The bottom-menu Market button only scrolls; it doesn't open search.
+- **Skeletons.** They show only while loading. Error and empty states keep their current text.
+- **Menus.** The close animation is required. Use `visibility` and `opacity` with a transition, not `display:none`, so the menu animates out without blocking taps (`pointer-events:none` while closing).
+- **Tests.** Each effect gets browser tests. Search, hold-to-confirm (tap hint, cancel, complete, survives re-render), the pill position, reduced motion, and no overflow at 320, 375 and 414px in every theme.
