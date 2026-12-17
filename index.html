@@ -1689,6 +1689,32 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
 [data-theme="terrace"] .disclaimer-bar{ background:#1F2124; border-top:none; position:relative; }
 [data-theme="terrace"] .disclaimer-bar::before{ content:""; position:absolute; left:0; right:0; top:0; height:4px; background:var(--scarf); }
 
+/* ===== Tap pill glide =====
+   Each row of tabs has one .pm-pill (pillInit) that draws the active
+   marker and glides to the tapped tab. pillMove puts it on the active tab
+   with translate() and gives it the tab's size in --pw / --ph; the rules
+   below draw each theme's own marker from that (the underline, FIFA and
+   Retro's filled block, the trade box's coloured box, the bottom menu's top
+   bar), and the active tab stops drawing it. The tabs sit above the pill. */
+.pm-pill-row{ position:relative; }
+.pm-pill-row > :not(.pm-pill){ position:relative; z-index:1; }
+.pm-pill{
+  position:absolute; left:0; top:0; z-index:0; pointer-events:none; box-sizing:border-box; transform-origin:0 0; opacity:0;
+  width:var(--pw, 0px); height:2px; margin-top:calc(var(--ph, 0px) - 2px); background:var(--gilt);
+}
+html .pm-pill-row > .tab-btn.active.active, html .pm-pill-row > .ka-tab.active.active{ border-bottom-color:transparent; background:none; }
+[data-theme="stickers"] .tabs > .pm-pill, [data-theme="terrace"] .tabs > .pm-pill{ background:var(--accent); }
+[data-theme="fifa"] .tabs > .pm-pill, [data-theme="retro"] .tabs > .pm-pill{ height:var(--ph, 0px); margin-top:0; background:var(--accent); }
+/* Trade box: Buy, Sell and Trade with levels (and Under / Over) in their own colours, from the row's data-tone. */
+.trade-tabs > .pm-pill, .bet-dirs > .pm-pill{ height:var(--ph, 0px); margin-top:0; border:1px solid var(--border); border-radius:var(--r-sm); background:none; }
+[data-tone="buy"] > .pm-pill{ border-color:var(--surge); background:color-mix(in srgb, var(--surge) 8%, transparent); }
+[data-tone="sell"] > .pm-pill{ border-color:var(--drop); background:color-mix(in srgb, var(--drop) 8%, transparent); }
+[data-tone="bet"] > .pm-pill{ border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, transparent); }
+html .pm-pill-row > .trade-tab.active.active{ border-color:transparent; background:none; }
+/* Bottom menu: a 3px bar on top of the middle 56% of the button (pillMove reads the inset). */
+#mNav > .pm-pill{ --pill-inset:.22; margin-top:0; height:3px; border-radius:0 0 3px 3px; background:var(--accent-fill); }
+#mNav.pm-pill-row .m-nav-btn[aria-current="true"]::before{ content:none; }
+
 /* Motion: smooth section links, eased-in sections and popups, and a
    cross-fade between this page and admin. Off for reduced motion. */
 html{ scroll-padding-top:56px; }
@@ -1705,6 +1731,7 @@ html{ scroll-padding-top:56px; }
   .theme-menu, .notif-panel{ transition:opacity .18s ease-in, transform .18s ease-in, visibility 0s linear .18s; }
   .theme-menu.open, .notif-panel.open{ transition:opacity .18s ease-out, transform .18s cubic-bezier(.2,.8,.2,1), visibility 0s; }
   .tab-btn, .ka-tab, .nav-links a, .bk-option, .buy-btn, .btn-primary, .btn-ghost, .nav-cta{ transition:color .15s, background-color .15s, border-color .15s, transform .12s; }
+  .pm-pill{ transition:transform .22s cubic-bezier(.2,.8,.2,1), opacity .12s ease; }
   .btn-primary:active, .nav-cta:active, .m-btn:active, .bk-option:active:not(:disabled), .buy-btn:active{ transform:scale(.97); }
 }
 @keyframes pm-fade{ from{ opacity:0; } }
@@ -2434,6 +2461,90 @@ function withTransition(update){
 function fadeIn(el){
   if(!el || calm() || !el.animate) return;
   el.animate([{ opacity:0, transform:'translateY(6px)' }, { opacity:1, transform:'none' }], { duration:220, easing:'cubic-bezier(.2,.8,.2,1)' });
+}
+// Tap pill glide: one .pm-pill per row of tabs draws the active marker (its
+// look per theme is in the CSS) and glides to the tapped tab. The row
+// watches itself, so any change to .active, aria-selected, aria-current or
+// hidden moves the pill, and a resize of the row or a tab re-places it
+// without animating. Safe to call again on a row whose buttons were rebuilt.
+function pillInit(row, itemSelector, activeSelector){
+  if(!row) return;
+  row.classList.add('pm-pill-row');
+  let st = row._pill;
+  if(!st){
+    st = row._pill = { items:itemSelector, active:activeSelector, last:null, timer:0 };
+    st.ro = new ResizeObserver(()=> pillMove(row, false));
+    st.mo = new MutationObserver((recs)=>{
+      if(recs.some((r)=> r.type === 'childList')) pillInit(row, st.items, st.active);
+      else pillMove(row, true);
+    });
+    st.mo.observe(row, { subtree:true, childList:true, attributes:true, attributeFilter:['class', 'aria-selected', 'aria-current', 'hidden'] });
+  }
+  if(!row.querySelector(':scope > .pm-pill')){
+    const pill = document.createElement('span');
+    pill.className = 'pm-pill';
+    pill.setAttribute('aria-hidden', 'true');
+    row.appendChild(pill);
+  }
+  st.ro.observe(row);
+  for(const el of row.querySelectorAll(':scope > ' + itemSelector)) st.ro.observe(el);
+  pillMove(row, true);
+}
+function pillMove(row, animate){
+  const st = row && row._pill, pill = st && row.querySelector(':scope > .pm-pill');
+  if(!pill) return;
+  const item = row.querySelector(':scope > ' + st.active);
+  const rr = row.getBoundingClientRect();
+  if(!item || !rr.width || !row.offsetWidth || !item.getClientRects().length){
+    clearTimeout(st.timer); st.timer = 0; st.last = null; pill.style.opacity = '0';
+    return;
+  }
+  // Buy, Sell, bet (and Under / Over): the pill takes the active tab's colour.
+  const tone = ['buy', 'sell', 'bet'].find((c)=> item.classList.contains(c));
+  if(tone) row.dataset.tone = tone; else delete row.dataset.tone;
+  // In the row's own pixels (even while an opening popup is scaled), and in
+  // whole device pixels from where the browser draws the pill's corner, so
+  // its edges land exactly where the tab's own border would have been drawn.
+  // --pill-inset (the bottom menu's bar) takes that share of the tab's width off each side.
+  const s = rr.width / row.offsetWidth, ir = item.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  const snap = (v)=> Math.round(v * dpr) / dpr;
+  const inset = (parseFloat(getComputedStyle(pill).getPropertyValue('--pill-inset')) || 0) * ir.width;
+  const l = snap(ir.left + inset), r = snap(ir.right - inset);
+  const px = rr.left + row.clientLeft * s, py = rr.top + row.clientTop * s;
+  const to = { x:(l - snap(px)) / s, y:(snap(ir.top) - snap(py)) / s, w:(r - l) / s, h:(snap(ir.bottom) - snap(ir.top)) / s };
+  const last = st.last, shown = pill.style.opacity === '1';
+  if(last && Math.abs(last.x - to.x) < .5 && Math.abs(last.y - to.y) < .5 && Math.abs(last.w - to.w) < .5 && Math.abs(last.h - to.h) < .5 && (shown || st.timer)) return;
+  clearTimeout(st.timer); st.timer = 0;
+  st.last = to;
+  const place = (x, y, w, h, sx, sy)=>{
+    pill.style.setProperty('--pw', w + 'px');
+    pill.style.setProperty('--ph', h + 'px');
+    pill.style.transform = 'translate(' + x + 'px,' + y + 'px)' + (sx === 1 && sy === 1 ? '' : ' scale(' + sx + ',' + sy + ')');
+  };
+  const jump = (fade)=>{   // straight there; fading in if asked
+    pill.style.transition = 'none';
+    place(to.x, to.y, to.w, to.h, 1, 1);
+    if(!fade) pill.style.opacity = '1';
+    void pill.offsetWidth;
+    pill.style.transition = '';
+    pill.style.opacity = '1';
+  };
+  if(!animate || !last || !shown || !motionOK()) return jump(false);
+  if(Math.abs(last.y - to.y) > 1){
+    // Another line of a wrapped row: fade out, move, fade back in (not a diagonal flight).
+    pill.style.opacity = '0';
+    st.timer = setTimeout(()=>{ st.timer = 0; jump(true); }, 120);
+    return;
+  }
+  // Glide: start from where the pill is drawn now (even mid-glide), at the new
+  // size scaled back to the old one, then let the transform run to rest.
+  const m = new DOMMatrixReadOnly(getComputedStyle(pill).transform === 'none' ? undefined : getComputedStyle(pill).transform);
+  const pw = parseFloat(pill.style.getPropertyValue('--pw')) || to.w, ph = parseFloat(pill.style.getPropertyValue('--ph')) || to.h;
+  pill.style.transition = 'none';
+  place(m.e, m.f, to.w, to.h, to.w ? pw * m.a / to.w : 1, to.h ? ph * m.d / to.h : 1);
+  void pill.offsetWidth;
+  pill.style.transition = '';
+  place(to.x, to.y, to.w, to.h, 1, 1);
 }
 
 // ============================================================
@@ -3259,6 +3370,7 @@ function buildTabs(){
       fadeIn(tableBody);
     });
   });
+  pillInit(tabBar, '.tab-btn', '.tab-btn.active');
   renderTable(orderedKeys[0]);
 }
 buildTabs();
@@ -3997,6 +4109,7 @@ function achRender(){
   }
 }
 
+pillInit(document.getElementById('achTabs'), '.tab-btn', '.tab-btn.active');
 document.getElementById('achTabs').addEventListener('click', (e)=>{
   const b = e.target.closest('.tab-btn');
   if(!b) return;
@@ -4491,6 +4604,7 @@ function applyTeams(data){
     if(btn){
       tabBar.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
       btn.classList.add('active');
+      pillMove(tabBar, false);   // a reload, not a tap: no glide from the first tab
       renderTable(activeKey);
     }
   }
@@ -5241,6 +5355,7 @@ function lgChatSendState(){
 }
 
 // ----- Actions -----
+pillInit(document.querySelector('#leaderboard .lb-tabs'), '.tab-btn', '.tab-btn.active');
 document.getElementById('lbTabOverall').addEventListener('click', ()=>lgSetTab(false));
 document.getElementById('lbTabLeagues').addEventListener('click', ()=>lgSetTab(true));
 document.getElementById('lgPanel').addEventListener('click', async (e)=>{
@@ -5604,6 +5719,7 @@ function mNavMark(id){
     else b.removeAttribute('aria-current');
   }
 }
+pillInit(document.getElementById('mNav'), '.m-nav-btn', '.m-nav-btn[aria-current="true"]');
 document.getElementById('mNavMarket').addEventListener('click', ()=>{
   document.getElementById('explorer').scrollIntoView({ block:'start' });
   mNavMark('mNavMarket');
@@ -6083,6 +6199,8 @@ tradeOverlay.addEventListener('click', (e)=>{ if(e.target===tradeOverlay) closeT
 
 // Buy, Sell or Trade with levels: highlight the tab and show its form.
 const TRADE_TABS = { buy: 'tabBuy', sell: 'tabSell', bet: 'tabBet' };
+pillInit(document.querySelector('#tradeOverlay .trade-tabs'), '.trade-tab', '.trade-tab.active');
+pillInit(document.getElementById('betDirs'), '.trade-tab', '.trade-tab.active');
 function showTradeTab(side){
   tradeSide = side;
   for(const [s, tabId] of Object.entries(TRADE_TABS)){
@@ -6606,6 +6724,7 @@ function renderPractice(){
     '<button type="button" class="m-btn primary pv-play" id="pvPlay">Play matchday '+(state.day + 1)+'</button></section>';
   document.getElementById('pvBody').innerHTML = stats + results +
     '<div class="pv-grid"><div class="pv-col">'+clubs+'</div><div class="pv-col">'+pvPositionsHtml()+fixtures+'</div></div>';
+  for(const row of document.querySelectorAll('#pvBody .trade-tabs, #pvBody .bet-dirs')) pillInit(row, '.trade-tab', '.trade-tab.active');
   pvUpdatePanel();
 }
 
@@ -7101,6 +7220,7 @@ document.getElementById('kaList').addEventListener('mousedown', (e)=>{
   if(li){ e.preventDefault(); kaSubmit(li.dataset.id); }
 });
 document.getElementById('kaInput').addEventListener('blur', ()=> setTimeout(()=>{ document.getElementById('kaList').hidden = true; }, 150));
+pillInit(document.querySelector('.ka-tabs'), '.ka-tab', '.ka-tab.active');
 document.querySelectorAll('.ka-tab[data-game]').forEach(tab=> tab.addEventListener('click', ()=>{
   document.querySelectorAll('.ka-tab').forEach(t=>t.classList.remove('active'));
   tab.classList.add('active');
