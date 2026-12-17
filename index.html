@@ -399,7 +399,6 @@ button.mc-item:focus-visible{ outline:2px solid var(--accent); outline-offset:-2
 .help-foot{ display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
 .help-btns{ display:flex; gap:10px; flex-wrap:wrap; }
 .help-toggle{ display:flex; align-items:center; gap:8px; font-size:13px; color:var(--steel); cursor:pointer; }
-.help-toggle input{ width:16px; height:16px; accent-color:var(--accent); }
 .ka-signin{ background:var(--accent-fill); color:var(--on-accent); border:none; border-radius:var(--r-sm); padding:10px 18px; font-weight:700; font-size:13.5px; cursor:pointer; }
 
 /* Clue colours per skin: always a green and a yellow, in each skin's own shade. */
@@ -731,12 +730,24 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .email-settings .sub{ margin-bottom:10px; }
 .em-toggle{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--border-soft); font-size:14px; color:var(--chalk); cursor:pointer; }
 .em-toggle small{ display:block; font-size:12px; color:var(--steel); }
-.em-toggle input{ appearance:none; -webkit-appearance:none; margin:0; flex-shrink:0; width:40px; height:22px; border-radius:999px; background:var(--bg); border:1px solid var(--steel-dim); position:relative; cursor:pointer; transition:background .15s; }
-.em-toggle input::after{ content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--steel); transition:transform .15s; }
-.em-toggle input:checked{ background:var(--accent-fill); border-color:transparent; }
-.em-toggle input:checked::after{ transform:translateX(18px); background:var(--on-accent); }
-.em-toggle input:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
-.em-toggle input:disabled{ opacity:.6; }
+/* Shared on/off switch: <label class="pm-switch"><span>text</span><input type="checkbox"><span class="pm-knob-track"><span class="pm-knob"></span></span></label>.
+   The real checkbox sits invisibly over the track, so it takes the click, the keyboard and the focus. */
+.pm-switch{ position:relative; }
+.pm-switch input{ position:absolute; right:0; top:50%; width:40px; height:22px; margin:-11px 0 0; opacity:0; cursor:pointer; z-index:1; }
+.pm-knob-track{ flex-shrink:0; width:40px; height:22px; border-radius:999px; background:var(--bg); border:1px solid var(--steel-dim); position:relative; box-sizing:border-box; }
+.pm-knob{ position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--steel); }
+.pm-switch input:checked + .pm-knob-track{ background:var(--accent-fill); border-color:transparent; }
+.pm-switch input:checked + .pm-knob-track .pm-knob{ transform:translateX(18px); background:var(--on-accent); }
+.pm-switch input:focus-visible + .pm-knob-track{ outline:2px solid var(--accent); outline-offset:2px; }
+.pm-switch input:disabled + .pm-knob-track{ opacity:.6; }
+.pm-switch input:disabled{ cursor:default; }
+/* Squash: the knob stretches wide as it travels, then settles round. */
+@media (prefers-reduced-motion: no-preference){
+  .pm-knob.pm-squash{ animation:pm-squash-off .35s cubic-bezier(.3,.7,.3,1); }
+  .pm-switch input:checked + .pm-knob-track .pm-knob.pm-squash{ animation-name:pm-squash-on; }
+}
+@keyframes pm-squash-on{ from{ transform:translateX(0); } 40%{ transform:translateX(11px) scaleX(1.35) scaleY(.85); } to{ transform:translateX(18px); } }
+@keyframes pm-squash-off{ from{ transform:translateX(18px); } 40%{ transform:translateX(7px) scaleX(1.35) scaleY(.85); } to{ transform:translateX(0); } }
 .email-settings .m-msg{ margin:8px 0 0; }
 .trade-summary{ background:var(--panel2); border:1px solid var(--border-soft); border-radius:var(--r-md); padding:14px; margin-bottom:16px; }
 .trade-summary .tr-name{ font-weight:600; font-size:15px; margin-bottom:2px; }
@@ -861,8 +872,8 @@ body.pv-lock{ overflow:hidden; }
 .notif-bell:hover{ color:var(--chalk); border-color:var(--steel-dim); }
 .notif-bell.has-unread{ color:var(--gilt); border-color:var(--gilt); }
 .notif-badge{ position:absolute; top:-6px; right:-6px; background:var(--drop); color:#fff; font-family:var(--font-mono); font-size:9.5px; font-weight:700; min-width:16px; height:16px; border-radius:var(--r-lg); display:flex; align-items:center; justify-content:center; padding:0 4px; }
-.notif-panel{ display:none; position:absolute; top:calc(100% + 8px); right:0; width:330px; max-height:400px; overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); z-index:120; box-shadow:0 12px 32px rgba(0,0,0,0.5); }
-.notif-panel.open{ display:block; }
+.notif-panel{ visibility:hidden; opacity:0; transform:scale(.95); pointer-events:none; position:absolute; top:calc(100% + 8px); right:0; width:330px; max-height:400px; overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); z-index:120; box-shadow:0 12px 32px rgba(0,0,0,0.5); }
+.notif-panel.open{ visibility:visible; opacity:1; transform:none; pointer-events:auto; }
 .notif-head{ display:flex; justify-content:space-between; align-items:center; padding:12px 14px; border-bottom:1px solid var(--border-soft); font-size:12px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.05em; font-family:var(--font-mono); position:sticky; top:0; background:var(--panel); }
 .notif-head button{ background:none; border:none; color:var(--steel); font-size:11px; cursor:pointer; font-family:var(--font-mono); text-transform:none; letter-spacing:0; }
 .notif-head button:hover{ color:var(--chalk); }
@@ -1073,8 +1084,8 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
 .theme-wrap{ position:relative; }
 .theme-btn{ display:flex; align-items:center; gap:7px; background:none; border:1px solid var(--border); color:var(--steel); border-radius:var(--r-md); padding:7px 10px; cursor:pointer; font-family:var(--font-body); font-size:12.5px; font-weight:600; }
 .theme-btn:hover{ color:var(--chalk); border-color:var(--steel-dim); }
-.theme-menu{ display:none; position:absolute; top:calc(100% + 8px); right:0; width:230px; max-height:min(640px, calc(100dvh - 140px)); overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:6px; z-index:130; box-shadow:0 12px 32px rgba(0,0,0,0.35); }
-.theme-menu.open{ display:block; }
+.theme-menu{ visibility:hidden; opacity:0; transform:scale(.95); pointer-events:none; position:absolute; top:calc(100% + 8px); right:0; width:230px; max-height:min(640px, calc(100dvh - 140px)); overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:6px; z-index:130; box-shadow:0 12px 32px rgba(0,0,0,0.35); }
+.theme-menu.open{ visibility:visible; opacity:1; transform:none; pointer-events:auto; }
 .theme-opt{ display:flex; align-items:center; gap:10px; width:100%; background:none; border:none; color:var(--chalk); font-family:var(--font-body); font-size:13px; text-align:left; padding:8px 10px; border-radius:var(--r-sm); cursor:pointer; }
 .theme-opt:hover{ background:var(--panel2); }
 .theme-opt[aria-checked="true"]{ background:var(--panel2); font-weight:600; }
@@ -1688,7 +1699,11 @@ html{ scroll-padding-top:56px; }
   .modal-overlay.open .modal{ animation:pm-pop .24s cubic-bezier(.2,.8,.2,1); }
   section.rise{ opacity:0; transform:translateY(18px); }
   section.rise.in{ opacity:1; transform:none; transition:opacity .5s ease-out, transform .5s cubic-bezier(.2,.8,.2,1); }
-  .theme-menu.open, .notif-panel.open, .ka-list:not([hidden]){ animation:pm-drop .16s ease-out; }
+  .ka-list:not([hidden]){ animation:pm-drop .16s ease-out; }
+  /* Pop-up menus grow out of their button (setMenuOrigin) and shrink back into it.
+     Closing, they stay visible until the fade ends but take no taps. */
+  .theme-menu, .notif-panel{ transition:opacity .18s ease-in, transform .18s ease-in, visibility 0s linear .18s; }
+  .theme-menu.open, .notif-panel.open{ transition:opacity .18s ease-out, transform .18s cubic-bezier(.2,.8,.2,1), visibility 0s; }
   .tab-btn, .ka-tab, .nav-links a, .bk-option, .buy-btn, .btn-primary, .btn-ghost, .nav-cta{ transition:color .15s, background-color .15s, border-color .15s, transform .12s; }
   .btn-primary:active, .nav-cta:active, .m-btn:active, .bk-option:active:not(:disabled), .buy-btn:active{ transform:scale(.97); }
 }
@@ -2226,7 +2241,7 @@ html{ scroll-padding-top:56px; }
     </div>
     <p class="help-more" style="font-size:13px; color:var(--steel); line-height:1.5; margin:0 0 18px;"><b>More to explore:</b> the daily Kickabout games, the Spotlight of the week's biggest movers, a watchlist with price alerts, 13 themes, and Practice mode to try it with no risk.</p>
     <div class="help-foot">
-      <label class="help-toggle"><input type="checkbox" id="helpShowAgain" checked> Show this every time I open PitchMarket</label>
+      <label class="help-toggle pm-switch"><span>Show this every time I open PitchMarket</span><input type="checkbox" id="helpShowAgain" checked><span class="pm-knob-track"><span class="pm-knob"></span></span></label>
       <span class="help-btns">
         <button class="m-btn ghost" id="helpPractise" type="button" style="width:auto; margin:0; padding:10px 22px;">Practise first</button>
         <button class="m-btn primary" id="helpDone" style="width:auto; margin:0; padding:10px 22px;">Start playing</button>
@@ -2283,8 +2298,8 @@ html{ scroll-padding-top:56px; }
     <div class="email-settings" id="emailSettings" role="group" aria-labelledby="emailSettingsTitle" hidden>
       <h3 id="emailSettingsTitle">Email settings</h3>
       <div class="sub">Changes save straight away.</div>
-      <label class="em-toggle"><span>Monday recap<small>Around 07:00 UK time</small></span><input type="checkbox" id="emailRecap"></label>
-      <label class="em-toggle"><span>Thursday preview<small>Around 18:00 UK time</small></span><input type="checkbox" id="emailPreview"></label>
+      <label class="em-toggle pm-switch"><span>Monday recap<small>Around 07:00 UK time</small></span><input type="checkbox" id="emailRecap"><span class="pm-knob-track"><span class="pm-knob"></span></span></label>
+      <label class="em-toggle pm-switch"><span>Thursday preview<small>Around 18:00 UK time</small></span><input type="checkbox" id="emailPreview"><span class="pm-knob-track"><span class="pm-knob"></span></span></label>
       <div class="m-msg" id="emailMsg" role="status"></div>
     </div>
     <button class="m-btn ghost" id="namePractise" type="button" style="margin-top:16px;">Practise</button>
@@ -2391,6 +2406,24 @@ const BET_MATH = globalThis.PitchPractice || {
 // their device for reduced motion.
 // ============================================================
 const calm = ()=> matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionOK = ()=> !matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Makes a pop-up menu grow from (and shrink back into) the centre of the button
+// that opens it. Measured from layout offsets, so the menu's own scale doesn't skew it.
+function setMenuOrigin(menu, trigger){
+  const at = (el)=>{ let x = 0, y = 0; for(; el; el = el.offsetParent){ x += el.offsetLeft; y += el.offsetTop; } return [x, y]; };
+  const [mx, my] = at(menu), [tx, ty] = at(trigger);
+  menu.style.transformOrigin = (tx + trigger.offsetWidth / 2 - mx) + 'px ' + (ty + trigger.offsetHeight / 2 - my) + 'px';
+}
+// Switches: the knob squashes as it travels (CSS pm-squash), restarting on each change.
+document.addEventListener('change', (e)=>{
+  const sw = e.target.closest && e.target.closest('.pm-switch');
+  if(!sw || !motionOK()) return;
+  const knob = sw.querySelector('.pm-knob');
+  knob.classList.remove('pm-squash');
+  void knob.offsetWidth;   // restart the animation if it is mid-way
+  knob.classList.add('pm-squash');
+});
+document.addEventListener('animationend', (e)=>{ if(e.target.classList.contains('pm-knob')) e.target.classList.remove('pm-squash'); });
 // Cross-fades a change made by update(); browsers without view transitions
 // (or with reduced motion) just make the change.
 function withTransition(update){
@@ -2593,7 +2626,9 @@ function checkProSkin(){
 document.getElementById('themeBtn').onclick = (e)=>{
   e.stopPropagation();
   const menu = document.getElementById('themeMenu');
-  const open = menu.classList.toggle('open');
+  const opening = !menu.classList.contains('open');
+  if(opening) setMenuOrigin(menu, document.getElementById('themeBtn'));
+  const open = menu.classList.toggle('open', opening);
   document.getElementById('themeBtn').setAttribute('aria-expanded', String(open));
   if(open) updateMenuCue();
 };
@@ -4087,6 +4122,7 @@ document.getElementById('notifBell').addEventListener('click', async (e)=>{
   e.stopPropagation();
   const panel = document.getElementById('notifPanel');
   const opening = !panel.classList.contains('open');
+  if(opening) setMenuOrigin(panel, document.getElementById('notifBell'));
   panel.classList.toggle('open', opening);
   if(opening){
     // Opening the panel counts as seeing them, so clear the badge.
