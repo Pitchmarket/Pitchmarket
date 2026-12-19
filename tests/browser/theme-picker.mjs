@@ -51,9 +51,9 @@ await run('groups, dots and names', {}, async (page) => {
   const groups = await page.$$eval('#themeMenu .tm-group', (gs) => gs.map((g) => [g.querySelector('.theme-group').textContent,
     [...g.querySelectorAll('.theme-opt .tm-name')].map((n) => n.textContent)]));
   assert.deepEqual(groups, [
-    ['Classic', ['Normal', 'Normal Light', 'Gold']],
-    ['Matchday', ['Pitch', 'Matchday', 'Programme', 'Back page']],
-    ['Data', ['Terminal', 'Analyst', 'Manager']],
+    ['Classic', ['Normal', 'Normal Light', 'High Contrast', 'Gold']],
+    ['Matchday', ['Pitch', 'Matchday', 'Programme', 'Back page', 'Broadcast']],
+    ['Data', ['Terminal', 'Analyst', 'Grid', 'Manager']],
     ['Fun', ['Sticker album', 'Chalk tactics', 'Retro']],
     ['Pro skins', ['Floodlights', 'Trophy Cabinet', 'Terrace']],
   ]);
@@ -70,7 +70,7 @@ await run('earned group', { routes: { teams: TEAMS, 'rpc/my_earned_themes': () =
   const groups = await page.$$eval('#themeMenu .tm-group', (gs) => gs.map((g) => [g.querySelector('.theme-group').textContent,
     [...g.querySelectorAll('.theme-opt .tm-name')].map((n) => n.textContent)]));
   assert.deepEqual(groups.map((g) => g[0]), ['Classic', 'Matchday', 'Data', 'Fun', 'Earned', 'Pro skins']);
-  assert.deepEqual(groups[0][1], ['Normal', 'Normal Light']);
+  assert.deepEqual(groups[0][1], ['Normal', 'Normal Light', 'High Contrast']);
   assert.deepEqual(groups[4][1], ['Gold']);
 });
 
@@ -145,6 +145,17 @@ await run('escape after a blank click', {}, async (page) => {
   await page.click('#themeMenu .tm-foot');
   await page.keyboard.press('Escape');
   assert.equal(await page.getAttribute('#themeBtn', 'aria-expanded'), 'false');
+});
+
+// 9. High Contrast says the direction in words too (not for no change), without a second read-out.
+await run('high contrast words', { storage: { 'pm-theme': 'contrast' }, routes: { teams: () => [mk(1, 'Arsenal', 100, 2.4), mk(2, 'Chelsea', 90, -1.8), mk(3, 'Everton', 41.5, 0)] } }, async (page) => {
+  await page.waitForSelector('#tableBody .chip.flat', { state: 'attached', timeout: 8000 });
+  const words = await page.$$eval('#tableBody .chip', (cs) => [...new Set(cs.map((c) => c.className + '|' + getComputedStyle(c, '::before').content))]);
+  const of = (cls) => words.filter((w) => w.startsWith(cls + '|')).map((w) => w.split('|')[1]);
+  assert.ok(of('chip up').length && of('chip down').length && of('chip up flat').length, 'chips found: ' + words.join(', '));
+  assert.ok(of('chip up').every((c) => /"up "/.test(c)), 'up chips say up: ' + of('chip up'));
+  assert.ok(of('chip down').every((c) => /"down "/.test(c)), 'down chips say down');
+  assert.ok(of('chip up flat').every((c) => c === 'none' || c === 'normal'), 'no word for no change');
 });
 
 console.log('PASS theme-picker');

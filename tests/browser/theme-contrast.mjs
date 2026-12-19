@@ -11,7 +11,7 @@ import { openPage } from './harness.mjs';
 const require = createRequire(import.meta.url);
 const AXE = require.resolve('axe-core/axe.min.js');
 const URL_ = 'http://127.0.0.1:8765/index.html';
-const THEMES = ['normal', 'light', 'analyst', 'gold', 'stock', 'football', 'fifa', 'fm', 'programme',
+const THEMES = ['normal', 'light', 'contrast', 'broadcast', 'grid', 'analyst', 'gold', 'stock', 'football', 'fifa', 'fm', 'programme',
   'stickers', 'chalk', 'newspaper', 'retro', 'floodlights', 'trophy', 'terrace'];
 const PRO = ['floodlights', 'trophy', 'terrace'];
 const mk = (i, name, price, chg) => ({ id: 'bbbbbbbb-0000-0000-0000-' + String(i).padStart(12, '0'), name, league: 'epl',
