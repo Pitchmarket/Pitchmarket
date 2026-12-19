@@ -137,6 +137,16 @@ body{
 .mono{font-family:var(--font-mono);}
 [hidden]{display:none !important;}
 .sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); border:0;}
+/* Keyboard focus ring, the same in every theme: a white inner ring and a
+   near-black outer one, so one of the two always stands out against the
+   background. --focus-in / --focus-out are reused by inset rings below. */
+:root{ --focus-in:#FFFFFF; --focus-out:#0B0C0C; }
+:focus-visible{ outline:3px solid var(--focus-out); outline-offset:2px; box-shadow:0 0 0 2px var(--focus-in); }
+/* Headings that receive focus from script (e.g. an opened dialog's title) aren't controls. */
+h2[tabindex="-1"]:focus{ outline:none; box-shadow:none; }
+/* Some themes give main buttons their own shadow (a glow or a 3D edge);
+   while focused, the white inner ring replaces it. */
+[data-theme] :is(.btn-primary, .btn-ghost, .nav-cta, .pro-btn):focus-visible{ box-shadow:0 0 0 2px var(--focus-in); }
 .display{font-family:var(--font-display); font-weight:var(--display-weight); text-transform:var(--display-case); letter-spacing:var(--display-tracking);}
 a{color:inherit; text-decoration:none;}
 button, input, select{font-family:inherit;}
@@ -157,7 +167,28 @@ canvas{max-width:100%;}
   display:inline-flex;
   animation:scroll 160s linear infinite;
 }
-.ticker-wrap:hover .ticker-track{ animation-play-state:paused; }
+.ticker-wrap:hover .ticker-track, .ticker-wrap.is-paused .ticker-track{ animation-play-state:paused; }
+/* Pause button at the right end of the tape. It takes the tape's own
+   background; its .tick and .px classes pick up each theme's ticker text
+   colour (padding and borders from .tick are reset here). */
+.ticker-wrap .ticker-toggle{
+  position:absolute; top:0; right:0; bottom:0; z-index:1; width:44px; padding:0;
+  display:grid; place-items:center; gap:0; border:none; border-left:1px solid var(--border-soft);
+  background:inherit; cursor:pointer;
+}
+/* The tape clips anything outside it, so this button's focus ring sits inside. */
+.ticker-wrap .ticker-toggle:focus-visible{ outline-offset:-3px; box-shadow:inset 0 0 0 5px var(--focus-in); }
+.ticker-toggle svg{ display:block; width:14px; height:14px; fill:currentColor; }
+.ticker-toggle .tt-play, .ticker-toggle[aria-pressed="true"] .tt-pause{ display:none; }
+.ticker-toggle[aria-pressed="true"] .tt-play{ display:block; }
+/* Reduced motion: the tape stands still and can be swiped instead, so
+   there is nothing to pause and the loop copy is not needed. */
+@media (prefers-reduced-motion: reduce){
+  .ticker-track{ animation:none; }
+  .ticker-wrap{ overflow-x:auto; scrollbar-width:none; }
+  .ticker-wrap::-webkit-scrollbar{ display:none; }
+  .ticker-wrap .ticker-toggle, .ticker-track .tick[aria-hidden="true"]{ display:none; }
+}
 @keyframes scroll{ from{transform:translateX(0);} to{transform:translateX(-50%);} }
 .tick{
   display:inline-flex; align-items:center; gap:8px;
@@ -289,7 +320,8 @@ button.mc-item{ border:none; font:inherit; color:inherit; text-align:left; curso
 button.mc-item:hover{ background:var(--panel); }
 button.mc-item[aria-pressed="true"]{ background:var(--panel); box-shadow:inset 0 -2px 0 var(--gilt); }
 button.mc-item[aria-pressed="true"] .mc-name{ color:var(--chalk); font-weight:600; }
-button.mc-item:focus-visible{ outline:2px solid var(--accent); outline-offset:-2px; }
+button.mc-item:focus-visible{ outline:3px solid var(--focus-out); outline-offset:-3px; box-shadow:inset 0 0 0 5px var(--focus-in); }
+button.mc-item[aria-pressed="true"]:focus-visible{ box-shadow:inset 0 0 0 5px var(--focus-in), inset 0 -8px 0 var(--gilt); }
 .mc-name{ font-size:12px; color:var(--steel); margin-bottom:4px; }
 .mc-price{ font-family:var(--font-mono); font-size:16px; font-weight:700; }
 @media(max-width:860px){ .cupwatch{ grid-template-columns:1fr; } }
@@ -309,7 +341,7 @@ button.mc-item:focus-visible{ outline:2px solid var(--accent); outline-offset:-2
 .ka-guess-row{ display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
 .ka-search{ position:relative; flex:1; min-width:220px; max-width:440px; }
 .ka-search input{ width:100%; background:var(--bg); border:1px solid var(--border); border-radius:var(--r-sm); padding:11px 12px; color:var(--chalk); font-size:15px; }
-.ka-search input:focus{ outline:none; border-color:var(--accent); }
+.ka-search input:focus{ outline:none; box-shadow:none; border-color:var(--accent); }
 .ka-search input:disabled{ opacity:.6; }
 .ka-list{ position:absolute; z-index:30; top:calc(100% + 4px); left:0; right:0; list-style:none; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-md); box-shadow:0 12px 28px rgba(0,0,0,.35); max-height:320px; overflow-y:auto; }
 .ka-list li{ padding:9px 12px; cursor:pointer; display:flex; justify-content:space-between; gap:12px; font-size:14px; }
@@ -327,7 +359,7 @@ button.mc-item:focus-visible{ outline:2px solid var(--accent); outline-offset:-2
 .cs-btn:hover:not(:disabled){ color:var(--chalk); }
 .cs-btn:disabled{ opacity:.45; cursor:default; }
 .club-search input{ flex:1 1 auto; width:0; min-width:0; height:100%; padding:0; background:none; border:none; color:var(--chalk); font-family:inherit; font-size:14px; opacity:0; visibility:hidden; }
-.club-search input:focus{ outline:none; }
+.club-search input:focus{ outline:none; box-shadow:none; }
 .club-search input::-webkit-search-cancel-button{ -webkit-appearance:none; appearance:none; }
 .cs-close{ position:absolute; right:3px; top:50%; width:32px; height:32px; margin-top:-16px; padding:0; background:none; border:none; border-radius:var(--r-sm); color:var(--steel); font-size:14px; cursor:pointer; opacity:0; visibility:hidden; }
 .cs-close:hover{ color:var(--chalk); }
@@ -503,7 +535,6 @@ td.spark-cell{ width:100px; }
 .coin-ic{ display:inline-block; width:12px; height:12px; border-radius:50%; background:radial-gradient(circle at 35% 30%, #F5D687, #E7B54B 55%, #C9932E 100%); box-shadow:inset 0 0 0 1px rgba(36,25,6,0.35); vertical-align:-1px; margin-right:3px; }
 .wallet-amt{ font-family:var(--font-mono); font-size:13px; font-weight:600; }
 #walletChip{ cursor:pointer; }
-#walletChip:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 .wallet-label{ font-size:10px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.04em; max-width:140px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
 /* ===== Ad units ===== */
@@ -600,7 +631,6 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .lg-list{ list-style:none; display:flex; flex-direction:column; gap:8px; }
 .lg-item, .lg-skel-item{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:12px 14px; color:var(--chalk); font:inherit; cursor:pointer; transition:border-color .15s; }
 .lg-item:hover{ border-color:var(--steel-dim); }
-.lg-item:focus-visible, .lg-back:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 .lg-item-main{ flex:1; min-width:0; }
 .lg-item-name{ display:block; font-weight:600; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .lg-item-meta{ display:block; font-size:12px; color:var(--steel); margin-top:2px; }
@@ -613,7 +643,7 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .lg-tag{ display:inline-block; font-family:var(--font-mono); font-size:9.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--gilt); border:1px solid color-mix(in srgb, var(--gilt) 45%, transparent); border-radius:999px; padding:1px 7px; margin-left:6px; vertical-align:1px; white-space:nowrap; }
 .lg-label{ display:block; font-size:10px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px; }
 .lg-input{ width:100%; min-width:0; background:var(--bg); border:1px solid var(--border); color:var(--chalk); border-radius:var(--r-sm); padding:9px 10px; font-size:14px; font-family:inherit; }
-.lg-input:focus{ outline:none; border-color:var(--accent); }
+.lg-input:focus{ outline:none; box-shadow:none; border-color:var(--accent); }
 .lg-input:disabled{ opacity:.55; }
 .lg-input.code{ font-family:var(--font-mono); text-transform:uppercase; letter-spacing:.14em; }
 .lg-row{ display:flex; gap:8px; }
@@ -670,6 +700,8 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .lg-swatches{ display:flex; flex-wrap:wrap; gap:9px; margin-bottom:12px; }
 .lg-colour{ width:30px; height:30px; border-radius:50%; border:none; cursor:pointer; box-shadow:inset 0 0 0 1px rgba(255,255,255,0.18); }
 .lg-colour[aria-pressed="true"]{ outline:2px solid var(--chalk); outline-offset:2px; }
+.lg-colour:focus-visible{ box-shadow:0 0 0 2px var(--focus-in), inset 0 0 0 1px rgba(255,255,255,0.18); }
+.lg-colour[aria-pressed="true"]:focus-visible{ outline:3px solid var(--focus-out); }
 .lg-emblems{ display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:6px; margin-bottom:12px; }
 .lg-emblem{ aspect-ratio:1; display:flex; align-items:center; justify-content:center; padding:0; background:var(--bg); border:1px solid var(--border); border-radius:var(--r-sm); color:var(--steel); cursor:pointer; }
 .lg-emblem:hover{ color:var(--chalk); }
@@ -733,12 +765,11 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .m-field{ margin-bottom:14px; }
 .m-field label{ display:block; font-size:11px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px; }
 .m-field input{ width:100%; background:var(--bg); border:1px solid var(--border); border-radius:var(--r-sm); padding:10px 12px; color:var(--chalk); font-size:14px; font-family:inherit; }
-.m-field input:focus{ outline:none; border-color:var(--accent); }
+.m-field input:focus{ outline:none; box-shadow:none; border-color:var(--accent); }
 .pw-wrap{ position:relative; }
 .pw-wrap input{ padding-right:42px; }
 .pw-toggle{ position:absolute; top:50%; right:6px; transform:translateY(-50%); background:none; border:none; color:var(--steel); cursor:pointer; padding:6px; display:flex; align-items:center; border-radius:var(--r-sm); }
 .pw-toggle:hover{ color:var(--chalk); }
-.pw-toggle:focus-visible{ outline:1px solid var(--accent); }
 .m-btn{ width:100%; padding:11px; border-radius:var(--r-sm); font-weight:700; font-size:14px; border:none; cursor:pointer; margin-top:4px; }
 .m-btn.primary{ background:var(--accent-fill); color:var(--on-accent); }
 .m-btn.ghost{ background:none; border:1px solid var(--border); color:var(--chalk); margin-top:8px; }
@@ -777,7 +808,7 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .pm-knob{ position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--steel); }
 .pm-switch input:checked + .pm-knob-track{ background:var(--accent-fill); border-color:transparent; }
 .pm-switch input:checked + .pm-knob-track .pm-knob{ transform:translateX(18px); background:var(--on-accent); }
-.pm-switch input:focus-visible + .pm-knob-track{ outline:2px solid var(--accent); outline-offset:2px; }
+.pm-switch input:focus-visible + .pm-knob-track{ outline:3px solid var(--focus-out); outline-offset:2px; box-shadow:0 0 0 2px var(--focus-in); }
 .pm-switch input:disabled + .pm-knob-track{ opacity:.6; }
 .pm-switch input:disabled{ cursor:default; }
 /* Squash: the knob stretches wide as it travels, then settles round. */
@@ -937,7 +968,7 @@ body.pv-lock{ overflow:hidden; }
 .wl-plan.ultimate{ background:linear-gradient(90deg,#E7B54B,#F5D687); color:var(--on-gilt); }
 .wl-add{ display:flex; gap:8px; }
 .wl-add select{ background:var(--panel); border:1px solid var(--border); color:var(--chalk); border-radius:var(--r-sm); padding:8px 10px; font-size:13px; font-family:inherit; min-width:220px; }
-.wl-add select:focus{ outline:none; border-color:var(--accent); }
+.wl-add select:focus{ outline:none; box-shadow:none; border-color:var(--accent); }
 .wl-add button{ background:var(--accent-fill); color:var(--on-accent); border:none; border-radius:var(--r-sm); padding:8px 18px; font-weight:700; font-size:13px; cursor:pointer; }
 .wl-msg{ font-size:12.5px; margin-bottom:14px; min-height:16px; }
 .wl-msg.err{ color:var(--drop); }
@@ -954,7 +985,7 @@ body.pv-lock{ overflow:hidden; }
 .wl-form{ display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
 .wl-field label{ display:block; font-size:10px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.05em; margin-bottom:5px; }
 .wl-field input{ width:110px; background:var(--bg); border:1px solid var(--border); color:var(--chalk); border-radius:var(--r-sm); padding:7px 9px; font-size:13px; font-family:var(--font-mono); }
-.wl-field input:focus{ outline:none; border-color:var(--accent); }
+.wl-field input:focus{ outline:none; box-shadow:none; border-color:var(--accent); }
 .wl-save{ background:none; border:1px solid var(--surge); color:var(--surge); border-radius:var(--r-sm); padding:7px 14px; font-size:12px; cursor:pointer; font-weight:600; }
 .wl-save-status{ font-size:11.5px; margin-left:8px; }
 .wl-chart-wrap{ position:relative; height:150px; }
@@ -1695,6 +1726,7 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
   --ka-match:#47B86A; --ka-close:#F4C542; --ka-on:#14161A;
 }
 [data-theme="terrace"] .ticker-wrap{ background:#1F2124; border-bottom:none; }
+[data-theme="terrace"] .ticker-wrap .ticker-toggle{ bottom:4px; }   /* keep the scarf stripe whole */
 [data-theme="terrace"] .ticker-wrap::after{ content:""; position:absolute; left:0; right:0; bottom:0; height:4px; background:var(--scarf); }
 [data-theme="terrace"] .tick .sym{ color:var(--gilt); }
 [data-theme="terrace"] nav{ background:#2A2C30; border-bottom:none; box-shadow:0 4px 0 #1C1E21; }
@@ -1889,7 +1921,7 @@ html{ scroll-padding-top:56px; }
   .m-nav-btn svg{ flex-shrink:0; }
   .m-nav-btn[aria-current="true"]{ color:var(--chalk); }
   .m-nav-btn[aria-current="true"]::before{ content:""; position:absolute; top:0; left:22%; right:22%; height:3px; border-radius:0 0 3px 3px; background:var(--accent-fill); }
-  .m-nav-btn:focus-visible{ outline:2px solid var(--accent); outline-offset:-4px; }
+  .m-nav-btn:focus-visible{ outline:3px solid var(--focus-out); outline-offset:-4px; box-shadow:inset 0 0 0 6px var(--focus-in); }
   /* Bottom notes rise above the bar. */
   .ach-pop{ bottom:calc(16px + var(--mnav-h) + env(safe-area-inset-bottom, 0px)); }
   .skin-notice{ bottom:calc(20px + var(--mnav-h) + env(safe-area-inset-bottom, 0px)); }
@@ -1910,7 +1942,7 @@ html{ scroll-padding-top:56px; }
 <div class="ad-rail ad-rail-left" id="adRailLeft" style="display:none;"><span id="adRailLeftText"></span></div>
 <div class="ad-rail ad-rail-right" id="adRailRight" style="display:none;"><span id="adRailRightText"></span></div>
 
-<div class="ticker-wrap"><div class="ticker-track mono" id="tickerTrack"></div></div>
+<div class="ticker-wrap" role="region" aria-label="Live prices"><div class="ticker-track mono" id="tickerTrack"></div><button type="button" class="tick ticker-toggle" id="tickerToggle" aria-label="Pause prices" aria-pressed="false"><span class="px"><svg class="tt-pause" viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="1" width="3.5" height="12" rx="1"/><rect x="8.5" y="1" width="3.5" height="12" rx="1"/></svg><svg class="tt-play" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.2v11.6a.6.6 0 0 0 .9.5l9.2-5.8a.6.6 0 0 0 0-1L3.9.7a.6.6 0 0 0-.9.5z"/></svg></span></button></div>
 <div class="config-banner" id="configBanner">Add your Supabase URL and anon key to the CONFIG block near the top of this file to enable real sign-in and trading.</div>
 
 <nav>
@@ -2443,10 +2475,10 @@ html{ scroll-padding-top:56px; }
 </div>
 
 <!-- Trade modal -->
-<div class="modal-overlay" id="tradeOverlay">
+<div class="modal-overlay" id="tradeOverlay" role="dialog" aria-modal="true" aria-labelledby="tradeTitle">
   <div class="modal">
-    <button class="modal-close" id="tradeClose">✕</button>
-    <h2>Trade</h2>
+    <button class="modal-close" id="tradeClose" aria-label="Close trade">✕</button>
+    <h2 id="tradeTitle" tabindex="-1">Trade</h2>
     <div class="trade-summary">
       <div class="tr-name" id="tradeTeamName">—</div>
       <div class="tr-price" id="tradeTeamPrice">—</div>
@@ -3123,6 +3155,13 @@ function safeHtml(html){
   return out.innerHTML;
 }
 function fmtChg(chg){ return (chg>=0?'▲ ':'▼ ')+Math.abs(chg).toFixed(1)+'%'; }
+// The same change as HTML: the arrow and number stay on screen but screen
+// readers hear one phrase instead ("up 2.4 percent"), not "black up-pointing triangle".
+function fmtChgHtml(chg){
+  const pct = Math.abs(chg).toFixed(1);
+  const said = pct === '0.0' ? 'no change' : (chg >= 0 ? 'up ' : 'down ') + pct + ' percent';
+  return '<span aria-hidden="true">'+fmtChg(chg)+'</span><span class="sr-only">'+said+'</span>';
+}
 function coin(n, decimals){ return '<span class="coin-ic"></span>'+Number(n).toFixed(decimals===undefined?2:decimals); }
 
 // Declared up here because renderStars() runs during initial page setup
@@ -3610,12 +3649,39 @@ function buildTicker(){
   const tickerItems = [];
   // Knocked-out and finished clubs can't be traded, so they stay off the tape.
   Object.values(leagues).forEach(l=> l.teams.forEach(t=>{ if(!closedLabel(t)) tickerItems.push(t); }));
-  const html = tickerItems.map(t=>
-    '<span class="tick"><span class="sym">'+escapeHtml(t.name.toUpperCase().slice(0,4))+'</span><span class="px">'+coin(t.price)+'</span><span class="'+(up(t.chg)?'up':'down')+'">'+fmtChg(t.chg)+'</span></span>'
+  // The tape scrolls by half its width and repeats, so every club appears
+  // twice; the second copy is hidden from screen readers.
+  const ticks = (hidden)=> tickerItems.map(t=>
+    '<span class="tick"'+(hidden ? ' aria-hidden="true"' : '')+'><span class="sym">'+escapeHtml(t.name.toUpperCase().slice(0,4))+'</span><span class="px">'+coin(t.price)+'</span><span class="'+(up(t.chg)?'up':'down')+'">'+fmtChgHtml(t.chg)+'</span></span>'
   ).join('');
-  document.getElementById('tickerTrack').innerHTML = html + html;
+  document.getElementById('tickerTrack').innerHTML = ticks(false) + ticks(true);
 }
 buildTicker();
+
+// Pause button for the tape (WCAG 2.2.2): hovering pauses it for a mouse,
+// this pauses it for everyone, and the choice is remembered on this device.
+(function(){
+  const btn = document.getElementById('tickerToggle');
+  const wrap = btn.closest('.ticker-wrap');
+  const set = (paused)=>{
+    btn.setAttribute('aria-pressed', paused ? 'true' : 'false');
+    wrap.classList.toggle('is-paused', paused);
+  };
+  // With reduced motion the tape stands still and scrolls sideways instead;
+  // make it focusable so a keyboard can scroll it.
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const syncStill = ()=>{ if(still.matches) wrap.setAttribute('tabindex', '0'); else wrap.removeAttribute('tabindex'); };
+  syncStill();
+  if(still.addEventListener) still.addEventListener('change', syncStill);
+  let saved = false;
+  try { saved = localStorage.getItem('pm-ticker-paused') === '1'; } catch(e){}
+  set(saved);
+  btn.addEventListener('click', ()=>{
+    const paused = btn.getAttribute('aria-pressed') !== 'true';
+    set(paused);
+    try { localStorage.setItem('pm-ticker-paused', paused ? '1' : '0'); } catch(e){}
+  });
+})();
 
 // index grid
 function buildIndices(){
@@ -3638,7 +3704,7 @@ function buildIndices(){
       '<div class="ic-top"><div class="ic-name">'+escapeHtml(ix.name)+'</div></div>'+
       '<div class="ic-tier">'+escapeHtml(ix.tier)+'</div>'+
       '<div class="ic-value mono">'+Number(ix.value).toFixed(2)+'</div>'+
-      '<div class="ic-chg" style="color:'+color+'">'+(ix.chg == null ? '—' : fmtChg(ix.chg))+'</div>'+
+      '<div class="ic-chg" style="color:'+color+'">'+(ix.chg == null ? '—' : fmtChgHtml(ix.chg))+'</div>'+
       sparkSVG(ix.series,color)+
     '</div>';
   }).join('');
@@ -3666,7 +3732,7 @@ function drawTable(key){
     return '<tr>'+
       '<td><div class="team-name">'+escapeHtml(t.name)+'</div><div class="team-tier">'+escapeHtml(t.tier)+closedTag(t)+'</div></td>'+
       '<td class="num mono">'+coin(t.price)+'</td>'+
-      '<td class="num"><span class="chip '+(up(t.chg)?'up':'down')+'">'+fmtChg(t.chg)+'</span></td>'+
+      '<td class="num"><span class="chip '+(up(t.chg)?'up':'down')+'">'+fmtChgHtml(t.chg)+'</span></td>'+
       '<td class="spark-cell">'+sparkSVG(series,color)+'</td>'+
       '<td style="white-space:nowrap;"><button class="star-btn" data-id="'+(t.id||'')+'" title="Add to watchlist">☆</button>'+
         (closedLabel(t)
@@ -4310,7 +4376,7 @@ function renderWatchlistCards(byTeam){
         '</div>'+
         '<div class="wl-price-row">'+
           '<span class="wl-price">'+coin(t.price)+'</span>'+
-          '<span class="chip '+(up?'up':'down')+'">'+fmtChg(t.chg)+'</span>'+
+          '<span class="chip '+(up?'up':'down')+'">'+fmtChgHtml(t.chg)+'</span>'+
           closedTag(teamFor(r.team_id))+
         '</div>'+
         (formStrip ? '<div class="wl-form-strip">'+formStrip+'</div>' : '')+
@@ -4991,7 +5057,7 @@ function drawSpotlight(){
   document.getElementById('cwPrice').innerHTML = coin(top.cur);
   document.getElementById('cwPrice').style.color = color;
   const chg = document.getElementById('cwPriceChg');
-  chg.textContent = fmtChg(top.pct) + ' this week';
+  chg.innerHTML = fmtChgHtml(top.pct) + ' this week';
   chg.style.color = color;
   // This week's results, oldest first; the latest is highlighted.
   const games = top.week.filter(p=>p.source === 'match' && p.label);
@@ -5005,7 +5071,7 @@ function drawSpotlight(){
   caps.innerHTML = spotMoves.map((m,i)=>
     '<button type="button" class="mc-item" data-team="'+escapeHtml(m.team.id)+'" aria-pressed="'+(i === rank)+'" title="Show '+escapeHtml(m.team.name)+'">'+
       '<div class="mc-name">'+escapeHtml(m.team.name)+'</div>'+
-      '<div class="mc-price mono" style="color:'+(m.pct >= 0 ? 'var(--surge)' : 'var(--drop)')+'">'+fmtChg(m.pct)+'</div></button>'
+      '<div class="mc-price mono" style="color:'+(m.pct >= 0 ? 'var(--surge)' : 'var(--drop)')+'">'+fmtChgHtml(m.pct)+'</div></button>'
   ).join('');
 
   // Chart: the last 30 days, starting from the price going into that window.
@@ -6697,7 +6763,16 @@ async function openTrade(id, name, price){
   document.getElementById('tradeQty').value = 10;
   resetBetForm();
   document.getElementById('tradeMsg').className = 'm-msg';
+  // Remember where focus was, so closing the box can put it back, then
+  // move focus to the box's heading (not a field: that would pop up the
+  // phone keyboard).
+  if(!tradeOverlay.classList.contains('open')){
+    const was = document.activeElement;
+    tradeReturnFocus = tradeOverlay.contains(was) ? null : was;
+    tradeReturnId = was && was.dataset ? was.dataset.id || null : null;
+  }
   tradeOverlay.classList.add('open');
+  document.getElementById('tradeTitle').focus();
 
   // Pull the freshest cash balance and this team's holding, so the caps
   // reflect reality rather than whatever was cached from an earlier trade.
@@ -6716,9 +6791,36 @@ async function openTrade(id, name, price){
   tradeLoaded = true;
   updateTradeCost();
 }
-function closeTrade(){ tradeOverlay.classList.remove('open'); }
+let tradeReturnFocus = null;   // what had focus before the trade box opened
+let tradeReturnId = null;      // its club id, in case a redraw replaced it meanwhile
+function closeTrade(){
+  if(!tradeOverlay.classList.contains('open')) return;
+  tradeOverlay.classList.remove('open');
+  let back = tradeReturnFocus;
+  if(back && !back.isConnected && tradeReturnId){
+    // The table was redrawn while the box was open: use the same club's new button.
+    back = [...document.querySelectorAll('button[data-id]')].find((b)=> b.dataset.id === tradeReturnId
+      && b.className === tradeReturnFocus.className && b.offsetParent !== null) || null;
+  }
+  tradeReturnFocus = null; tradeReturnId = null;
+  if(back && back.isConnected && typeof back.focus === 'function') back.focus();
+}
 document.getElementById('tradeClose').addEventListener('click', closeTrade);
 tradeOverlay.addEventListener('click', (e)=>{ if(e.target===tradeOverlay) closeTrade(); });
+// Keyboard: Escape closes the box, and Tab and Shift+Tab cycle through its
+// controls instead of wandering onto the page behind it.
+document.addEventListener('keydown', (e)=>{
+  if(!tradeOverlay.classList.contains('open')) return;
+  if(e.key === 'Escape'){ e.preventDefault(); closeTrade(); return; }
+  if(e.key !== 'Tab') return;
+  const items = [...tradeOverlay.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')]
+    .filter((el)=> !el.disabled && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden');
+  if(!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  const at = items.indexOf(document.activeElement);
+  if(e.shiftKey && (at <= 0)){ e.preventDefault(); last.focus(); }
+  else if(!e.shiftKey && (at === -1 || at === items.length - 1)){ e.preventDefault(); first.focus(); }
+});
 
 // Buy, Sell or Trade with levels: highlight the tab and show its form.
 const TRADE_TABS = { buy: 'tabBuy', sell: 'tabSell', bet: 'tabBet' };
@@ -7797,7 +7899,7 @@ function drawHeroChartNow(key){
   document.getElementById('heroChartTitle').textContent = leagues[key].label.toUpperCase() + ' · COMPOSITE';
   document.getElementById('heroChartValue').textContent = c.value.toFixed(2);
   const chg = document.getElementById('heroChartChg');
-  chg.textContent = fmtChg(c.chg);
+  chg.innerHTML = fmtChgHtml(c.chg);
   chg.style.color = up(c.chg) ? 'var(--surge)' : 'var(--drop)';
   chg.style.background = up(c.chg) ? 'color-mix(in srgb, var(--surge) 12%, transparent)' : 'color-mix(in srgb, var(--drop) 12%, transparent)';
   document.getElementById('heroChartSub').textContent = c.series
