@@ -85,7 +85,10 @@
     return name;
   };
   // The saved choice: a theme key, or 'auto' (also when nothing is saved yet).
+  // Once the player picks, the choice lives in memory too, so it holds even
+  // where storage is blocked (some private windows).
   window.savedThemeChoice = function(){
+    if(window.themeChoice) return window.themeChoice;
     let v = null;
     try { v = localStorage.getItem('pm-theme'); } catch(e){}
     if(THEME_MOVED[v]) v = THEME_MOVED[v];
@@ -1196,7 +1199,7 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
 .tm-tag{ flex-shrink:0; font-size:10.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--steel); }
 .tm-pv{ display:none; }
 .theme-opt[aria-pressed="true"]{ background:var(--panel2); font-weight:700; }
-.theme-opt[aria-pressed="true"]::after{ content:"✓" / ""; flex-shrink:0; color:var(--accent); font-weight:700; }
+.theme-opt[aria-pressed="true"]::after{ content:"✓"; content:"✓" / ""; flex-shrink:0; color:var(--accent); font-weight:700; }
 .theme-lock{ flex-shrink:0; color:var(--steel); }
 .theme-opt.is-locked{ color:var(--steel); }
 .theme-opt.is-locked:hover{ color:var(--chalk); }
@@ -1205,8 +1208,11 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
 .tm-foot{ margin:10px 4px 0; padding-top:10px; border-top:1px solid var(--border-soft); font-size:12px; line-height:1.45; color:var(--steel); }
 .theme-menu::after{ content:""; position:sticky; display:block; bottom:0; height:36px; margin:-36px -14px 0; background:linear-gradient(to bottom, transparent, var(--panel) 85%); pointer-events:none; opacity:0; }
 .theme-menu.has-more::after{ opacity:1; }
+.theme-scrim{ display:none; }
 @media(max-width:640px){
   .theme-menu{ position:fixed; top:auto; left:0; right:0; bottom:0; width:auto; max-height:82dvh; border-radius:20px 20px 0 0; border-bottom:none; padding:10px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow:0 -12px 40px rgba(0,0,0,0.4); transform:translateY(24px); }
+  /* Catches taps above the sheet so they close it instead of pressing what's underneath. */
+  .theme-menu.open + .theme-scrim{ display:block; position:fixed; inset:0; z-index:129; background:var(--overlay); }
   .theme-menu::before{ content:""; display:block; width:40px; height:4px; border-radius:2px; background:var(--steel-dim); margin:0 auto 10px; }
   .tm-head{ flex-wrap:wrap; }
   .tm-done{ display:block; min-height:44px; padding:0 20px; border-radius:22px; border:none; background:var(--accent-fill); color:var(--on-accent); font-family:var(--font-body); font-size:14px; font-weight:700; cursor:pointer; }
@@ -1324,7 +1330,7 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
 /* ----- Matchday (key: fifa): console-menu tiles on a clean, light page ----- */
 [data-theme="fifa"]{
   --bg:#DCE8EF; --bg-deep:#C8D9E4; --page-bg:#DCE8EF;
-  --panel:#F3F8FB; --panel2:#E3EDF3; --border:rgba(255,255,255,0.7); --border-soft:rgba(84,110,128,0.18);
+  --panel:#F3F8FB; --panel2:#E3EDF3; --border:#A9BFCD; --border-soft:rgba(84,110,128,0.18);
   --gilt:#126A84; --on-gilt:#FFFFFF;
   --surge:#11702F; --drop:#B42318; --on-drop:#FFFFFF;
   --accent:#126A84; --on-accent:#FFFFFF;
@@ -2059,6 +2065,7 @@ html{ scroll-padding-top:56px; }
       <span class="theme-label" id="themeLabel" aria-hidden="true">Normal</span>
     </button>
     <div class="theme-menu" id="themeMenu" role="dialog" aria-labelledby="themeMenuTitle"></div>
+    <div class="theme-scrim" id="themeScrim" aria-hidden="true"></div>
     <div class="skin-notice" id="skinNotice" role="status" aria-live="polite"></div>
   </div>
 </nav>
@@ -3067,6 +3074,7 @@ function skinState(){
 function setTheme(name){
   const choice = name === 'auto' ? 'auto' : applyTheme(name);
   if(choice === 'auto') applyTheme('auto');
+  window.themeChoice = choice;
   try { localStorage.setItem('pm-theme', choice); } catch(e){}
   buildThemeMenu();
   // Fonts may still be loading; restyle charts now and again once they arrive.
@@ -3145,12 +3153,13 @@ function buildThemeMenu(){
         '<div class="tm-list">'+all.filter(([, th])=>th.group === g).map(opt).join('')+'</div></div>';
     }).join('')+'</div>'+
     '<p class="tm-foot">'+foot+'</p>';
-  menu.querySelector('.tm-auto').onclick = ()=> withTransition(()=>{ rememberSkin(null); skinOwner = null; setTheme('auto'); });
+  menu.querySelector('.tm-auto').onclick = (e)=> { e.currentTarget.focus(); withTransition(()=>{ rememberSkin(null); skinOwner = null; setTheme('auto'); }); };
   menu.querySelector('.tm-done').onclick = ()=> closeThemeMenu(true);
   menu.querySelectorAll('.theme-opt').forEach(opt=> opt.onclick = ()=>{
     const key = opt.dataset.themeKey;
+    opt.focus();   // Safari doesn't focus clicked buttons; the redraw keeps focus here
     if(THEMES[key].pro && skinState() !== 'open' && skinState() !== 'locked') return;   // plan not known yet
-    if(THEMES[key].pro && !proSkinsOpen){ closeThemeMenu(false); return showSkinLocked(); }
+    if(THEMES[key].pro && !proSkinsOpen){ closeThemeMenu(true); return showSkinLocked(); }
     withTransition(()=>{
       rememberSkin(null);   // a choice of its own replaces any remembered skin
       skinOwner = THEMES[key].pro ? currentSession.user.id : null;
@@ -3215,13 +3224,15 @@ document.getElementById('themeBtn').onclick = (e)=>{
     here.scrollIntoView({ block:'nearest' });
   }
 };
-document.getElementById('themeMenu').addEventListener('keydown', (e)=>{
-  if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeThemeMenu(true); }
+// Escape closes the panel wherever focus is (clicking its blank parts drops focus to the page).
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'Escape' && document.getElementById('themeMenu').classList.contains('open')){ e.preventDefault(); e.stopPropagation(); closeThemeMenu(true); }
 });
 // Tabbing out of the panel closes it.
 document.getElementById('themeWrap').addEventListener('focusout', (e)=>{
   if(e.relatedTarget && !document.getElementById('themeWrap').contains(e.relatedTarget)) closeThemeMenu(false);
 });
+document.getElementById('themeScrim').addEventListener('click', ()=> closeThemeMenu(true));
 document.getElementById('themeMenu').addEventListener('scroll', updateMenuCue, { passive:true });
 addEventListener('resize', ()=>{ if(document.getElementById('themeMenu').classList.contains('open')) updateMenuCue(); });
 document.addEventListener('click', (e)=>{

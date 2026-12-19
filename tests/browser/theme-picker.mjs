@@ -105,6 +105,35 @@ await run('phone sheet', { viewport: { width: 390, height: 844 } }, async (page)
   assert.ok(hit, 'Done is on top, not covered');
   await page.click('#themeMenu .tm-done');
   assert.equal(await page.getAttribute('#themeBtn', 'aria-expanded'), 'false');
+  // A tap above the sheet closes it and doesn't press what's underneath.
+  await page.click('#themeBtn');
+  await page.waitForTimeout(300);
+  const under = await page.evaluate(() => { const el = document.elementFromPoint(200, 40); return el && el.id; });
+  assert.equal(under, 'themeScrim', 'backdrop catches taps');
+  await page.mouse.click(200, 40);
+  assert.equal(await page.getAttribute('#themeBtn', 'aria-expanded'), 'false');
+});
+
+// 7. Storage blocked (some private windows): a pick still sticks.
+await run('blocked storage', { setup: (p) => p.addInitScript(() => {
+  Storage.prototype.setItem = function(){ throw new Error('QuotaExceededError'); };
+}) }, async (page) => {
+  await page.click('#themeBtn');
+  await page.click('.theme-opt[data-theme-key="analyst"]');
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'analyst');
+  assert.equal(await page.getAttribute('.theme-opt[data-theme-key="analyst"]', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('#themeMenu .tm-auto', 'aria-pressed'), 'false');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForTimeout(400);
+  assert.equal(await theme(page), 'analyst', 'a device switch does not replace the pick');
+});
+
+// 8. Escape works after clicking a blank part of the panel.
+await run('escape after a blank click', {}, async (page) => {
+  await page.click('#themeBtn');
+  await page.click('#themeMenu .tm-foot');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getAttribute('#themeBtn', 'aria-expanded'), 'false');
 });
 
 console.log('PASS theme-picker');
