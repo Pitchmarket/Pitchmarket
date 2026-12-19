@@ -42,7 +42,7 @@ const planOk = (page) => page.waitForFunction(() => planStatus === 'ok', null, {
 await run('free player picker', { session: USER, routes: routes('free') }, async (page) => {
   await planOk(page);
   await page.click('#themeBtn');
-  assert.equal((await page.textContent('#themeMenu .theme-group')).trim(), 'Pro skins');
+  assert.equal((await page.textContent('#themeGroupPro')).trim(), 'Pro skins');
   const locked = await page.$$eval('#themeMenu .theme-opt.is-locked', (els) => els.map((e) => e.dataset.themeKey));
   assert.deepEqual(locked, SKINS);
   for (const k of SKINS) assert.match(await page.getAttribute(`.theme-opt[data-theme-key="${k}"]`, 'aria-label'), /locked/i);
@@ -69,7 +69,7 @@ await run('free player with saved skin', { session: USER, routes: routes('free',
   assert.equal(await theme(page), 'trophy', 'no flash while the plan loads');
   await planOk(page);
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'normal', null, { timeout: 4000 });
-  assert.equal(await page.evaluate(() => localStorage.getItem('pm-theme')), 'normal');
+  assert.equal(await page.evaluate(() => localStorage.getItem('pm-theme')), 'auto');
   assert.equal(await page.textContent('#themeLabel'), 'Normal');
 }, { savedTheme: 'trophy' });
 
@@ -162,8 +162,9 @@ await run('remember per player', { session: USER, routes: authRoutes }, async (p
   await waitFor(page, () => currentSession && planStatus === 'ok');
   await page.waitForTimeout(200);
   assert.equal(await theme(page), 'chalk');
-  // A skin picked by hand is remembered for its player too.
-  await page.click('#themeBtn');
+  // A skin picked by hand is remembered for its player too. (The panel stays
+  // open after a choice, so only open it if it isn't already.)
+  if ((await page.getAttribute('#themeBtn', 'aria-expanded')) !== 'true') await page.click('#themeBtn');
   await page.click('.theme-opt[data-theme-key="floodlights"]');
   await themeIs(page, 'floodlights');
   await signOut(page);
@@ -172,7 +173,7 @@ await run('remember per player', { session: USER, routes: authRoutes }, async (p
 }, { savedTheme: 'terrace' });
 
 // 7b. A short window: the menu scrolls, with a fade while more is below, and Terrace is reachable.
-await run('picker scroll cue', { session: USER, routes: routes('free'), viewport: { width: 1280, height: 600 } }, async (page) => {
+await run('picker scroll cue', { session: USER, routes: routes('free'), viewport: { width: 1280, height: 480 } }, async (page) => {
   await planOk(page);
   await page.click('#themeBtn');
   await waitFor(page, () => document.getElementById('themeMenu').classList.contains('has-more'));
@@ -214,7 +215,7 @@ for (const skin of SKINS) {
         const rgbHex = (c) => '#' + c.match(/\d+/g).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('');
         const used = await page.evaluate(() => ({
           link: getComputedStyle(document.querySelector('.m-toggle a')).color,
-          tick: (() => { const o = document.createElement('button'); o.className = 'theme-opt'; o.setAttribute('aria-checked', 'true'); document.getElementById('themeMenu').appendChild(o); const c = getComputedStyle(o, '::after').color; o.remove(); return c; })(),
+          tick: (() => { const o = document.createElement('button'); o.className = 'theme-opt'; o.setAttribute('aria-pressed', 'true'); document.getElementById('themeMenu').appendChild(o); const c = getComputedStyle(o, '::after').color; o.remove(); return c; })(),
         }));
         checks['accent-text link/panel'] = ratio(rgbHex(used.link), t['--panel']);
         checks['accent-text tick/panel2'] = ratio(rgbHex(used.tick), t['--panel2']);

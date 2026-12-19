@@ -158,7 +158,7 @@ await run('themes', BASE + '#email-settings', { session: USER, routes: signedIn,
     await page.click('#themeBtn');
     await page.waitForTimeout(250);
     assert.ok(await inView('#themeMenu'), t + ': theme menu fits');
-    await page.click('#themeBtn');
+    await page.click('#themeMenu .tm-done');   // on a phone the sheet's backdrop covers the button
   }
 });
 
