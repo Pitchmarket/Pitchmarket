@@ -69,7 +69,8 @@ export function makeSession(s) {
 export async function openPage(url, { routes = {}, session = null, viewport = { width: 1280, height: 900 }, storage = {}, timezoneId, setup, turnstile = 'solve', contextOptions = {} } = {}) {
   const { chromium } = await loadPlaywright();
   const browser = await chromium.launch();
-  const context = await browser.newContext({ ...(timezoneId ? { viewport, timezoneId } : { viewport }), ...contextOptions });
+  // The device is set to dark unless a test says otherwise, so the Auto theme shows Normal.
+  const context = await browser.newContext({ ...(timezoneId ? { viewport, timezoneId } : { viewport }), colorScheme: 'dark', ...contextOptions });
   const page = await context.newPage();
   const errors = [];
   const calls = [];

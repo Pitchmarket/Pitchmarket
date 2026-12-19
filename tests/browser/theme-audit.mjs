@@ -23,7 +23,7 @@ if (!OUT) { console.error('Set AUDIT_OUT to a folder for the screenshots and rep
 if (!fs.existsSync(AXE)) { console.error('axe-core is missing: npm install --no-save axe-core@4.10.2'); process.exit(1); }
 fs.mkdirSync(OUT, { recursive: true });
 
-const THEMES = ['normal', 'light', 'dark', 'gold', 'stock', 'football', 'fifa', 'fm', 'programme', 'stickers',
+const THEMES = ['normal', 'light', 'analyst', 'gold', 'stock', 'football', 'fifa', 'fm', 'programme', 'stickers',
   'chalk', 'newspaper', 'retro', 'floodlights', 'trophy', 'terrace'];
 const mk = (i, name, price, chg) => ({ id: 'bbbbbbbb-0000-0000-0000-' + String(i).padStart(12, '0'), name, league: 'epl',
   league_label: 'Premier League', league_order: 1, tier: 'ENG · TIER 1', price, chg, closed: false, ucl_stage: null });
