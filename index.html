@@ -52,13 +52,16 @@
   window.THEMES = {
     normal:   { label:'Normal',         group:'Classic',  dots:['#0A1410','#17D9A3','#EEF3EE'], fonts:'Big+Shoulders+Display:wght@700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700' },
     light:    { label:'Normal Light',   group:'Classic',  dots:['#F4F7F5','#0B7A5A','#0E1A15'], fonts:'Big+Shoulders+Display:wght@700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700' },
+    contrast: { label:'High Contrast',  group:'Classic',  dots:['#000000','#FFD400','#FFFFFF'], fonts:'Atkinson+Hyperlegible:wght@400;700&family=Atkinson+Hyperlegible+Mono:wght@400;600;700', isNew:true },
     gold:     { label:'Gold',           group:'Classic', earned:true,  dots:['#0A0A0A','#E2B85C','#F4EFE4'], fonts:'Poppins:wght@400;500;600;700' },
     football: { label:'Pitch',          group:'Matchday', dots:['#123F22','#FFD23F','#FFFFFF'], fonts:'Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Oswald:wght@500;600;700' },
     fifa:     { label:'Matchday',       group:'Matchday', dots:['#DCE8EF','#126A84','#22394A'], fonts:'Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow+Condensed:wght@400;500;600' },
     programme:{ label:'Programme',      group:'Matchday', dots:['#F3EBDA','#C2102D','#1E2235'], fonts:'Playfair+Display:ital,wght@0,700;0,800;1,700;1,800&family=Source+Sans+3:wght@400;600;700' },
     newspaper:{ label:'Back page',      group:'Matchday', dots:['#F2F0EB','#BD1217','#111111'], fonts:'Anton&family=Merriweather:wght@400;700&family=Roboto+Condensed:wght@400;700' },
+    broadcast:{ label:'Broadcast',      group:'Matchday', dots:['#0A0A23','#C6FF00','#FFFFFF'], fonts:'Oxanium:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@500;700', isNew:true },
     stock:    { label:'Terminal',       group:'Data',     dots:['#000000','#FF9F1C','#F2F2F2'], fonts:'IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700' },
     analyst:  { label:'Analyst',        group:'Data',     dots:['#0B0F14','#3DDCFF','#E6EDF3'], fonts:'Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700', isNew:true },
+    grid:     { label:'Grid',           group:'Data',     dots:['#F4F4F0','#FF4F00','#111111'], fonts:'Inter+Tight:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700', isNew:true },
     fm:       { label:'Manager',        group:'Data',     dots:['#17181C','#AA81FF','#ECECF1'], fonts:'Roboto:wght@400;500;700&family=Roboto+Condensed:wght@400;700' },
     stickers: { label:'Sticker album',  group:'Fun',      dots:['#FFE873','#E4002B','#1B1B1B'], fonts:'Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800' },
     chalk:    { label:'Chalk tactics',  group:'Fun',      dots:['#25332B','#F7E27A','#F2F2EC'], fonts:'Permanent+Marker&family=Patrick+Hand&family=Nunito:wght@400;600;700' },
@@ -502,6 +505,9 @@ button.mc-item[aria-pressed="true"]:focus-visible{ box-shadow:inset 0 0 0 5px va
 [data-theme="football"]{ --ka-match:#7CF29C; --ka-close:#FFD23F; --ka-on:#0A2D16; }
 [data-theme="stickers"]{ --ka-match:#00A651; --ka-close:#FFD400; --ka-on:#1B1B1B; }
 [data-theme="analyst"]{ --ka-match:#3DDC84; --ka-close:#F2C14E; --ka-on:#0B0F14; }
+[data-theme="broadcast"]{ --ka-match:#C6FF00; --ka-close:#FFD23F; --ka-on:#0A0A23; }
+[data-theme="grid"]{ --ka-match:#0B7A3E; --ka-close:#C24100; --ka-on:#FFFFFF; }
+[data-theme="contrast"]{ --ka-match:#4DA3FF; --ka-close:#FFD400; --ka-on:#000000; }
 [data-theme="stickers"] .ka-grid td.match, [data-theme="stickers"] .ka-grid td.close{ box-shadow:inset 0 0 0 2px #1B1B1B; }
 
 /* ===== Asset classes ===== */
@@ -1670,6 +1676,99 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
     linear-gradient(var(--bk),var(--bk)) 100% 100%/14px 2px no-repeat, linear-gradient(var(--bk),var(--bk)) 100% 100%/2px 14px no-repeat,
     var(--panel);
 }
+
+/* ----- Broadcast: TV score graphics. Navy with lime, slanted strips,
+   red only for LIVE and price drops. ----- */
+[data-theme="broadcast"]{
+  --bg:#0A0A23; --bg-deep:#07071A; --page-bg:#0A0A23;
+  --panel:#15153D; --panel2:#1E1E4D; --border:#2C2C63; --border-soft:#1F1F4A;
+  --gilt:#FFD23F; --on-gilt:#0A0A23;
+  --surge:#C6FF00; --drop:#FF5A75; --on-drop:#1A0006;
+  --accent:#C6FF00; --on-accent:#0A0A23;
+  --chalk:#FFFFFF; --steel:#C4C4E6; --steel-dim:#A3A3CF;
+  --overlay:rgba(5,5,20,0.8);
+  --shadow:none;
+  --font-body:'Inter',sans-serif; --font-display:'Oxanium',sans-serif; --font-mono:'Roboto Mono',monospace;
+  --display-weight:800; --display-case:uppercase; --display-tracking:0.01em;
+  --eyebrow-font:'Oxanium',sans-serif; --eyebrow-tracking:0.12em;
+  --r-sm:0; --r-md:0; --r-lg:0;
+}
+[data-theme="broadcast"] nav{ border-bottom:3px solid var(--accent); }
+[data-theme="broadcast"] :is(#heroLine2, .hero h1 .line2, .brand-name span, .eyebrow, .sec-eyebrow){ color:var(--accent); }
+[data-theme="broadcast"] .brand-mark{ background:var(--chalk); color:var(--bg); border:none; }
+/* Slanted strips, like a TV score bug. */
+[data-theme="broadcast"] :is(.chip, .btn-primary, .nav-cta, .tab-btn.active){ clip-path:polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+[data-theme="broadcast"] .chip{ font-weight:700; padding:3px 12px; }
+/* A clip-path also clips the focus ring, so keyboard focus shows the plain box instead. */
+:is([data-theme="broadcast"], [data-theme="retro"], [data-theme="fifa"]) :is(.btn-primary, .btn-ghost, .nav-cta, .tab-btn, .pro-btn, .m-btn):focus-visible{ clip-path:none; }
+[data-theme="broadcast"] .chip.up{ background:var(--surge); color:var(--bg); }
+[data-theme="broadcast"] .chip.down{ background:var(--drop); color:var(--on-drop); }
+[data-theme="broadcast"] .tab-btn.active{ background:var(--accent); color:var(--on-accent); }
+[data-theme="broadcast"] thead th{ font-family:var(--font-display); letter-spacing:.08em; text-transform:uppercase; }
+[data-theme="broadcast"] tbody td.num{ font-variant-numeric:tabular-nums; }
+
+/* ----- Grid: Swiss style. Warm white, faint 12-column lines, big
+   numbers, one signal-orange block. ----- */
+[data-theme="grid"]{
+  --bg:#F4F4F0; --bg-deep:#FFFFFF; --page-bg:#F4F4F0;
+  --panel:#FFFFFF; --panel2:#EDEDE7; --border:#111111; --border-soft:#D9D9D2;
+  --gilt:#111111; --on-gilt:#F4F4F0;
+  --surge:#0B6B37; --drop:#B3141B; --on-drop:#FFFFFF;
+  --accent:#B83A00; --accent-fill:#FF4F00; --on-accent:#111111;
+  --chalk:#111111; --steel:#3A3A36; --steel-dim:#55554F;
+  --overlay:rgba(17,17,17,0.45);
+  --shadow:none;
+  --font-body:'Inter Tight',sans-serif; --font-display:'Inter Tight',sans-serif; --font-mono:'IBM Plex Mono',monospace;
+  --display-weight:800; --display-case:none; --display-tracking:-0.035em;
+  --eyebrow-font:'IBM Plex Mono',monospace; --eyebrow-tracking:0.08em;
+  --r-sm:0; --r-md:0; --r-lg:0;
+}
+[data-theme="grid"] body{
+  background-image:repeating-linear-gradient(90deg, transparent 0, transparent calc(100% / 12 - 1px), #E4E4DE calc(100% / 12 - 1px), #E4E4DE calc(100% / 12));
+  background-attachment:fixed;
+}
+[data-theme="grid"] .ticker-wrap, [data-theme="grid"] nav{ background:var(--bg); }
+[data-theme="grid"] nav{ border-bottom:1px solid var(--border); }
+[data-theme="grid"] .brand-mark{ background:var(--chalk); color:var(--bg); border:none; }
+[data-theme="grid"] .hero h1{ letter-spacing:-0.045em; }
+[data-theme="grid"] :is(.eyebrow, .sec-eyebrow){ color:var(--chalk); }
+[data-theme="grid"] .eyebrow::before{ background:var(--accent-fill); }
+[data-theme="grid"] :is(#heroLine2, .hero h1 .line2){ color:var(--chalk); background:var(--accent-fill); padding:0 .12em; margin-left:-.12em; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+[data-theme="grid"] .hstat .v{ font-weight:800; letter-spacing:-0.03em; }
+[data-theme="grid"] thead th{ font-family:var(--font-mono); font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--chalk); border-bottom:1px solid var(--border); }
+[data-theme="grid"] tbody td.num{ font-variant-numeric:tabular-nums; }
+[data-theme="grid"] .tab-btn.active{ color:var(--chalk); border-bottom-color:var(--accent-fill); }
+
+/* ----- High Contrast: for poor eyesight or colour blindness. Black and
+   white, a very readable font, blue for up and orange for down, always
+   with the words. ----- */
+[data-theme="contrast"]{
+  --bg:#000000; --bg-deep:#000000; --page-bg:#000000;
+  --panel:#000000; --panel2:#1C1C1C; --border:#FFFFFF; --border-soft:#8A8A8A;
+  --gilt:#FFD400; --on-gilt:#000000;
+  --surge:#5AAEFF; --drop:#FF9A1F; --on-drop:#000000;
+  --accent:#FFD400; --on-accent:#000000;
+  --chalk:#FFFFFF; --steel:#E6E6E6; --steel-dim:#D0D0D0;
+  --overlay:rgba(0,0,0,0.85);
+  --shadow:none;
+  --font-body:'Atkinson Hyperlegible',sans-serif; --font-display:'Atkinson Hyperlegible',sans-serif; --font-mono:'Atkinson Hyperlegible Mono','Atkinson Hyperlegible',monospace;
+  --display-weight:700; --display-case:none; --display-tracking:0;
+  --eyebrow-font:'Atkinson Hyperlegible',sans-serif; --eyebrow-tracking:0.04em;
+  --r-sm:6px; --r-md:6px; --r-lg:8px;
+}
+[data-theme="contrast"] body{ font-size:17px; line-height:1.55; }
+[data-theme="contrast"] nav{ border-bottom:2px solid var(--border); }
+[data-theme="contrast"] :is(.class-card, .pro-card, .wl-card, .cupwatch, .modal, .theme-menu){ border-width:2px; border-color:var(--border); }
+[data-theme="contrast"] footer a, [data-theme="contrast"] .nav-links a{ text-decoration:underline; text-underline-offset:3px; }
+[data-theme="contrast"] :is(#heroLine2, .hero h1 .line2, .brand-name span){ color:var(--accent); }
+[data-theme="contrast"] .brand-mark{ background:var(--chalk); color:#000; border:none; }
+[data-theme="contrast"] .chip{ font-size:13.5px; font-weight:700; border:2px solid currentColor; background:none; white-space:nowrap; }
+@media(max-width:520px){ [data-theme="contrast"] .chip{ font-size:12px; padding:2px 6px; min-width:0; } }
+/* The direction in words as well as colour and arrow (screen readers already hear it). */
+[data-theme="contrast"] .chip.up:not(.flat)::before{ content:"up "; content:"up " / ""; }
+[data-theme="contrast"] .chip.down:not(.flat)::before{ content:"down "; content:"down " / ""; }
+[data-theme="contrast"] :focus-visible{ outline:3px solid var(--accent) !important; }
+[data-theme="contrast"] .theme-opt[aria-pressed="true"]{ box-shadow:inset 4px 0 0 var(--accent); }
 
 /* ============================================================
    PRO SKINS — for Pro and Ultimate players (THEMES entries with pro:true).
@@ -3869,6 +3968,8 @@ function showAds(){
 renderSiteContent();
 
 function up(v){ return v>=0; }
+// A change chip's classes: up or down, plus flat when it rounds to 0.0%.
+function chgClass(chg){ return (chg >= 0 ? 'up' : 'down') + (Math.abs(chg).toFixed(1) === '0.0' ? ' flat' : ''); }
 
 // ticker tape
 // Until real prices arrive (first visit, nothing saved yet) the ticker,
@@ -3967,7 +4068,7 @@ function drawTable(key){
     return '<tr>'+
       '<td><div class="team-name">'+escapeHtml(t.name)+'</div><div class="team-tier">'+escapeHtml(t.tier)+closedTag(t)+'</div></td>'+
       '<td class="num mono">'+coin(t.price)+'</td>'+
-      '<td class="num"><span class="chip '+(up(t.chg)?'up':'down')+'">'+fmtChgHtml(t.chg)+'</span></td>'+
+      '<td class="num"><span class="chip '+chgClass(t.chg)+'">'+fmtChgHtml(t.chg)+'</span></td>'+
       '<td class="spark-cell">'+sparkSVG(series,color)+'</td>'+
       '<td style="white-space:nowrap;"><button class="star-btn" data-id="'+(t.id||'')+'" title="Add to watchlist">☆</button>'+
         (closedLabel(t)
@@ -4614,7 +4715,7 @@ function renderWatchlistCards(byTeam){
         '</div>'+
         '<div class="wl-price-row">'+
           '<span class="wl-price">'+coin(t.price)+'</span>'+
-          '<span class="chip '+(up?'up':'down')+'">'+fmtChgHtml(t.chg)+'</span>'+
+          '<span class="chip '+chgClass(Number(t.chg))+'">'+fmtChgHtml(t.chg)+'</span>'+
           closedTag(teamFor(r.team_id))+
         '</div>'+
         (formStrip ? '<div class="wl-form-strip">'+formStrip+'</div>' : '')+

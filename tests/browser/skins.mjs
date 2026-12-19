@@ -46,7 +46,7 @@ await run('free player picker', { session: USER, routes: routes('free') }, async
   const locked = await page.$$eval('#themeMenu .theme-opt.is-locked', (els) => els.map((e) => e.dataset.themeKey));
   assert.deepEqual(locked, SKINS);
   for (const k of SKINS) assert.match(await page.getAttribute(`.theme-opt[data-theme-key="${k}"]`, 'aria-label'), /locked/i);
-  assert.equal(await page.locator('#themeMenu .theme-opt:not(.is-locked)').count(), 13, 'free themes unlocked');
+  assert.equal(await page.locator('#themeMenu .theme-opt:not(.is-locked)').count(), 16, 'free themes unlocked');
   await page.click('.theme-opt[data-theme-key="floodlights"]');
   assert.equal(await theme(page), 'normal', 'skin not applied');
   assert.equal(await page.evaluate(() => localStorage.getItem('pm-theme')), null, 'nothing saved');
