@@ -35660,5 +35660,104 @@
   "label": "v Sporting Clube de Braga 3-2",
   "result": "W",
   "changed_at": "2026-12-14T20:15:00+00:00"
+ },
+ {
+  "id": "34bbdea2-891d-4900-9b96-31489cfc05dc",
+  "team_id": "5585c147-046f-41d7-be83-0d380039e678",
+  "price": 280.23,
+  "delta_pct": 3.5,
+  "source": "match",
+  "match_event_id": "11e7fedf-c397-46ec-a15e-41e4434c5b85",
+  "label": "@ Frosinone Calcio 6-2",
+  "result": "W",
+  "changed_at": "2026-12-18T17:30:00+00:00"
+ },
+ {
+  "id": "752061e3-504e-4560-85b4-1a1d2f7d4fc1",
+  "team_id": "20aaf36f-5f52-40dc-843c-608d70cc03ba",
+  "price": 70.13,
+  "delta_pct": -6.5,
+  "source": "match",
+  "match_event_id": "11e7fedf-c397-46ec-a15e-41e4434c5b85",
+  "label": "v SS Lazio 2-6",
+  "result": "L",
+  "changed_at": "2026-12-18T17:30:00+00:00"
+ },
+ {
+  "id": "881bbcde-1fbb-4433-a88c-f87d2001e3ff",
+  "team_id": "fbb48abb-dfd1-4166-838f-f9ed9b54f48a",
+  "price": 16.87,
+  "delta_pct": -5,
+  "source": "match",
+  "match_event_id": "a350ab88-6aeb-4c88-a02b-a0e60e3f2325",
+  "label": "@ Telstar 1963 0-2",
+  "result": "L",
+  "changed_at": "2026-12-18T19:00:00+00:00"
+ },
+ {
+  "id": "334ef8d5-b2fb-4fbb-b8d6-4e75d50b79d2",
+  "team_id": "689c5e9f-b0b3-4aa7-8ec5-75c4f239e1b9",
+  "price": 94.46,
+  "delta_pct": -2.1,
+  "source": "match",
+  "match_event_id": "219ccf99-ffd0-4ba5-ba1f-81175d8a3f6e",
+  "label": "@ FC Bayern München 0-2",
+  "result": "L",
+  "changed_at": "2026-12-18T19:30:00+00:00"
+ },
+ {
+  "id": "7c3a9e0e-50aa-4c7a-ad65-bd97cae1292f",
+  "team_id": "b1a03e30-b082-4b14-bd72-6967525a4587",
+  "price": 454.96,
+  "delta_pct": 1.5,
+  "source": "match",
+  "match_event_id": "219ccf99-ffd0-4ba5-ba1f-81175d8a3f6e",
+  "label": "v SV Werder Bremen 2-0",
+  "result": "W",
+  "changed_at": "2026-12-18T19:30:00+00:00"
+ },
+ {
+  "id": "33747317-4130-431d-949b-d4c50017401e",
+  "team_id": "3b3c0568-2ef7-4155-a5c0-265c4fe6a69c",
+  "price": 341.43,
+  "delta_pct": 2.5,
+  "source": "match",
+  "match_event_id": "d3784e7f-ebcd-4a54-9a65-060b265ccba8",
+  "label": "@ US Lecce 5-1",
+  "result": "W",
+  "changed_at": "2026-12-18T19:45:00+00:00"
+ },
+ {
+  "id": "3b54e80a-8d62-4823-b221-99d6aaad7506",
+  "team_id": "1f46c80b-1b19-45f3-88a7-bfe6a5e445f0",
+  "price": 61.82,
+  "delta_pct": -6.5,
+  "source": "match",
+  "match_event_id": "d3784e7f-ebcd-4a54-9a65-060b265ccba8",
+  "label": "v FC Internazionale Milano 1-5",
+  "result": "L",
+  "changed_at": "2026-12-18T19:45:00+00:00"
+ },
+ {
+  "id": "5a0324b4-af4c-400b-a27a-0b31bd6b46e9",
+  "team_id": "1a2861e6-e0a8-44d4-b1f0-fafce344e688",
+  "price": 39.17,
+  "delta_pct": -4.2,
+  "source": "match",
+  "match_event_id": "0d4ea4db-b602-47cd-8f3a-4bdd18df6759",
+  "label": "@ West Bromwich Albion FC 0-2",
+  "result": "L",
+  "changed_at": "2026-12-18T20:00:00+00:00"
+ },
+ {
+  "id": "c2d6e12d-a457-45d0-84db-c1692e162102",
+  "team_id": "e6530bed-9798-443e-86d1-295984e48126",
+  "price": 35.57,
+  "delta_pct": 5.8,
+  "source": "match",
+  "match_event_id": "0d4ea4db-b602-47cd-8f3a-4bdd18df6759",
+  "label": "v Sheffield United FC 2-0",
+  "result": "W",
+  "changed_at": "2026-12-18T20:00:00+00:00"
  }
 ]
