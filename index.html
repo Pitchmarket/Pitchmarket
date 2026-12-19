@@ -144,6 +144,9 @@ body{
 :focus-visible{ outline:3px solid var(--focus-out); outline-offset:2px; box-shadow:0 0 0 2px var(--focus-in); }
 /* Headings that receive focus from script (e.g. an opened dialog's title) aren't controls. */
 h2[tabindex="-1"]:focus{ outline:none; box-shadow:none; }
+/* Some themes give main buttons their own shadow (a glow or a 3D edge);
+   while focused, the white inner ring replaces it. */
+[data-theme] :is(.btn-primary, .btn-ghost, .nav-cta, .pro-btn):focus-visible{ box-shadow:0 0 0 2px var(--focus-in); }
 .display{font-family:var(--font-display); font-weight:var(--display-weight); text-transform:var(--display-case); letter-spacing:var(--display-tracking);}
 a{color:inherit; text-decoration:none;}
 button, input, select{font-family:inherit;}
@@ -164,8 +167,7 @@ canvas{max-width:100%;}
   display:inline-flex;
   animation:scroll 160s linear infinite;
 }
-.ticker-wrap:hover .ticker-track, .ticker-wrap:focus-within .ticker-track,
-.ticker-wrap.is-paused .ticker-track{ animation-play-state:paused; }
+.ticker-wrap:hover .ticker-track, .ticker-wrap.is-paused .ticker-track{ animation-play-state:paused; }
 /* Pause button at the right end of the tape. It takes the tape's own
    background; its .tick and .px classes pick up each theme's ticker text
    colour (padding and borders from .tick are reset here). */
@@ -174,6 +176,8 @@ canvas{max-width:100%;}
   display:grid; place-items:center; gap:0; border:none; border-left:1px solid var(--border-soft);
   background:inherit; cursor:pointer;
 }
+/* The tape clips anything outside it, so this button's focus ring sits inside. */
+.ticker-wrap .ticker-toggle:focus-visible{ outline-offset:-3px; box-shadow:inset 0 0 0 5px var(--focus-in); }
 .ticker-toggle svg{ display:block; width:14px; height:14px; fill:currentColor; }
 .ticker-toggle .tt-play, .ticker-toggle[aria-pressed="true"] .tt-pause{ display:none; }
 .ticker-toggle[aria-pressed="true"] .tt-play{ display:block; }
@@ -317,6 +321,7 @@ button.mc-item:hover{ background:var(--panel); }
 button.mc-item[aria-pressed="true"]{ background:var(--panel); box-shadow:inset 0 -2px 0 var(--gilt); }
 button.mc-item[aria-pressed="true"] .mc-name{ color:var(--chalk); font-weight:600; }
 button.mc-item:focus-visible{ outline:3px solid var(--focus-out); outline-offset:-3px; box-shadow:inset 0 0 0 5px var(--focus-in); }
+button.mc-item[aria-pressed="true"]:focus-visible{ box-shadow:inset 0 0 0 5px var(--focus-in), inset 0 -8px 0 var(--gilt); }
 .mc-name{ font-size:12px; color:var(--steel); margin-bottom:4px; }
 .mc-price{ font-family:var(--font-mono); font-size:16px; font-weight:700; }
 @media(max-width:860px){ .cupwatch{ grid-template-columns:1fr; } }
@@ -336,7 +341,7 @@ button.mc-item:focus-visible{ outline:3px solid var(--focus-out); outline-offset
 .ka-guess-row{ display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
 .ka-search{ position:relative; flex:1; min-width:220px; max-width:440px; }
 .ka-search input{ width:100%; background:var(--bg); border:1px solid var(--border); border-radius:var(--r-sm); padding:11px 12px; color:var(--chalk); font-size:15px; }
-.ka-search input:focus{ outline:none; border-color:var(--accent); }
+.ka-search input:focus{ outline:none; box-shadow:none; border-color:var(--accent); }
 .ka-search input:disabled{ opacity:.6; }
 .ka-list{ position:absolute; z-index:30; top:calc(100% + 4px); left:0; right:0; list-style:none; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-md); box-shadow:0 12px 28px rgba(0,0,0,.35); max-height:320px; overflow-y:auto; }
 .ka-list li{ padding:9px 12px; cursor:pointer; display:flex; justify-content:space-between; gap:12px; font-size:14px; }
@@ -354,7 +359,7 @@ button.mc-item:focus-visible{ outline:3px solid var(--focus-out); outline-offset
 .cs-btn:hover:not(:disabled){ color:var(--chalk); }
 .cs-btn:disabled{ opacity:.45; cursor:default; }
 .club-search input{ flex:1 1 auto; width:0; min-width:0; height:100%; padding:0; background:none; border:none; color:var(--chalk); font-family:inherit; font-size:14px; opacity:0; visibility:hidden; }
-.club-search input:focus{ outline:none; }
+.club-search input:focus{ outline:none; box-shadow:none; }
 .club-search input::-webkit-search-cancel-button{ -webkit-appearance:none; appearance:none; }
 .cs-close{ position:absolute; right:3px; top:50%; width:32px; height:32px; margin-top:-16px; padding:0; background:none; border:none; border-radius:var(--r-sm); color:var(--steel); font-size:14px; cursor:pointer; opacity:0; visibility:hidden; }
 .cs-close:hover{ color:var(--chalk); }
@@ -638,7 +643,7 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .lg-tag{ display:inline-block; font-family:var(--font-mono); font-size:9.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--gilt); border:1px solid color-mix(in srgb, var(--gilt) 45%, transparent); border-radius:999px; padding:1px 7px; margin-left:6px; vertical-align:1px; white-space:nowrap; }
 .lg-label{ display:block; font-size:10px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px; }
 .lg-input{ width:100%; min-width:0; background:var(--bg); border:1px solid var(--border); color:var(--chalk); border-radius:var(--r-sm); padding:9px 10px; font-size:14px; font-family:inherit; }
-.lg-input:focus{ outline:none; border-color:var(--accent); }
+.lg-input:focus{ outline:none; box-shadow:none; border-color:var(--accent); }
 .lg-input:disabled{ opacity:.55; }
 .lg-input.code{ font-family:var(--font-mono); text-transform:uppercase; letter-spacing:.14em; }
 .lg-row{ display:flex; gap:8px; }
@@ -695,7 +700,8 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .lg-swatches{ display:flex; flex-wrap:wrap; gap:9px; margin-bottom:12px; }
 .lg-colour{ width:30px; height:30px; border-radius:50%; border:none; cursor:pointer; box-shadow:inset 0 0 0 1px rgba(255,255,255,0.18); }
 .lg-colour[aria-pressed="true"]{ outline:2px solid var(--chalk); outline-offset:2px; }
-.lg-colour[aria-pressed="true"]:focus-visible{ outline:3px solid var(--focus-out); box-shadow:0 0 0 2px var(--focus-in); }
+.lg-colour:focus-visible{ box-shadow:0 0 0 2px var(--focus-in), inset 0 0 0 1px rgba(255,255,255,0.18); }
+.lg-colour[aria-pressed="true"]:focus-visible{ outline:3px solid var(--focus-out); }
 .lg-emblems{ display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:6px; margin-bottom:12px; }
 .lg-emblem{ aspect-ratio:1; display:flex; align-items:center; justify-content:center; padding:0; background:var(--bg); border:1px solid var(--border); border-radius:var(--r-sm); color:var(--steel); cursor:pointer; }
 .lg-emblem:hover{ color:var(--chalk); }
@@ -759,7 +765,7 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .m-field{ margin-bottom:14px; }
 .m-field label{ display:block; font-size:11px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px; }
 .m-field input{ width:100%; background:var(--bg); border:1px solid var(--border); border-radius:var(--r-sm); padding:10px 12px; color:var(--chalk); font-size:14px; font-family:inherit; }
-.m-field input:focus{ outline:none; border-color:var(--accent); }
+.m-field input:focus{ outline:none; box-shadow:none; border-color:var(--accent); }
 .pw-wrap{ position:relative; }
 .pw-wrap input{ padding-right:42px; }
 .pw-toggle{ position:absolute; top:50%; right:6px; transform:translateY(-50%); background:none; border:none; color:var(--steel); cursor:pointer; padding:6px; display:flex; align-items:center; border-radius:var(--r-sm); }
@@ -962,7 +968,7 @@ body.pv-lock{ overflow:hidden; }
 .wl-plan.ultimate{ background:linear-gradient(90deg,#E7B54B,#F5D687); color:var(--on-gilt); }
 .wl-add{ display:flex; gap:8px; }
 .wl-add select{ background:var(--panel); border:1px solid var(--border); color:var(--chalk); border-radius:var(--r-sm); padding:8px 10px; font-size:13px; font-family:inherit; min-width:220px; }
-.wl-add select:focus{ outline:none; border-color:var(--accent); }
+.wl-add select:focus{ outline:none; box-shadow:none; border-color:var(--accent); }
 .wl-add button{ background:var(--accent-fill); color:var(--on-accent); border:none; border-radius:var(--r-sm); padding:8px 18px; font-weight:700; font-size:13px; cursor:pointer; }
 .wl-msg{ font-size:12.5px; margin-bottom:14px; min-height:16px; }
 .wl-msg.err{ color:var(--drop); }
@@ -979,7 +985,7 @@ body.pv-lock{ overflow:hidden; }
 .wl-form{ display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
 .wl-field label{ display:block; font-size:10px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.05em; margin-bottom:5px; }
 .wl-field input{ width:110px; background:var(--bg); border:1px solid var(--border); color:var(--chalk); border-radius:var(--r-sm); padding:7px 9px; font-size:13px; font-family:var(--font-mono); }
-.wl-field input:focus{ outline:none; border-color:var(--accent); }
+.wl-field input:focus{ outline:none; box-shadow:none; border-color:var(--accent); }
 .wl-save{ background:none; border:1px solid var(--surge); color:var(--surge); border-radius:var(--r-sm); padding:7px 14px; font-size:12px; cursor:pointer; font-weight:600; }
 .wl-save-status{ font-size:11.5px; margin-left:8px; }
 .wl-chart-wrap{ position:relative; height:150px; }
@@ -1720,6 +1726,7 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
   --ka-match:#47B86A; --ka-close:#F4C542; --ka-on:#14161A;
 }
 [data-theme="terrace"] .ticker-wrap{ background:#1F2124; border-bottom:none; }
+[data-theme="terrace"] .ticker-wrap .ticker-toggle{ bottom:4px; }   /* keep the scarf stripe whole */
 [data-theme="terrace"] .ticker-wrap::after{ content:""; position:absolute; left:0; right:0; bottom:0; height:4px; background:var(--scarf); }
 [data-theme="terrace"] .tick .sym{ color:var(--gilt); }
 [data-theme="terrace"] nav{ background:#2A2C30; border-bottom:none; box-shadow:0 4px 0 #1C1E21; }
@@ -3660,6 +3667,12 @@ buildTicker();
     btn.setAttribute('aria-pressed', paused ? 'true' : 'false');
     wrap.classList.toggle('is-paused', paused);
   };
+  // With reduced motion the tape stands still and scrolls sideways instead;
+  // make it focusable so a keyboard can scroll it.
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const syncStill = ()=>{ if(still.matches) wrap.setAttribute('tabindex', '0'); else wrap.removeAttribute('tabindex'); };
+  syncStill();
+  if(still.addEventListener) still.addEventListener('change', syncStill);
   let saved = false;
   try { saved = localStorage.getItem('pm-ticker-paused') === '1'; } catch(e){}
   set(saved);
@@ -6753,7 +6766,11 @@ async function openTrade(id, name, price){
   // Remember where focus was, so closing the box can put it back, then
   // move focus to the box's heading (not a field: that would pop up the
   // phone keyboard).
-  if(!tradeOverlay.classList.contains('open')) tradeReturnFocus = tradeOverlay.contains(document.activeElement) ? null : document.activeElement;
+  if(!tradeOverlay.classList.contains('open')){
+    const was = document.activeElement;
+    tradeReturnFocus = tradeOverlay.contains(was) ? null : was;
+    tradeReturnId = was && was.dataset ? was.dataset.id || null : null;
+  }
   tradeOverlay.classList.add('open');
   document.getElementById('tradeTitle').focus();
 
@@ -6775,11 +6792,17 @@ async function openTrade(id, name, price){
   updateTradeCost();
 }
 let tradeReturnFocus = null;   // what had focus before the trade box opened
+let tradeReturnId = null;      // its club id, in case a redraw replaced it meanwhile
 function closeTrade(){
   if(!tradeOverlay.classList.contains('open')) return;
   tradeOverlay.classList.remove('open');
-  const back = tradeReturnFocus;
-  tradeReturnFocus = null;
+  let back = tradeReturnFocus;
+  if(back && !back.isConnected && tradeReturnId){
+    // The table was redrawn while the box was open: use the same club's new button.
+    back = [...document.querySelectorAll('button[data-id]')].find((b)=> b.dataset.id === tradeReturnId
+      && b.className === tradeReturnFocus.className && b.offsetParent !== null) || null;
+  }
+  tradeReturnFocus = null; tradeReturnId = null;
   if(back && back.isConnected && typeof back.focus === 'function') back.focus();
 }
 document.getElementById('tradeClose').addEventListener('click', closeTrade);

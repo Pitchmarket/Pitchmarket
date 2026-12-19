@@ -86,9 +86,14 @@ await run('ticker can be paused, and remembers it', {}, async (page) => {
   assert.equal(await state(), 'paused');
   await page.locator('#tickerToggle').click();
   await page.mouse.move(640, 600);
-  await page.locator('#tableBody').click({ position: { x: 5, y: 5 } }).catch(() => {});
   assert.equal(await page.locator('#tickerToggle').getAttribute('aria-pressed'), 'false');
-  assert.equal(await state(), 'running');
+  assert.equal(await state(), 'running', 'Play restarts the tape even while the button keeps focus');
+  // Its focus ring sits inside the button, since the tape clips anything outside.
+  await page.locator('#tickerToggle').focus();
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+  const ring = await page.$eval('#tickerToggle', (b) => ({ off: getComputedStyle(b).outlineOffset, shadow: getComputedStyle(b).boxShadow }));
+  assert.equal(ring.off, '-3px');
+  assert.match(ring.shadow, /inset/);
 });
 
 await run('ticker loop copy is hidden from screen readers', {}, async (page) => {
@@ -107,6 +112,7 @@ await run('reduced motion: ticker stands still and can be swiped', { contextOpti
     dup: getComputedStyle(document.querySelector('#tickerTrack .tick[aria-hidden="true"]')).display,
   }));
   assert.deepEqual(s, { anim: 'none', overflow: 'auto', toggle: 'none', dup: 'none' });
+  assert.equal(await page.getAttribute('.ticker-wrap', 'tabindex'), '0', 'keyboard can reach the still tape to scroll it');
 });
 
 // 3. The trade window.
@@ -145,6 +151,19 @@ await run('trade window: the close button also returns focus', { session: USER, 
   await page.keyboard.press('Escape');   // nothing open: harmless
 });
 
+await run('trade window: focus finds the new Buy button if the table was redrawn', { session: USER, routes: signedIn }, async (page) => {
+  const buy = page.locator('#tableBody .buy-btn[data-id]').nth(2);
+  await buy.waitFor({ timeout: 8000 });
+  const id = await buy.getAttribute('data-id');
+  await buy.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#tradeOverlay.open', { timeout: 8000 });
+  await page.evaluate(() => drawTable('epl'));   // e.g. a live price update while the box is open
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#tradeOverlay.open'), null, { timeout: 3000 });
+  assert.equal(await page.evaluate(() => document.activeElement.matches('.buy-btn') && document.activeElement.dataset.id), id);
+});
+
 // 4. Two-tone focus ring, including the phone bottom bar.
 for (const theme of ['normal', 'light', 'stickers', 'chalk']) {
   await run('two-tone focus ring (' + theme + ')', { storage: { 'pm-theme': theme } }, async (page) => {
@@ -158,6 +177,20 @@ for (const theme of ['normal', 'light', 'stickers', 'chalk']) {
     assert.equal(ring.width, '3px');
     assert.equal(ring.color, 'rgb(11, 12, 12)');
     assert.match(ring.shadow, /rgb\(255, 255, 255\)/);
+  });
+}
+
+for (const theme of ['floodlights', 'terrace']) {
+  await run('white inner ring beats the theme button shadow (' + theme + ')', {
+    session: USER, routes: { ...signedIn, 'rpc/my_plan': () => ({ tier: 'pro', source: 'stripe', has_subscription: true }) },
+    storage: { 'pm-theme': theme, 'pm-theme-pro': JSON.stringify({ theme }) },
+  }, async (page) => {
+    await page.waitForFunction((t) => document.documentElement.getAttribute('data-theme') === t && planStatus === 'ok', theme, { timeout: 8000 });
+    const btn = page.locator('.btn-primary:visible').first();
+    await btn.focus();
+    await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+    const shadow = await page.evaluate(() => getComputedStyle(document.activeElement).boxShadow);
+    assert.match(shadow, /^rgb\(255, 255, 255\) 0px 0px 0px 2px$/, shadow);
   });
 }
 
