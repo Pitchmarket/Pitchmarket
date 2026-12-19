@@ -74,7 +74,7 @@ export async function openPage(url, { routes = {}, session = null, viewport = { 
   const page = await context.newPage();
   const errors = [];
   const calls = [];
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('pageerror', (e) => { errors.push('pageerror: ' + e.message); if (process.env.PM_STACK) console.error(e.stack); });
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
 
   const sess = session ? makeSession(session) : null;

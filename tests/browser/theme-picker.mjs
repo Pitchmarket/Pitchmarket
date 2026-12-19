@@ -63,6 +63,17 @@ await run('groups, dots and names', {}, async (page) => {
   assert.doesNotMatch(text, /FIFA|Football Manager/, 'no trademarked names on the page');
 });
 
+// 3b. Once earned themes are on (supabase-earned-themes-1.sql), Gold moves to its own group before Pro skins.
+await run('earned group', { routes: { teams: TEAMS, 'rpc/my_earned_themes': () => ({ themes: [], last: null }) } }, async (page) => {
+  await page.waitForFunction(() => earnedLive, null, { timeout: 8000 });
+  await page.click('#themeBtn');
+  const groups = await page.$$eval('#themeMenu .tm-group', (gs) => gs.map((g) => [g.querySelector('.theme-group').textContent,
+    [...g.querySelectorAll('.theme-opt .tm-name')].map((n) => n.textContent)]));
+  assert.deepEqual(groups.map((g) => g[0]), ['Classic', 'Matchday', 'Data', 'Fun', 'Earned', 'Pro skins']);
+  assert.deepEqual(groups[0][1], ['Normal', 'Normal Light']);
+  assert.deepEqual(groups[4][1], ['Gold']);
+});
+
 // 4. Choosing: applies now, saves, keeps the panel open; Auto goes back to the device.
 await run('choose Analyst, then Auto', {}, async (page) => {
   await page.click('#themeBtn');

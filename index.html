@@ -52,7 +52,7 @@
   window.THEMES = {
     normal:   { label:'Normal',         group:'Classic',  dots:['#0A1410','#17D9A3','#EEF3EE'], fonts:'Big+Shoulders+Display:wght@700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700' },
     light:    { label:'Normal Light',   group:'Classic',  dots:['#F4F7F5','#0B7A5A','#0E1A15'], fonts:'Big+Shoulders+Display:wght@700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700' },
-    gold:     { label:'Gold',           group:'Classic',  dots:['#0A0A0A','#E2B85C','#F4EFE4'], fonts:'Poppins:wght@400;500;600;700' },
+    gold:     { label:'Gold',           group:'Classic', earned:true,  dots:['#0A0A0A','#E2B85C','#F4EFE4'], fonts:'Poppins:wght@400;500;600;700' },
     football: { label:'Pitch',          group:'Matchday', dots:['#123F22','#FFD23F','#FFFFFF'], fonts:'Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Oswald:wght@500;600;700' },
     fifa:     { label:'Matchday',       group:'Matchday', dots:['#DCE8EF','#126A84','#22394A'], fonts:'Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow+Condensed:wght@400;500;600' },
     programme:{ label:'Programme',      group:'Matchday', dots:['#F3EBDA','#C2102D','#1E2235'], fonts:'Playfair+Display:ital,wght@0,700;0,800;1,700;1,800&family=Source+Sans+3:wght@400;600;700' },
@@ -1191,6 +1191,9 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
 @media(max-width:900px){ .tm-groups{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 .theme-group{ font-family:var(--eyebrow-font); font-size:10.5px; font-weight:700; letter-spacing:var(--eyebrow-tracking); text-transform:uppercase; color:var(--steel); padding:8px 8px 4px; }
 .theme-group-note{ font-size:11.5px; color:var(--steel); padding:0 8px 4px; }
+.theme-group-note.pulse{ color:var(--chalk); font-weight:600; }
+@media (prefers-reduced-motion: no-preference){ .theme-group-note.pulse{ animation:note-pulse .9s ease; } }
+@keyframes note-pulse{ 0%,100%{ background:transparent; } 30%{ background:var(--panel2); } }
 .theme-opt{ display:flex; align-items:center; gap:10px; width:100%; min-height:38px; background:none; border:none; color:var(--chalk); font-family:var(--font-body); font-size:13.5px; text-align:left; padding:6px 8px; border-radius:var(--r-sm); cursor:pointer; }
 .theme-opt:hover{ background:var(--panel2); }
 .theme-opt .tm-dots i{ width:16px; height:16px; }
@@ -3108,7 +3111,87 @@ function updateMenuCue(){
   const menu = document.getElementById('themeMenu');
   menu.classList.toggle('has-more', menu.scrollTop + menu.clientHeight < menu.scrollHeight - 4);
 }
-const THEME_GROUPS = ['Classic', 'Matchday', 'Data', 'Fun', 'Pro'];
+const THEME_GROUPS = ['Classic', 'Matchday', 'Data', 'Fun', 'Earned', 'Pro'];
+// Earned themes (THEMES entries with earned:true, now Gold): won by finishing
+// a week in the top 10% (supabase-earned-themes-1.sql). Until that file has
+// run, my_earned_themes doesn't answer and Gold stays a free Classic theme.
+let earnedLive = false;    // my_earned_themes answered: earned themes are on
+let earnedThemes = null;   // the keys this visitor has earned; null while checking
+let earnedLast = null;     // { week_end, top_pct, pct } for their latest scored week
+let earnedFor;             // the account ('' signed out) the last check was for
+// 'open' (earned, or earned themes not on yet), 'checking' or 'locked'.
+function earnedState(key){
+  if(!earnedLive) return 'open';
+  if(!earnedThemes) return 'checking';
+  return earnedThemes.has(key) ? 'open' : 'locked';
+}
+const themeGroupOf = (th)=> th.earned && earnedLive ? 'Earned' : th.group;
+const shortDate = (d)=> new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day:'numeric', month:'short', timeZone:'UTC' });
+function earnedNote(){
+  if(!earnedLive) return '';
+  if(!earnedThemes) return 'Checking…';
+  const gold = earnedThemes.has('gold') && [...(earnedData || [])].find(t=>t.theme === 'gold');
+  if(gold) return 'Earned for your week ending ' + shortDate(gold.week_end) + '.';
+  if(!currentSession) return 'Sign in, then finish a week in the top 10% of players to earn these.';
+  let note = 'Finish a week in the top 10% of players to earn these.';
+  if(earnedLast) note += ' In your week ending ' + shortDate(earnedLast.week_end) +
+    (earnedLast.pct > 0 ? ' you were in the top ' + earnedLast.top_pct + '%.' : ' you didn\'t make a gain.');
+  return note;
+}
+let earnedData = null;     // the themes list from the last reply
+// Asks the server which themes this visitor has earned (and earns any due).
+// An earned theme on screen when its player signs out: { uid, theme }, so it
+// comes back when they sign in again (like a Pro skin). Picking a theme clears it.
+function rememberedEarned(){
+  try { const v = JSON.parse(localStorage.getItem('pm-theme-earned')); return v && THEMES[v.theme] && THEMES[v.theme].earned ? v : null; }
+  catch(e){ return null; }
+}
+function rememberEarned(uid, theme){
+  try { if(uid) localStorage.setItem('pm-theme-earned', JSON.stringify({ uid, theme })); else localStorage.removeItem('pm-theme-earned'); } catch(e){}
+}
+let earnedCheckedAt = 0;
+// Asks the server which themes this visitor has earned (and earns any due).
+// force: check again for the same account (a week may have closed since).
+async function checkEarned(force){
+  if(!sb) return;
+  const uid = currentSession ? currentSession.user.id : '';
+  if(uid === earnedFor && !force) return;
+  const prevFor = earnedFor, prevThemes = earnedThemes;
+  earnedFor = uid;
+  earnedCheckedAt = Date.now();
+  if(earnedLive && uid !== prevFor){ earnedThemes = null; buildThemeMenu(); }
+  let data = null, error = null, status = 0;
+  try { ({ data, error, status } = await sb.rpc('my_earned_themes')); } catch(e){ error = e; }
+  if(earnedFor !== uid) return;   // signed in or out while waiting
+  if(error || !data || !Array.isArray(data.themes)){
+    if(error && status !== 404) earnedFor = undefined;   // a failed check: try again on the next plan update
+    // Once earned themes are known to be on, a failed check leaves them
+    // checking (nothing taken away, nothing given). Before that, Gold stays free.
+    if(!earnedLive){ earnedThemes = null; earnedData = null; earnedLast = null; }
+    buildThemeMenu();
+    return;
+  }
+  earnedLive = true;
+  earnedData = data.themes;
+  earnedThemes = new Set(data.themes.map(t=>t.theme));
+  earnedLast = data.last || null;
+  const current = document.documentElement.getAttribute('data-theme');
+  const remembered = rememberedEarned();
+  if(THEMES[current].earned && !earnedThemes.has(current)){
+    // Signing out with an earned theme on: keep it for its player.
+    if(!uid && prevFor && prevThemes && prevThemes.has(current)) rememberEarned(prevFor, current);
+    withTransition(()=> setTheme('auto'));
+  } else if(uid && remembered && remembered.uid === uid && earnedThemes.has(remembered.theme) && ['auto', 'normal'].includes(savedThemeChoice())){
+    rememberEarned(null);
+    withTransition(()=> setTheme(remembered.theme));
+  } else buildThemeMenu();
+  const fresh = data.themes.find(t=>t.new && THEMES[t.theme]);
+  if(fresh) showThemeNotice('You earned the ' + THEMES[fresh.theme].label + ' theme for a top 10% week. Find it under Theme.');
+}
+// Coming back to the tab: check again now and then, in case a week has closed.
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState === 'visible' && earnedLive && earnedFor !== undefined && Date.now() - earnedCheckedAt > 10 * 60 * 1000) checkEarned(true);
+});
 const dotsHtml = (d)=> '<span class="tm-dots" aria-hidden="true">'+d.map(c=>'<i style="background:'+c+'"></i>').join('')+'</span>';
 function closeThemeMenu(returnFocus){
   const menu = document.getElementById('themeMenu'), btn = document.getElementById('themeBtn');
@@ -3131,13 +3214,16 @@ function buildThemeMenu(){
   document.querySelectorAll('#themeDots i').forEach((dot, n)=> dot.style.background = th0.dots[n]);
   const hadFocus = menu.contains(document.activeElement) ? (document.activeElement.dataset.themeKey || document.activeElement.className) : null;
   const opt = ([key, th])=>{
-    const locked = th.pro && state === 'locked', waiting = th.pro && !!note;
-    const label = th.label + (locked ? ', locked: Pro and Ultimate only' : waiting ? ', ' + note.toLowerCase() : th.isNew ? ', new' : '');
+    const es = th.earned ? earnedState(key) : 'open';
+    const earnedLocked = es === 'locked', earnedWaiting = es === 'checking';
+    const locked = (th.pro && state === 'locked') || earnedLocked, waiting = (th.pro && !!note) || earnedWaiting;
+    const label = th.label + (earnedLocked ? ', locked: earned with a top 10% week' : earnedWaiting ? ', checking' :
+      locked ? ', locked: Pro and Ultimate only' : waiting ? ', ' + note.toLowerCase() : th.isNew ? ', new' : '');
     return '<button type="button" class="theme-opt'+(locked?' is-locked':'')+'" aria-pressed="'+(!auto && key===current)+'" data-theme-key="'+key+'"'+
-      ' aria-label="'+label+'"'+(waiting?' aria-disabled="true"':'')+' style="--d1:'+th.dots[0]+';--d2:'+th.dots[1]+';--d3:'+th.dots[2]+'">'+
+      ' aria-label="'+label+'"'+(th.earned && earnedLive ? ' aria-describedby="earnedNote"' : '')+(waiting?' aria-disabled="true"':'')+' style="--d1:'+th.dots[0]+';--d2:'+th.dots[1]+';--d3:'+th.dots[2]+'">'+
       '<span class="tm-pv" aria-hidden="true"><b></b><u></u></span>'+dotsHtml(th.dots)+
       '<span class="tm-name">'+th.label+'</span>'+
-      (locked ? LOCK_SVG : th.pro ? '<span class="tm-tag" aria-hidden="true">Pro</span>' : th.isNew ? '<span class="tm-tag" aria-hidden="true">New</span>' : '')+'</button>';
+      (locked ? LOCK_SVG : th.pro ? '<span class="tm-tag" aria-hidden="true">Pro</span>' : th.earned && earnedLive && !waiting ? '<span class="tm-tag" aria-hidden="true">Earned</span>' : th.isNew ? '<span class="tm-tag" aria-hidden="true">New</span>' : '')+'</button>';
   };
   const all = Object.entries(THEMES);
   const foot = auto ? 'Auto follows your phone or computer: Normal when it is set to dark, Normal Light when it is set to light.'
@@ -3147,21 +3233,30 @@ function buildThemeMenu(){
       '<button type="button" class="tm-auto" aria-pressed="'+auto+'"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg>Auto: match my device</button>'+
       '<button type="button" class="tm-done">Done</button></div>'+
     '<div class="tm-groups">'+THEME_GROUPS.map(g=>{
-      const id = 'themeGroup' + g;
+      const id = 'themeGroup' + g, list = all.filter(([, th])=>themeGroupOf(th) === g);
+      if(!list.length) return '';
+      const gNote = g === 'Pro' ? note : g === 'Earned' ? earnedNote() : '';
       return '<div class="tm-group" role="group" aria-labelledby="'+id+'"><div class="theme-group" id="'+id+'">'+(g === 'Pro' ? 'Pro skins' : g)+'</div>'+
-        (g === 'Pro' && note ? '<div class="theme-group-note">'+note+'</div>' : '')+
-        '<div class="tm-list">'+all.filter(([, th])=>th.group === g).map(opt).join('')+'</div></div>';
+        (gNote ? '<div class="theme-group-note"'+(g === 'Earned' ? ' id="earnedNote"' : '')+'>'+gNote+'</div>' : '')+
+        '<div class="tm-list">'+list.map(opt).join('')+'</div></div>';
     }).join('')+'</div>'+
     '<p class="tm-foot">'+foot+'</p>';
-  menu.querySelector('.tm-auto').onclick = (e)=> { e.currentTarget.focus(); withTransition(()=>{ rememberSkin(null); skinOwner = null; setTheme('auto'); }); };
+  menu.querySelector('.tm-auto').onclick = (e)=> { e.currentTarget.focus(); withTransition(()=>{ rememberSkin(null); rememberEarned(null); skinOwner = null; setTheme('auto'); }); };
   menu.querySelector('.tm-done').onclick = ()=> closeThemeMenu(true);
   menu.querySelectorAll('.theme-opt').forEach(opt=> opt.onclick = ()=>{
     const key = opt.dataset.themeKey;
     opt.focus();   // Safari doesn't focus clicked buttons; the redraw keeps focus here
+    if(THEMES[key].earned && earnedState(key) !== 'open'){
+      // Not earned yet: point at the note that says how.
+      const n = document.getElementById('earnedNote');
+      if(n){ n.classList.remove('pulse'); void n.offsetWidth; n.classList.add('pulse'); }
+      return;
+    }
     if(THEMES[key].pro && skinState() !== 'open' && skinState() !== 'locked') return;   // plan not known yet
     if(THEMES[key].pro && !proSkinsOpen){ closeThemeMenu(true); return showSkinLocked(); }
     withTransition(()=>{
       rememberSkin(null);   // a choice of its own replaces any remembered skin
+      rememberEarned(null);
       skinOwner = THEMES[key].pro ? currentSession.user.id : null;
       setTheme(key);
     });
@@ -3173,8 +3268,15 @@ function buildThemeMenu(){
   }
   if(menu.classList.contains('open')) updateMenuCue();
 }
-// A locked skin: point the player at the plans instead of applying it.
 let skinNoticeTimer;
+function showThemeNotice(text){
+  const note = document.getElementById('skinNotice');
+  note.classList.add('show');
+  note.textContent = text;
+  clearTimeout(skinNoticeTimer);
+  skinNoticeTimer = setTimeout(()=>{ note.classList.remove('show'); note.textContent = ''; }, 6000);
+}
+// A locked skin: point the player at the plans instead of applying it.
 function showSkinLocked(){
   const pro = document.getElementById('pro');
   pro.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block:'start' });
@@ -3607,6 +3709,7 @@ function applyPlan(plan, status = 'pending'){
   document.getElementById('proBadge').textContent = currentIsUltimate ? 'ULTIMATE' : 'PRO';
   renderPlans();
   checkProSkin();
+  checkEarned();
   lgPlanChanged();
 }
 async function loadPlan(){
@@ -4235,6 +4338,7 @@ function applyProStatus(isPro){
 
 async function loadPortfolio(){
   if(!sb || !currentSession) return;
+  const pfUid = currentSession.user.id;
   const section = document.getElementById('portfolio');
   section.style.display = 'block';
   document.getElementById('navPortfolio').style.display = '';
@@ -4249,6 +4353,7 @@ async function loadPortfolio(){
     .gt('shares', 0);
 
   const body = document.getElementById('portfolioBody');
+  if(!currentSession || currentSession.user.id !== pfUid) return;   // signed out or switched account while loading
   if(error){
     body.innerHTML = '<tr><td colspan="7" class="pf-empty">Could not load your portfolio right now.</td></tr>';
     return;
@@ -4260,7 +4365,8 @@ async function loadPortfolio(){
   const { data: trades } = await sb
     .from('trades')
     .select('team_id, side, qty, price')
-    .eq('user_id', currentSession.user.id);
+    .eq('user_id', pfUid);
+  if(!currentSession || currentSession.user.id !== pfUid) return;
 
   const costBasis = {};
   (trades || []).forEach(t=>{
