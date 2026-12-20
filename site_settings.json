@@ -349,6 +349,13 @@
   "updated_at": "2026-09-28T13:35:36.199+00:00"
  },
  {
+  "key": "season",
+  "value": {
+   "start": "2026-12-20T01:53:24.508857+00:00"
+  },
+  "updated_at": "2026-12-20T01:53:24.508857+00:00"
+ },
+ {
   "key": "spotlight",
   "value": {
    "desc": "Before the league phase even draws, clubs are already fighting through play-off ties for a place in it — and it's already producing upsets.",
