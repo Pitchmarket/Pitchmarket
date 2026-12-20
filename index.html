@@ -102,6 +102,8 @@
 <title>PitchMarket — Trade the Table</title>
 <style>
 :root{
+  /* Motion: three speeds and one easing, used by every animation. */
+  --dur-fast:.15s; --dur-med:.2s; --dur-slow:.5s; --ease-out:cubic-bezier(.2,.8,.2,1);
   /* Theme tokens. Each [data-theme] block at the end of this stylesheet
      overrides these; "normal" is the set below. */
   --bg:#0A1410;
@@ -237,7 +239,7 @@ nav{
 .brand-name{ font-family:var(--font-display); font-weight:800; font-size:21px; letter-spacing:0.02em; text-transform:uppercase; }
 .brand-name span{ color:var(--gilt); }
 .nav-links{ display:flex; gap:34px; align-items:center; }
-.nav-links a{ font-size:13.5px; color:var(--steel); font-weight:500; transition:color .15s; }
+.nav-links a{ font-size:13.5px; color:var(--steel); font-weight:500; transition:color var(--dur-fast); }
 .nav-links a:hover{ color:var(--chalk); }
 .nav-cta{
   background:var(--gilt-fill); color:var(--on-gilt); padding:9px 18px; border-radius:var(--r-sm);
@@ -303,6 +305,11 @@ button.btn-ghost{ background:none; font-family:inherit; line-height:inherit; cur
 
 /* ===== Section shell ===== */
 section{ padding:56px 44px; border-bottom:1px solid var(--border-soft); }
+main{ display:block; }
+main:focus{ outline:none; }
+/* Hidden until a keyboard user tabs to it, first thing on the page. */
+.skip-link{ position:absolute; left:12px; top:-60px; z-index:300; background:var(--accent-fill); color:var(--on-accent); padding:10px 16px; border-radius:var(--r-sm); font-weight:700; font-size:14px; text-decoration:none; }
+.skip-link:focus{ top:12px; }
 .sec-head{ display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:28px; flex-wrap:wrap; gap:10px; }
 .sec-eyebrow{ font-family:var(--eyebrow-font); font-size:11.5px; font-weight:600; color:var(--gilt); letter-spacing:var(--eyebrow-tracking); text-transform:uppercase; margin-bottom:8px; }
 .sec-title{ font-size:30px; }
@@ -336,7 +343,7 @@ section{ padding:56px 44px; border-bottom:1px solid var(--border-soft); }
 .cw-chart-wrap{ position:relative; height:230px; }
 .mini-caps{ display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--border-soft); border:1px solid var(--border-soft); border-radius:var(--r-md); overflow:hidden; margin-top:22px; }
 .mc-item{ background:var(--panel2); padding:14px 16px; }
-button.mc-item{ border:none; font:inherit; color:inherit; text-align:left; cursor:pointer; box-shadow:inset 0 -2px 0 transparent; transition:background .15s; }
+button.mc-item{ border:none; font:inherit; color:inherit; text-align:left; cursor:pointer; box-shadow:inset 0 -2px 0 transparent; transition:background var(--dur-fast); }
 button.mc-item:hover{ background:var(--panel); }
 button.mc-item[aria-pressed="true"]{ background:var(--panel); box-shadow:inset 0 -2px 0 var(--gilt); }
 button.mc-item[aria-pressed="true"] .mc-name{ color:var(--chalk); font-weight:600; }
@@ -526,13 +533,13 @@ button.mc-item[aria-pressed="true"]:focus-visible{ box-shadow:inset 0 0 0 5px va
 
 /* ===== League explorer ===== */
 .tabs{ display:flex; gap:4px; margin-bottom:20px; flex-wrap:wrap; border-bottom:1px solid var(--border-soft); }
-.tab-btn{ font-family:var(--font-mono); font-size:12.5px; padding:11px 16px; color:var(--steel); border-bottom:2px solid transparent; cursor:pointer; background:none; border-top:none; border-left:none; border-right:none; transition:.15s; }
+.tab-btn{ font-family:var(--font-mono); font-size:12.5px; padding:11px 16px; color:var(--steel); border-bottom:2px solid transparent; cursor:pointer; background:none; border-top:none; border-left:none; border-right:none; transition:var(--dur-fast); }
 .tab-btn:hover{ color:var(--chalk); }
 .tab-btn.active{ color:var(--gilt); border-bottom-color:var(--gilt); }
 table{ width:100%; border-collapse:collapse; }
 thead th{ text-align:left; font-family:var(--font-mono); font-size:10.5px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.06em; padding:0 14px 10px; font-weight:500; }
 thead th.num{ text-align:right; }
-tbody tr{ border-top:1px solid var(--border-soft); transition:background .12s; }
+tbody tr{ border-top:1px solid var(--border-soft); transition:background var(--dur-fast); }
 tbody tr:hover{ background:var(--panel); }
 tbody td{ padding:13px 14px; font-size:13.5px; }
 td.num{ text-align:right; font-family:var(--font-mono); }
@@ -653,7 +660,7 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .lg-card{ background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:18px 20px; box-shadow:var(--shadow); min-width:0; }
 .lg-h{ font-family:var(--font-mono); font-size:10.5px; font-weight:500; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.06em; margin-bottom:12px; }
 .lg-list{ list-style:none; display:flex; flex-direction:column; gap:8px; }
-.lg-item, .lg-skel-item{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:12px 14px; color:var(--chalk); font:inherit; cursor:pointer; transition:border-color .15s; }
+.lg-item, .lg-skel-item{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-lg); padding:12px 14px; color:var(--chalk); font:inherit; cursor:pointer; transition:border-color var(--dur-fast); }
 .lg-item:hover{ border-color:var(--steel-dim); }
 .lg-item-main{ flex:1; min-width:0; }
 .lg-item-name{ display:block; font-weight:600; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -952,6 +959,10 @@ body.pv-lock{ overflow:hidden; }
 .pf-stat-l{ font-size:10.5px; color:var(--steel-dim); text-transform:uppercase; letter-spacing:.06em; margin-bottom:6px; }
 .pf-stat-n{ font-size:22px; font-weight:700; }
 .pf-empty{ color:var(--steel-dim); font-size:13.5px; padding:22px 14px; }
+.mk-error{ margin:0; padding:22px 14px; color:var(--steel); font-size:14px; display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.mk-error-card{ grid-column:1 / -1; }
+.table-note{ margin:12px 2px 0; font-size:12.5px; color:var(--steel); }
+.mk-error-card .mk-error{ padding:0; }
 .sell-btn{ font-family:var(--font-mono); font-size:11px; border:1px solid var(--border); color:var(--steel); padding:5px 12px; border-radius:var(--r-sm); background:none; cursor:pointer; }
 .sell-btn:hover{ border-color:var(--drop); color:var(--drop); }
 @media(max-width:860px){ .pf-summary{ grid-template-columns:repeat(2,1fr); } }
@@ -1052,6 +1063,21 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
 #authAgeRow a{ text-decoration:underline; color:inherit; }
 .foot-links a{ font-size:12.5px; color:var(--steel); }
 .foot-links a:hover{ color:var(--chalk); }
+/* Phones: every control at least 44 px to tap. Small header buttons keep
+   their look and get a bigger invisible tap area instead. */
+@media(max-width:640px){
+  #mAccountBtn, #helpBtn, #themeBtn, #clubSearchBtn, .star-btn{ position:relative; }
+  #mAccountBtn::before, #helpBtn::before, #themeBtn::before, #clubSearchBtn::before, .star-btn::before{
+    content:""; position:absolute; left:50%; top:50%; width:max(100%, 44px); height:max(100%, 44px); transform:translate(-50%, -50%); }
+  .foot-links{ gap:0 18px; }
+  .foot-links a{ display:inline-flex; align-items:center; min-height:44px; }
+  #kaSignIn, .tab-btn, .lb-tabs .tab-btn, .mk-retry{ min-height:44px; }
+  /* The error row fills the card instead of sitting in the name column. */
+  .mx-table tbody tr.mk-error-row{ display:block; cursor:default; }
+}
+/* Narrow phones: the header buttons sit 4px apart, so Help's tap area
+   stops at the gaps instead of covering the edge of Sign in. */
+@media(max-width:420px){ #helpBtn::before{ width:calc(100% + 8px); } }
 .foot-nav{ display:flex; flex-wrap:wrap; gap:10px 22px; }
 .foot-links[hidden]{ display:none; }
 
@@ -1246,7 +1272,7 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
 .skin-notice{ position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:140; max-width:calc(100vw - 32px); width:max-content;
   background:var(--panel); color:var(--chalk); border:1px solid var(--border); border-left:3px solid var(--gilt); border-radius:var(--r-md); padding:10px 16px; font-size:13.5px; font-weight:600; box-shadow:0 12px 32px rgba(0,0,0,0.35); visibility:hidden; opacity:0; }
 .skin-notice.show{ visibility:visible; opacity:1; }
-@media (prefers-reduced-motion: no-preference){ .skin-notice{ transition:opacity .2s, visibility .2s; } }
+@media (prefers-reduced-motion: no-preference){ .skin-notice{ transition:opacity var(--dur-med), visibility var(--dur-med); } }
 @media(max-width:860px){ .theme-btn .theme-label{ display:none; } }
 
 /* ============================================================
@@ -1951,6 +1977,8 @@ footer .fl{ font-size:12px; color:var(--steel-dim); font-family:var(--font-mono)
 html .pm-pill-row > .tab-btn.active.active, html .pm-pill-row > .ka-tab.active.active{ border-bottom-color:transparent; background:none; }
 [data-theme="stickers"] .tabs > .pm-pill, [data-theme="terrace"] .tabs > .pm-pill{ background:var(--accent); }
 [data-theme="fifa"] .tabs > .pm-pill, [data-theme="retro"] .tabs > .pm-pill{ height:var(--ph, 0px); margin-top:0; background:var(--accent); }
+/* Matchday: a full lime block in the slanted shape (the active tab's text is dark). */
+[data-theme="broadcast"] .tabs > .pm-pill{ height:var(--ph, 0px); margin-top:0; background:var(--accent); clip-path:polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
 /* Trade box: Buy, Sell and Trade with levels (and Under / Over) in their own colours, from the row's data-tone. */
 .trade-tabs > .pm-pill, .bet-dirs > .pm-pill{ height:var(--ph, 0px); margin-top:0; border:1px solid var(--border); border-radius:var(--r-sm); background:none; }
 [data-tone="buy"] > .pm-pill{ border-color:var(--surge); background:color-mix(in srgb, var(--surge) 8%, transparent); }
@@ -1974,8 +2002,8 @@ html .pm-pill-row > .trade-tab.active.active{ border-color:transparent; backgrou
 .bet-act{ position:relative; }
 .bet-act .pm-hold-note{ position:absolute; z-index:5; right:0; top:calc(100% - 6px); width:max-content; max-width:min(260px, 80vw); margin:0; padding:6px 10px; background:var(--panel); color:var(--chalk); border:1px solid var(--border); border-radius:var(--r-sm); box-shadow:0 8px 20px rgba(0,0,0,.25); text-align:left; white-space:normal; font-family:var(--font-body); }
 @media (prefers-reduced-motion: no-preference){
-  .pm-hold{ transition:color .15s, border-color .15s; }   /* no press scale: a shrinking edge would read as leaving the button */
-  .pm-hold-fill{ transition:transform .2s cubic-bezier(.2,.8,.2,1), opacity .2s ease; }
+  .pm-hold{ transition:color var(--dur-fast), border-color var(--dur-fast); }   /* no press scale: a shrinking edge would read as leaving the button */
+  .pm-hold-fill{ transition:transform var(--dur-med) cubic-bezier(.2,.8,.2,1), opacity var(--dur-med) ease; }
   .pm-hold.pm-hold-done .pm-hold-fill{ opacity:0; }
 }
 @media (prefers-reduced-motion: reduce){
@@ -1991,18 +2019,18 @@ html{ scroll-padding-top:56px; }
   .modal-overlay.open{ animation:pm-fade .18s ease-out; }
   .modal-overlay.open .modal{ animation:pm-pop .24s cubic-bezier(.2,.8,.2,1); }
   section.rise{ opacity:0; transform:translateY(18px); }
-  section.rise.in{ opacity:1; transform:none; transition:opacity .5s ease-out, transform .5s cubic-bezier(.2,.8,.2,1); }
+  section.rise.in{ opacity:1; transform:none; transition:opacity var(--dur-slow) ease-out, transform var(--dur-slow) var(--ease-out); }
   .ka-list:not([hidden]), .cs-list:not([hidden]){ animation:pm-drop .16s ease-out; }
   /* Search expand: the one place a size (the box's flex-basis) animates. */
-  .club-search{ transition:flex-basis .22s cubic-bezier(.2,.8,.2,1); }
-  .club-search input, .club-search .cs-close{ transition:opacity .12s ease-in, visibility 0s linear .12s; }
-  .club-search.open input, .club-search.open .cs-close{ transition:opacity .18s ease-out .06s, visibility 0s; }
+  .club-search{ transition:flex-basis var(--dur-med) var(--ease-out); }
+  .club-search input, .club-search .cs-close{ transition:opacity var(--dur-fast) ease-in, visibility 0s linear var(--dur-fast); }
+  .club-search.open input, .club-search.open .cs-close{ transition:opacity var(--dur-fast) ease-out .06s, visibility 0s; }
   /* Pop-up menus grow out of their button (setMenuOrigin) and shrink back into it.
      Closing, they stay visible until the fade ends but take no taps. */
-  .theme-menu, .notif-panel{ transition:opacity .18s ease-in, transform .18s ease-in, visibility 0s linear .18s; }
-  .theme-menu.open, .notif-panel.open{ transition:opacity .18s ease-out, transform .18s cubic-bezier(.2,.8,.2,1), visibility 0s; }
-  .tab-btn, .ka-tab, .nav-links a, .bk-option, .buy-btn, .btn-primary, .btn-ghost, .nav-cta{ transition:color .15s, background-color .15s, border-color .15s, transform .12s; }
-  .pm-pill{ transition:transform .22s cubic-bezier(.2,.8,.2,1), opacity .12s ease; }
+  .theme-menu, .notif-panel{ transition:opacity var(--dur-med) ease-in, transform var(--dur-med) ease-in, visibility 0s linear var(--dur-med); }
+  .theme-menu.open, .notif-panel.open{ transition:opacity var(--dur-med) ease-out, transform var(--dur-med) var(--ease-out), visibility 0s; }
+  .tab-btn, .ka-tab, .nav-links a, .bk-option, .buy-btn, .btn-primary, .btn-ghost, .nav-cta{ transition:color var(--dur-fast), background-color var(--dur-fast), border-color var(--dur-fast), transform .12s; }
+  .pm-pill{ transition:transform var(--dur-med) var(--ease-out), opacity var(--dur-fast) ease; }
   .btn-primary:active, .nav-cta:active, .m-btn:active, .bk-option:active:not(:disabled), .buy-btn:active{ transform:scale(.97); }
 }
 @keyframes pm-fade{ from{ opacity:0; } }
@@ -2011,13 +2039,13 @@ html{ scroll-padding-top:56px; }
 .nav-links a.on{ color:var(--chalk); box-shadow:inset 0 -2px 0 var(--gilt); }
 /* Placeholders while the first data loads */
 /* Magnetic buttons (magnetize()): JS sets --mag-x / --mag-y while a mouse is
-   near; the button follows over 150ms and springs back over 250ms. */
+   near; the button follows over 150ms and springs back over 200ms. */
 @media (prefers-reduced-motion: no-preference) and (hover:hover) and (pointer:fine){
-  [data-magnet]{ transform:translate(var(--mag-x, 0px), var(--mag-y, 0px)); transition:transform .25s cubic-bezier(.2,.8,.2,1); }
-  [data-magnet].pm-mag-near{ transition:transform .15s ease-out; }
+  [data-magnet]{ transform:translate(var(--mag-x, 0px), var(--mag-y, 0px)); transition:transform var(--dur-med) var(--ease-out); }
+  [data-magnet].pm-mag-near{ transition:transform var(--dur-fast) ease-out; }
   /* Play free keeps its colour transitions from the rule further up. */
-  .btn-primary[data-magnet]{ transition:color .15s, background-color .15s, border-color .15s, transform .25s cubic-bezier(.2,.8,.2,1); }
-  .btn-primary[data-magnet].pm-mag-near{ transition:color .15s, background-color .15s, border-color .15s, transform .15s ease-out; }
+  .btn-primary[data-magnet]{ transition:color var(--dur-fast), background-color var(--dur-fast), border-color var(--dur-fast), transform var(--dur-med) var(--ease-out); }
+  .btn-primary[data-magnet].pm-mag-near{ transition:color var(--dur-fast), background-color var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast) ease-out; }
   .btn-primary[data-magnet]:active, .m-btn[data-magnet]:active, .pro-btn[data-magnet]:active{ transform:translate(var(--mag-x, 0px), var(--mag-y, 0px)) scale(.97); }
 }
 /* .pm-skel: a rounded grey bar sized in em, so a line of skeleton is as
@@ -2112,6 +2140,7 @@ html{ scroll-padding-top:56px; }
 <!-- =========================================================================== -->
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to main content</a>
 
 <div class="ad-rail ad-rail-left" id="adRailLeft" style="display:none;"><span id="adRailLeftText"></span></div>
 <div class="ad-rail ad-rail-right" id="adRailRight" style="display:none;"><span id="adRailRightText"></span></div>
@@ -2182,6 +2211,7 @@ html{ scroll-padding-top:56px; }
   <span class="email-ask-err" id="emailAskErr" role="alert"></span>
 </div>
 
+<main id="main" tabindex="-1">
 <section class="hero" style="border-bottom:1px solid var(--border-soft); padding-top:64px;">
   <div class="hero-copy">
     <div class="eyebrow" id="heroEyebrow">FREE FOOTBALL TRADING GAME</div>
@@ -2489,14 +2519,16 @@ html{ scroll-padding-top:56px; }
         <th>Club / team</th>
         <th class="num">Price</th>
         <th class="num">24h</th>
-        <th>Trend</th>
+        <th>Last 20 prices</th>
         <th></th>
       </tr>
     </thead>
     <tbody id="tableBody"></tbody>
   </table>
   </div>
+  <p class="table-note">The small charts show each club's last 20 prices, each scaled to its own range, so compare their shapes, not their heights.</p>
 </section>
+</main>
 
 <div class="disclaimer-bar" id="disclaimer">
   <p id="disclaimerText">PitchMarket is a game. Fan Coins have no cash value, prices are not real quotes, and nothing on the site is financial, investment or betting advice. <a href="#risk">Read the full risk disclosure</a></p>
@@ -2766,7 +2798,7 @@ function fadeIn(el){
 }
 // Magnetic buttons: with a mouse, a [data-magnet] button within 60px of the
 // pointer drifts up to 6px towards it (eased: stronger the closer it is),
-// and springs back over 250ms when the pointer leaves. Only its transform
+// and springs back over 200ms when the pointer leaves. Only its transform
 // moves (via --mag-x / --mag-y, see the CSS), so layout never changes.
 // Touch screens and reduced motion get nothing. Disabled buttons stay put.
 const MAG_REACH = 60, MAG_MAX = 6;
@@ -3444,10 +3476,17 @@ function sparkSVG(data, color){
   const w=100,h=30;
   if(!data || data.length < 2)
     return '<svg class="spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><title>No price history yet</title><line x1="0" y1="15" x2="100" y2="15" style="stroke:var(--steel-dim)" stroke-width="1.5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/></svg>';
-  const min=Math.min(...data), max=Math.max(...data);
-  const range=(max-min)||1;
+  // Each line is scaled to its own prices, but never to less than 5% of the
+  // price, so a tiny wobble stays a small wiggle instead of filling the box
+  // like a crash would.
+  let min=Math.min(...data), max=Math.max(...data);
+  const floor=Math.max(Math.abs((min+max)/2)*0.05, 0.01);
+  if(max-min < floor){ const mid=(min+max)/2; min=mid-floor/2; max=mid+floor/2; }
+  const range=max-min;
   const pts=data.map((d,i)=> (i/(data.length-1)*w).toFixed(1)+','+(h-((d-min)/range)*h).toFixed(1)).join(' ');
-  return '<svg class="spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><polyline points="'+pts+'" fill="none" style="stroke:'+color+'" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
+  const first=data[0], last=data[data.length-1], pct=first ? (last/first-1)*100 : 0;
+  const said='Last '+data.length+' prices: '+fmtNum(first)+' to '+fmtNum(last)+' ('+(Math.abs(pct) < 0.05 ? 'no change' : (pct > 0 ? 'up ' : 'down ')+Math.abs(pct).toFixed(1)+' percent')+')';
+  return '<svg class="spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" role="img" aria-label="'+said+'"><title>'+said+'</title><polyline points="'+pts+'" fill="none" style="stroke:'+color+'" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
 }
 // Escape text from players (display names) before putting it into HTML.
 function escapeHtml(v){ return String(v ?? '').replace(/[&<>"']/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
@@ -3495,7 +3534,13 @@ function fmtChgHtml(chg){
   const said = pct === '0.0' ? 'no change' : (chg >= 0 ? 'up ' : 'down ') + pct + ' percent';
   return '<span aria-hidden="true">'+fmtChg(chg)+'</span><span class="sr-only">'+said+'</span>';
 }
-function coin(n, decimals){ return '<span class="coin-ic"></span>'+Number(n).toFixed(decimals===undefined?2:decimals); }
+// Numbers: one way to write each kind. Amounts get thousands separators
+// (12,345.67); a fall uses a true minus sign (−), never a hyphen.
+function fmtNum(n, dp = 2){ return (Number(n) || 0).toLocaleString('en-GB', { minimumFractionDigits:dp, maximumFractionDigits:dp }); }
+// up / down / '' from the same rounding fmtSigned shows, so the colour matches the sign.
+function signClass(n, dp = 2){ const r = Number((Number(n) || 0).toFixed(dp)); return r > 0 ? 'up' : r < 0 ? 'down' : ''; }
+function fmtSigned(n, dp = 2){ const v = Number(n) || 0, r = Number(Math.abs(v).toFixed(dp)); return (r === 0 ? '' : v > 0 ? '+' : '−') + fmtNum(Math.abs(v), dp); }
+function coin(n, decimals){ return '<span class="coin-ic"></span>'+fmtNum(n, decimals===undefined?2:decimals); }
 
 // Declared up here because renderStars() runs during initial page setup
 // (via buildTabs -> renderTable), which happens before the watchlist
@@ -3976,8 +4021,10 @@ function chgClass(chg){ return (chg >= 0 ? 'up' : 'down') + (Math.abs(chg).toFix
 // cards and table show grey placeholders rather than the built-in sample
 // clubs, so made-up prices never flash up first.
 const awaitingData = ()=> !teamsLoaded && supaConfigured();
+let marketError = '';   // set while prices failed to load and nothing is saved
 const skel = (w, cls)=> '<span class="pm-skel'+(cls ? ' '+cls : '')+'" style="width:'+w+'"></span>';
 function buildTicker(){
+  if(awaitingData() && marketError) return showMarketError(marketError);
   if(awaitingData()){
     document.getElementById('tickerTrack').innerHTML = Array.from({ length: 24 }, ()=> '<span class="tick">'+skel('140px')+'</span>').join('');
     return;
@@ -4022,6 +4069,7 @@ buildTicker();
 // index grid
 function buildIndices(){
   const grid = document.getElementById('indexGrid');
+  if(awaitingData() && marketError) return showMarketError(marketError);
   if(awaitingData()){
     grid.innerHTML = Array.from({ length: 4 }, ()=> '<div class="index-card">'+skel('60%')+'<div style="height:10px"></div>'+skel('40%')+'<div style="height:14px"></div>'+skel('80%')+'</div>').join('');
     return;
@@ -4039,7 +4087,7 @@ function buildIndices(){
     return '<div class="index-card">'+
       '<div class="ic-top"><div class="ic-name">'+escapeHtml(ix.name)+'</div></div>'+
       '<div class="ic-tier">'+escapeHtml(ix.tier)+'</div>'+
-      '<div class="ic-value mono">'+Number(ix.value).toFixed(2)+'</div>'+
+      '<div class="ic-value mono">'+fmtNum(ix.value)+'</div>'+
       '<div class="ic-chg" style="color:'+color+'">'+(ix.chg == null ? '—' : fmtChgHtml(ix.chg))+'</div>'+
       sparkSVG(ix.series,color)+
     '</div>';
@@ -4053,6 +4101,7 @@ buildIndices();
 const tabBar = document.getElementById('tabBar');
 const tableBody = document.getElementById('tableBody');
 function renderTable(key){
+  if(awaitingData() && marketError) return showMarketError(marketError);
   if(awaitingData()){
     // Shaped like a club row: name over league, price, change chip, trend, button.
     tableBody.innerHTML = Array.from({ length: 20 }, (_, i)=> '<tr class="sk-row" aria-hidden="true"><td><div class="team-name">'+skel((58 - i % 3 * 8)+'%')+'</div><div class="team-tier">'+skel('26%')+'</div></td><td class="num">'+skel('64px')+'</td><td class="num">'+skel('56px')+'</td><td class="spark-cell">'+skel('90px', 'sk-spark')+'</td><td>'+skel('58px', 'sk-btn')+'</td></tr>').join('');
@@ -4570,9 +4619,9 @@ async function loadBets(){
       '<td><div class="team-name">'+escapeHtml(betClub(b))+'</div><div class="team-tier"><span class="bet-dir '+(under?'down':'up')+'">'+(under?'Under':'Over')+'</span></div></td>'+
       '<td class="num mono" data-label="Stake">'+coin(stake)+'</td>'+
       '<td class="num mono" data-label="Entry">'+coin(entry)+'</td>'+
-      '<td class="num mono" data-label="Target / stop">'+(b.target != null ? Number(b.target).toFixed(2)+' / '+Number(b.stop).toFixed(2) : '—')+'</td>'+
+      '<td class="num mono" data-label="Target / stop">'+(b.target != null ? fmtNum(b.target)+' / '+fmtNum(b.stop) : '—')+'</td>'+
       '<td class="num mono">'+coin(value)+'</td>'+
-      '<td class="num"><span class="chip '+(pnl>=0?'up':'down')+'">'+(pnl>=0?'+':'−')+Math.abs(pnl).toFixed(2)+'</span></td>'+
+      '<td class="num"><span class="chip '+(signClass(pnl) || 'up flat')+'">'+fmtSigned(pnl, 2)+'</span></td>'+
       (isOpen
         ? '<td class="bet-act"><button class="sell-btn bet-cashout pm-hold pm-hold-accent" data-bet="'+escapeHtml(b.id)+'" data-hold-ms="800"'+HOLD_ARIA+'>Cash out'+HOLD_FILL+'</button><div class="pm-hold-note" role="status"></div></td>'
         : '<td><span class="bet-how">'+escapeHtml(BET_CLOSED_HOW[b.closed_how] || 'Closed')+'</span></td>')+
@@ -4590,8 +4639,8 @@ bindHold(document.getElementById('betsBody'), '.bet-cashout', { ms:holdMs, note:
   const b = betRows.get(btn.dataset.bet);
   if(!b) return '';
   const { payout, fee } = betCashOut(b, betPrice(b));
-  return 'Cash out your '+(b.direction === 'down' ? 'Under' : 'Over')+' bet on '+betClub(b)+"? You'll get "+payout.toFixed(2)+' coins'+
-    (b.stop != null ? ' (includes a '+fee.toFixed(2)+' early-exit fee)' : '')+'.';
+  return 'Cash out your '+(b.direction === 'down' ? 'Under' : 'Over')+' bet on '+betClub(b)+"? You'll get "+fmtNum(payout)+' coins'+
+    (b.stop != null ? ' (includes a '+fmtNum(fee)+' early-exit fee)' : '')+'.';
 }, onConfirm: async (btn)=>{
   const b = betRows.get(btn.dataset.bet);
   if(!b) return;
@@ -4600,7 +4649,7 @@ bindHold(document.getElementById('betsBody'), '.bet-cashout', { ms:holdMs, note:
   btn.disabled = true;
   const { data, error } = await sb.rpc('cash_out_bet', { p_bet_id: Number(b.id) });
   if(error){ btn.disabled = false; msg.textContent = error.message; msg.className = 'm-msg err'; return; }
-  msg.textContent = 'Cashed out: +' + Number(data).toFixed(2) + ' coins.'; msg.className = 'm-msg ok';
+  msg.textContent = 'Cashed out: +' + fmtNum(data) + ' coins.'; msg.className = 'm-msg ok';
   refreshWallet();
   achCheck();
 } });
@@ -5045,8 +5094,8 @@ function timeAgo(iso){
 // Cash-outs and refunds: threshold is the shares paid out, price is per share.
 function payoutText(n){
   const shares = Number(n.threshold), price = Number(n.price);
-  const total = (shares * price).toLocaleString(undefined, { minimumFractionDigits:2, maximumFractionDigits:2 });
-  const paid = shares.toLocaleString() + ' shares ' + (n.kind === 'cashout' ? 'paid out' : 'refunded') + ' at ' + price.toFixed(2) + ' each (+<span class="up">' + total + '</span> coins)';
+  const total = fmtNum(shares * price);
+  const paid = shares.toLocaleString('en-GB') + ' shares ' + (n.kind === 'cashout' ? 'paid out' : 'refunded') + ' at ' + fmtNum(price) + ' each (+<span class="up">' + total + '</span> coins)';
   return n.kind === 'cashout' ? 'Champions League winners! ' + paid : "Not in this season's Champions League: " + paid;
 }
 
@@ -5453,14 +5502,43 @@ async function loadTeamsFromDB(){
   if(!teamsLoaded){ const saved = cacheGet('teams'); if(saved) applyTeams(saved); }
   const fetchTeams = (cols)=> sb.from('teams').select(cols).order('league_order').order('price', { ascending:false });
   const cols = 'id,name,tier,price,chg,league,league_label,league_order';
-  let { data, error } = await fetchTeams(cols + ',closed,ucl_stage');
-  // Before supabase-ucl-stages.sql has run those columns don't exist: load
-  // without them and every club counts as open.
-  if(error && (['PGRST204','42703'].includes(error.code) || /closed|ucl_stage/.test(error.message || '')))
-    ({ data, error } = await fetchTeams(cols));
-  if(error || !data || data.length === 0) return;
+  let data = null, error = null;
+  try {
+    ({ data, error } = await fetchTeams(cols + ',closed,ucl_stage'));
+    // Before supabase-ucl-stages.sql has run those columns don't exist: load
+    // without them and every club counts as open.
+    if(error && (['PGRST204','42703'].includes(error.code) || /closed|ucl_stage/.test(error.message || '')))
+      ({ data, error } = await fetchTeams(cols));
+  } catch(e){ error = e; }
+  if(error || !data || data.length === 0){
+    // Nothing to show yet (no saved copy): say so, with a way to try again,
+    // instead of leaving the placeholders up for ever.
+    if(!teamsLoaded) showMarketError(error ? "Couldn't load club prices right now." : 'No clubs to trade yet.');
+    return;
+  }
   cacheSet('teams', data);
   applyTeams(data);
+}
+function showMarketError(text){
+  // Rebuilds call this again with the same text: leave it be, so the alert
+  // isn't read out twice and focus stays on the button.
+  if(marketError === text && document.querySelector('#tableBody .mk-retry')) return;
+  const retried = marketError === '' && document.activeElement === document.body && showMarketError.retrying;
+  showMarketError.retrying = false;
+  marketError = text;
+  const note = '<p class="mk-error" role="alert">'+text+' <button type="button" class="lg-btn small ghost mk-retry">Try again</button></p>';
+  document.getElementById('tableBody').innerHTML = '<tr class="mk-error-row"><td colspan="5">'+note+'</td></tr>';
+  document.getElementById('indexGrid').innerHTML = '<div class="index-card mk-error-card">'+note.replace(' role="alert"', '')+'</div>';
+  document.getElementById('tickerTrack').innerHTML = '';
+  document.querySelectorAll('.mk-retry').forEach(b=> b.onclick = ()=>{
+    // Back to the placeholders while it tries again.
+    marketError = '';
+    showMarketError.retrying = true;
+    buildTicker(); buildIndices(); renderTable(null);
+    loadTeamsFromDB();
+  });
+  // A retry that failed again: put focus back on its button.
+  if(retried) document.querySelector('#tableBody .mk-retry').focus();
 }
 function applyTeams(data){
   const json = JSON.stringify(data);
@@ -5633,7 +5711,7 @@ function lgBadge(name, colour, emblem, big){
 }
 function lgPct(p){
   const n = Number(p) || 0;
-  return '<span class="lg-pct '+(n > 0 ? 'up' : n < 0 ? 'down' : '')+'">'+(n > 0 ? '+' : '')+n.toFixed(2)+'%</span>';
+  return '<span class="lg-pct '+signClass(n)+'">'+fmtSigned(n, 2)+'%</span>';
 }
 // Weeks are named by their Sunday: "Week to Sun 10 Jan".
 function lgWeekLabel(day){
@@ -7644,7 +7722,7 @@ function practiceNotice(kind, data){
 // ----- Drawing the game -----
 const pvName = (key)=>{ const c = pvGame.scenario.clubs.find(c => c.key === key); return c ? c.name : key; };
 const pvNameHtml = (key)=> '<span class="pv-name" title="'+escapeHtml(pvName(key))+'">'+escapeHtml(pvName(key))+'</span>';
-const pvPct = (n)=> '<span class="'+(n > 0 ? 'up' : n < 0 ? 'down' : '')+'">'+(n > 0 ? '+' : n < 0 ? '−' : '')+Math.abs(n).toFixed(2)+'%</span>';
+const pvPct = (n)=> '<span class="'+signClass(n)+'">'+fmtSigned(n, 2)+'%</span>';
 const pvDirName = (d)=> d === 'down' ? 'Under' : 'Over';
 function pvLastMatchday(state){
   for(let i = state.log.length - 1; i >= 0; i--) if(state.log[i].type === 'matchday') return state.log[i];

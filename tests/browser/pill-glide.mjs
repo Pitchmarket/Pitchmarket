@@ -1,7 +1,7 @@
 // Tap pill glide: on every row of tabs, the active marker is one element
 // (.pm-pill) that slides and resizes to the tapped tab instead of jumping.
 // It draws each theme's own marker (an underline in most themes, a filled
-// block in FIFA and Retro, the bottom menu's top bar), so the tab itself no
+// block in FIFA, Retro and Matchday, the bottom menu's top bar), so the tab itself no
 // longer does. Off for reduced motion; follows rebuilds and resizes.
 import assert from 'node:assert/strict';
 import { openPage } from './harness.mjs';
@@ -186,7 +186,7 @@ await run('theme look', {}, async (page) => {
     assert.ok(clear(l.tabBorder) || l.tabBorderW === '0px', t + ': no underline on the tab itself ' + JSON.stringify(l));
     assert.ok(l.tabShadow === 'none', t + ': no shadow underline on the tab ' + JSON.stringify(l));
     assert.ok(clear(l.tabBg), t + ': no fill on the tab itself ' + JSON.stringify(l));
-    if (t === 'fifa' || t === 'retro') assert.ok(Math.abs(l.pillH - l.tabH) <= 2, t + ': the pill fills the tab ' + JSON.stringify(l));
+    if (t === 'fifa' || t === 'retro' || t === 'broadcast') assert.ok(Math.abs(l.pillH - l.tabH) <= 2, t + ': the pill fills the tab ' + JSON.stringify(l));
     else assert.ok(l.pillH < 6, t + ': the pill is an underline ' + JSON.stringify(l));
   }
   await page.setViewportSize({ width: 375, height: 760 });

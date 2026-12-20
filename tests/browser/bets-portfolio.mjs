@@ -94,7 +94,7 @@ await run('your bets', { session: USER, routes: routes() }, async (page) => {
   assert.match(rows[4], /Cashed out/);
   assert.equal(await page.$$eval('#betsBody .bet-cashout', (b) => b.length), 2, 'only open bets can be cashed out');
   // Total: 2000 cash + 110 + 50 in open bets, no holdings.
-  await page.waitForFunction(() => /2160\.00/.test(document.getElementById('pfTotal').textContent), null, { timeout: 8000 });
+  await page.waitForFunction(() => /2,160\.00/.test(document.getElementById('pfTotal').textContent), null, { timeout: 8000 });
 });
 
 // 2. Cash out: the hold's note shows what the database will pay, and the payout it returns.
@@ -167,14 +167,14 @@ await run('cash out refused', { session: USER, routes: routes({
 await run('no bets table', { session: USER, routes: routes({
   bets: () => withStatus(404, { code: 'PGRST205', message: "Could not find the table 'public.bets' in the schema cache" }),
 }) }, async (page) => {
-  await page.waitForFunction(() => /2000\.00/.test(document.getElementById('pfTotal').textContent), null, { timeout: 8000 });
+  await page.waitForFunction(() => /2,000\.00/.test(document.getElementById('pfTotal').textContent), null, { timeout: 8000 });
   assert.equal(await page.isVisible('#betsWrap'), false);
 }, /status of 404/);
 
 // 5b. A bets load that fails outright (here a reply that isn't a list) never
 // breaks the portfolio total.
 await run('bets load throws', { session: USER, routes: routes({ bets: () => ({}) }) }, async (page) => {
-  await page.waitForFunction(() => /2000\.00/.test(document.getElementById('pfTotal').textContent), null, { timeout: 8000 });
+  await page.waitForFunction(() => /2,000\.00/.test(document.getElementById('pfTotal').textContent), null, { timeout: 8000 });
 });
 
 // 6. Phones: the bets are cards, nothing scrolls sideways.
