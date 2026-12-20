@@ -4337,6 +4337,13 @@ function initSupabase(){
     checkProSkin();   // nobody can sign in, so treat everyone as signed out
     return;
   }
+  // The database library didn't load (blocked or offline): say so instead
+  // of leaving the placeholders up. Try again reloads the page.
+  if(!window.supabase){
+    checkProSkin();
+    showMarketError("Couldn't connect to PitchMarket right now.");
+    return;
+  }
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   // Send error reports (see the error log at the top of the page). A failed
   // send is ignored, so reporting can never cause errors of its own.
@@ -5531,6 +5538,7 @@ function showMarketError(text){
   document.getElementById('indexGrid').innerHTML = '<div class="index-card mk-error-card">'+note.replace(' role="alert"', '')+'</div>';
   document.getElementById('tickerTrack').innerHTML = '';
   document.querySelectorAll('.mk-retry').forEach(b=> b.onclick = ()=>{
+    if(!sb) return location.reload();
     // Back to the placeholders while it tries again.
     marketError = '';
     showMarketError.retrying = true;
@@ -6771,7 +6779,7 @@ document.getElementById('authSubmit').addEventListener('click', async ()=>{
   const email = document.getElementById('authEmail').value.trim();
   const password = document.getElementById('authPassword').value;
   const msg = document.getElementById('authMsg');
-  if(!sb){ msg.textContent='Supabase is not configured yet.'; msg.className='m-msg err'; return; }
+  if(!sb){ msg.textContent=supaConfigured() ? "Couldn't connect to PitchMarket right now. Reload the page and try again." : 'Supabase is not configured yet.'; msg.className='m-msg err'; return; }
   if(authMode === 'signup' && !document.getElementById('authAge').checked){
     msg.textContent = 'You need to be 13 or over to play PitchMarket. Tick the box to confirm.'; msg.className = 'm-msg err'; return;
   }
@@ -7127,7 +7135,7 @@ if(unsubTokenFromHash()) openUnsub(unsubTokenFromHash());
 document.getElementById('authForgot').addEventListener('click', async ()=>{
   const email = document.getElementById('authEmail').value.trim();
   const msg = document.getElementById('authMsg');
-  if(!sb){ msg.textContent='Supabase is not configured yet.'; msg.className='m-msg err'; return; }
+  if(!sb){ msg.textContent=supaConfigured() ? "Couldn't connect to PitchMarket right now. Reload the page and try again." : 'Supabase is not configured yet.'; msg.className='m-msg err'; return; }
   if(!email){ msg.textContent = 'Enter your email above, then click "Forgot password?" again.'; msg.className = 'm-msg err'; return; }
   // The link in the email comes back to this page. Supabase only allows
   // addresses listed under Authentication -> URL Configuration -> Redirect URLs.

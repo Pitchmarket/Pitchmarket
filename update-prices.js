@@ -194,7 +194,7 @@ const NAME_ALIASES = {
   'Fortuna Sittard': 'Fortuna Sittard',
   'SBV Excelsior': 'Excelsior', 'Excelsior Rotterdam': 'Excelsior',
   'Sparta Rotterdam': 'Sparta Rotterdam',
-  'SC Telstar': 'Telstar', 'Telstar': 'Telstar',
+  'SC Telstar': 'Telstar', 'Telstar': 'Telstar', 'Telstar 1963': 'Telstar',
   'SC Cambuur-Leeuwarden': 'Cambuur', 'SC Cambuur': 'Cambuur',
   'PEC Zwolle': 'PEC Zwolle',
   'ADO Den Haag': 'Den Haag',
