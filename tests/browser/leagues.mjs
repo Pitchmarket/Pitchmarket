@@ -171,7 +171,7 @@ await run('signed out', {}, async (page) => {
     assert.equal(rows.length, 3);
     assert.match(rows[0], /^1\s*<b>Bold<\/b>\s*PRO\s*\+5\.50%$/);
     assert.match(rows[1], /^2\s*Fan\s*ULTIMATE\s*\+1\.25%$/);
-    assert.match(rows[2], /^2\s*Sam\s*-0\.40%$/);
+    assert.match(rows[2], /^2\s*Sam\s*−0\.40%$/);
     assert.equal(await page.locator('#lgView b').count(), 0, 'display names escaped');
     // Player of the week
     const weeks = await texts(page, '#lgPotw li');

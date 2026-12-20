@@ -1,8 +1,8 @@
 // Readability (research paper R1): in every theme, all text must stand out
 // from what is behind it — at least 4.5:1 for normal text, 3:1 for large
 // text (WCAG 1.4.3). axe-core measures every visible piece of text.
-// Checked per theme: signed-in page, the trade window open, signed out,
-// and the phone layout.
+// Checked per theme: signed-in page, the trade window open, the leagues tab,
+// a league and achievements, signed out, and the phone layout.
 // Needs axe-core: npm install --no-save axe-core@4.10.2
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -27,6 +27,25 @@ const signedIn = (tier) => ({
   // One unread alert, so the red count badge on the bell is showing.
   notifications: () => [{ id: 'n1', team_id: 'bbbbbbbb-0000-0000-0000-000000000001', kind: 'above', threshold: 250,
     price: 300, team_name: 'Arsenal', read: false, created_at: '2026-12-01T12:00:00Z' }],
+});
+
+// The leaderboard's My leagues tab, a league's table and the achievements
+// section (screens the front page doesn't show).
+const ach = (o) => ({ code: 'x', title: 'T', description: 'D', tier: null, reward: 10, progress: 0, target: 1, done: false, earned_at: null, decided_monday: false, ...o });
+const extras = (tier) => ({
+  ...signedIn(tier),
+  achievements: () => [{ code: 'b_first_trade' }],
+  'rpc/my_achievements': () => ({ earned_now: [],
+    weekly: { week_end: '2026-12-06', items: [ach({ title: 'Busy week', tier: 'easy', progress: 2, target: 3 }), ach({ title: 'Above average', tier: 'medium', decided_monday: true }), ach({ title: 'Called it', tier: 'hard', done: true, progress: 1, earned_at: '2026-12-03T14:00:00Z' })] },
+    monthly: { month: '2026-12', ends: '2026-12-31', items: [] }, season: { started: true, items: [] },
+    badges: [{ code: 'b_first_trade', title: 'First trade', description: 'Make your first trade', reward: 10, earned_at: '2026-12-01T12:00:00Z' }, { code: 'b_watchlist', title: 'Watching', description: 'Add a club to your watchlist', reward: 10, earned_at: null }],
+    milestones: [], trophies: [] }),
+  'rpc/check_my_achievements': () => ({ earned: [] }),
+  'rpc/my_leagues': () => [{ league_id: 1, name: 'Sunday League', type: 'classic', is_owner: true, member_count: 3, colour: null, emblem: null }],
+  'rpc/league_detail': () => ({ id: 1, name: 'Sunday League', type: 'classic', is_owner: true, invite_code: 'ABC234', colour: null, emblem: null, season_started: true,
+    members: [{ member_id: 11, display_name: 'Fan', tier: 'pro', is_owner: true, joined_at: '2026-11-01T10:00:00Z' }, { member_id: 13, display_name: 'Sam', tier: 'free', is_owner: false, joined_at: '2026-11-03T10:00:00Z' }] }),
+  'rpc/league_classic_table': () => [{ rank: 1, member_id: 11, display_name: 'Fan', tier: 'pro', pct: 5.5 }, { rank: 2, member_id: 13, display_name: 'Sam', tier: 'free', pct: -0.4 }],
+  'rpc/league_player_of_week': () => [{ week_end: '2027-01-10', status: 'scored', winners: ['Fan'], pct: 3.21 }],
 });
 
 async function failures(page, include) {
@@ -84,7 +103,7 @@ async function check(theme, label, opts, fn) {
 }
 
 const problems = [];
-for (const theme of THEMES) {
+for (const theme of (process.env.PM_THEMES ? process.env.PM_THEMES.split(',') : THEMES)) {
   const tryIt = async (label, opts, fn) => {
     try { problems.push(...await check(theme, label, opts, fn)); } catch (e) { problems.push(theme + ' / ' + label + ': ' + e.message); }
   };
@@ -100,6 +119,21 @@ for (const theme of THEMES) {
     const bet = await failures(page, '#tradeOverlay');
     return page1.concat(trade.map((x) => 'trade window: ' + x), bet.map((x) => 'trade window, Bet tab: ' + x));
   });
+  await tryIt('leagues and achievements', { session: { id: 'u1', email: 'fan@example.com' }, routes: extras(PRO.includes(theme) ? 'pro' : 'free') }, async (page) => {
+    await page.click('#lbTabLeagues');
+    await page.waitForSelector('.lg-item[data-league="1"]', { timeout: 8000 });
+    const list = await failures(page, '#leaderboard');
+    await page.click('.lg-item[data-league="1"]');
+    await page.waitForSelector('#lgTable tbody tr', { timeout: 8000 });
+    await page.waitForTimeout(200);
+    const league = await failures(page, '#leaderboard');
+    await page.waitForFunction(() => document.getElementById('navAchievements').offsetParent !== null, null, { timeout: 8000 });
+    await page.click('#navAchievements');
+    await page.waitForFunction(() => /Busy week/.test(document.getElementById('achPanel')?.textContent || ''), null, { timeout: 8000 });
+    await page.waitForTimeout(300);
+    const achs = await failures(page, '#achievements');
+    return list.map((x) => 'my leagues: ' + x).concat(league.map((x) => 'league: ' + x), achs.map((x) => 'achievements: ' + x));
+  });
   await tryIt('signed out, phone', { routes: { teams: TEAMS }, viewport: { width: 390, height: 844 } }, async (page) => {
     const front = (await failures(page)).concat(await badges(page));
     await page.evaluate(() => openAuth());
@@ -110,4 +144,4 @@ for (const theme of THEMES) {
   console.log((problems.some((p) => p.startsWith(theme + ' ')) ? 'FAIL - ' : 'ok - ') + theme);
 }
 assert.equal(problems.length, 0, 'Text that is hard to read:\n  ' + problems.join('\n  '));
-console.log('PASS theme-contrast: all text readable in all ' + THEMES.length + ' themes');
+console.log('PASS theme-contrast: all text readable in all ' + (process.env.PM_THEMES ? process.env.PM_THEMES.split(',').length : THEMES.length) + ' themes');

@@ -5,6 +5,8 @@
 // calls a real-money RPC and never changes the wallet in the top bar.
 import assert from 'node:assert/strict';
 import { openPage, withStatus } from './harness.mjs';
+// Amounts as the site writes them: 2 decimals and thousands separators.
+const gb = (n) => Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const URL_ = 'http://127.0.0.1:8765/index.html';
 const USER = { id: 'u1', email: 'fan@example.com' };
@@ -62,7 +64,7 @@ await run('taster', { routes: base(), storage: { 'pm-help': 'on' } }, async (pag
   assert.ok(!(await page.isVisible('#helpOverlay')), 'welcome box closed');
   assert.match(await text(page, '#practiceView .pv-tag'), /PRACTICE · pretend coins/);
   assert.equal(await page.evaluate(() => localStorage.getItem('pm-practice-taster')), 'used');
-  assert.match(await text(page, '#pvCoins'), /2000\.00/);
+  assert.match(await text(page, '#pvCoins'), /2,000\.00/);
   assert.equal(await page.$$eval('.pv-club', (els) => els.length), 8);
   assert.equal(await page.$$eval('.pv-fixture', (els) => els.length), 4, 'next matchday fixtures');
 
@@ -73,7 +75,7 @@ await run('taster', { routes: base(), storage: { 'pm-help': 'on' } }, async (pag
   await page.fill('#pvQty', '2');
   await page.click('#pvDo');
   await page.waitForFunction((k) => JSON.parse(localStorage.getItem('pm-practice')).state.shares[k] === 2, club.key);
-  assert.match(await text(page, '#pvCoins'), new RegExp(round2(2000 - 2 * club.price).toFixed(2)));
+  assert.match(await text(page, '#pvCoins'), new RegExp(gb(round2(2000 - 2 * club.price)).replace('.', '\\.')));
   assert.match(await text(page, '#pvPositions'), /2 shares/);
   // An engine error shows inline: selling more than held.
   await page.click('.pv-tab[data-tab="sell"]');
@@ -149,7 +151,7 @@ await run('taster', { routes: base(), storage: { 'pm-help': 'on' } }, async (pag
     assert.match(preview, /Cash out early: current value − .* fee/);
     await page.click('#pvDo');
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('pm-practice')).state.bets.length === 1);
-    assert.match(await text(page, '#pvCoins'), /1800\.00/);
+    assert.match(await text(page, '#pvCoins'), /1,800\.00/);
     assert.match(await text(page, '#pvPositions'), /Under/);
     assert.ok(await page.$('.pv-cashout'), 'Cash out offered');
 
@@ -159,7 +161,7 @@ await run('taster', { routes: base(), storage: { 'pm-help': 'on' } }, async (pag
     const g1 = await saved(page);
     assert.deepEqual([g1.state.bets[0].closedHow, g1.state.bets[0].payout], ['target', expected]);
     assert.equal(g1.state.coins, round2(1800 + expected));
-    assert.match(await text(page, '#pvResults'), new RegExp('hit its target: paid .*' + expected.toFixed(2).replace('.', '\\.')));
+    assert.match(await text(page, '#pvResults'), new RegExp('hit its target: paid .*' + gb(expected).replace('.', '\\.')));
     assert.equal(await text(page, '#pvPlay'), 'Play matchday 2');
 
     const during = calls.slice(before).filter((c) => c.startsWith('rpc/') || /^(holdings|trades|bets|profiles)/.test(c));
@@ -173,7 +175,7 @@ await run('taster', { routes: base(), storage: { 'pm-help': 'on' } }, async (pag
     await page.click('#proPractise');
     await waitOpen(page);
     assert.equal(await text(page, '#pvPlay'), 'Play matchday 2');
-    assert.match(await text(page, '#pvCoins'), new RegExp(round2(1800 + expected).toFixed(2).replace('.', '\\.')));
+    assert.match(await text(page, '#pvCoins'), new RegExp(gb(round2(1800 + expected)).replace('.', '\\.')));
     assert.equal(count(calls, 'rpc/start_practice'), 1, 'no second start_practice');
     assert.equal(await text(page, '#walletAmt'), wallet, 'wallet unchanged');
     // While practising (before the reload): only start_practice and my_practice.

@@ -133,8 +133,8 @@ async function openLeague(page, id) {
     assert.deepEqual(rows, [
       '1 | <b>Bold</b>PRO | 3 | 2 | 1 | 0 | 7 | +8.50%',
       '2 | FanULTIMATE | 3 | 1 | 1 | 1 | 4 | +2.25%',
-      '3 | Sam | 2 | 0 | 0 | 2 | 0 | -1.40%',
-      '3 | Ann | 2 | 0 | 0 | 2 | 0 | -1.40%',
+      '3 | Sam | 2 | 0 | 0 | 2 | 0 | −1.40%',
+      '3 | Ann | 2 | 0 | 0 | 2 | 0 | −1.40%',
     ]);
     assert.deepEqual(await cells('#lgTable tbody tr.lg-me'), [rows[1]], 'own row highlighted');
     const meBg = await page.$eval('#lgTable tr.lg-me td:nth-child(2)', (el) => getComputedStyle(el).backgroundColor);
@@ -150,7 +150,7 @@ async function openLeague(page, id) {
     assert.equal(weeks.length, 3);
     assert.match(await weeks[0].textContent(), /Week to Sun 10 Jan/);
     assert.deepEqual(await texts(page, '#lgRecent > .lg-lines > li:nth-child(1) .lg-fx'), [
-      '<b>Bold</b> +3.10% 3 pts v Fan -1.00% 0 pts',
+      '<b>Bold</b> +3.10% 3 pts v Fan −1.00% 0 pts',
       'Sam +0.50% 0 pts v own last week +1.25%',
       'Ann +2.00% 3 pts v own last week 0.00% (Gone left)',
       'Fan +4.00% 3 pts v own last week +2.00% (Left left)',
