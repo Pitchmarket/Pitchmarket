@@ -2129,13 +2129,46 @@ html{ scroll-padding-top:56px; }
   .skin-notice{ bottom:calc(20px + var(--mnav-h) + env(safe-area-inset-bottom, 0px)); }
 }
 </style>
-<!-- ============ CONFIG: paste your Supabase project values here ============ -->
+<!-- ============ CONFIG: the live and test Supabase projects ============ -->
 <script>
-  const SUPABASE_URL = "https://ljpwxujlyqhlznasnhfk.supabase.co";
-  const SUPABASE_ANON_KEY = "sb_publishable_4gQiPEP2dmJH99ZwTjTRTQ_dxZtWqFn";
+  // Which database this tab uses. Live by default; the test copy when the
+  // address has ?backend=test (kept for this tab until ?backend=live) or the
+  // page runs on this computer (localhost). See docs/test-database.md.
+  // Both keys are publishable keys, meant to be public. Never put a secret
+  // or service-role key here.
+  const PM_BACKENDS = {
+    live: { url: "https://ljpwxujlyqhlznasnhfk.supabase.co", key: "sb_publishable_4gQiPEP2dmJH99ZwTjTRTQ_dxZtWqFn" },
+    test: { url: "", key: "" },   // filled in once the test project exists
+  };
+  const PM_BACKEND = (function(){
+    let pick = '';
+    try {
+      const q = new URLSearchParams(location.search).get('backend');
+      if(q === 'test' || q === 'live') sessionStorage.setItem('pm-backend', q);
+      pick = sessionStorage.getItem('pm-backend') || '';
+    } catch(e){}
+    if(pick !== 'test' && pick !== 'live') pick = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? 'test' : 'live';
+    return pick;
+  })();
+  // Test with no project yet: no database at all (the "not configured"
+  // banner shows), never the live one by mistake.
+  const SUPABASE_URL = PM_BACKENDS[PM_BACKEND].url;
+  const SUPABASE_ANON_KEY = PM_BACKENDS[PM_BACKEND].key;
   // Cloudflare Turnstile site key (public). The secret key goes only in
-  // Supabase: Authentication -> Attack Protection.
-  const TURNSTILE_SITE_KEY = "0x4AAAAAAGuUtqsB9qifTq47";
+  // Supabase: Authentication -> Attack Protection. The test copy has no
+  // bot check.
+  const TURNSTILE_SITE_KEY = PM_BACKEND === 'test' ? '' : "0x4AAAAAAGuUtqsB9qifTq47";
+  if(PM_BACKEND === 'test'){
+    document.title = 'TEST · ' + document.title;
+    document.addEventListener('DOMContentLoaded', ()=>{
+      const b = document.createElement('div');
+      b.id = 'pmTestBar';
+      b.setAttribute('role', 'note');
+      b.style.cssText = 'position:relative;z-index:10000;background:#FFD400;color:#111;font:700 13px/1.4 system-ui,sans-serif;text-align:center;padding:6px 12px;';
+      b.innerHTML = 'TEST DATABASE: nothing here is real. <a href="?backend=live" style="color:#111;text-decoration:underline;">Back to the live site</a>';
+      document.body.prepend(b);
+    });
+  }
 </script>
 <!-- =========================================================================== -->
 </head>
@@ -4309,7 +4342,7 @@ let tradeSide = 'buy';
 let tradeTeam = null; // { id, name, price }
 
 function supaConfigured(){
-  return !(SUPABASE_URL.includes('PASTE_') || SUPABASE_ANON_KEY.includes('PASTE_'));
+  return !!SUPABASE_URL && !!SUPABASE_ANON_KEY && !(SUPABASE_URL.includes('PASTE_') || SUPABASE_ANON_KEY.includes('PASTE_'));
 }
 
 // An email link that has expired or was already used comes back with
@@ -4333,8 +4366,17 @@ function showAuthLinkError(){
 
 function initSupabase(){
   if(!supaConfigured()){
-    document.getElementById('configBanner').style.display = 'block';
+    const banner = document.getElementById('configBanner');
+    if(PM_BACKEND === 'test') banner.innerHTML = 'The test database isn\'t set up yet (see docs/test-database.md). <a href="?backend=live">Open the live site</a>';
+    banner.style.display = 'block';
     checkProSkin();   // nobody can sign in, so treat everyone as signed out
+    return;
+  }
+  // The database library didn't load (blocked or offline): say so instead
+  // of leaving the placeholders up. Try again reloads the page.
+  if(!window.supabase){
+    checkProSkin();
+    showMarketError("Couldn't connect to PitchMarket right now.");
     return;
   }
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -5531,6 +5573,7 @@ function showMarketError(text){
   document.getElementById('indexGrid').innerHTML = '<div class="index-card mk-error-card">'+note.replace(' role="alert"', '')+'</div>';
   document.getElementById('tickerTrack').innerHTML = '';
   document.querySelectorAll('.mk-retry').forEach(b=> b.onclick = ()=>{
+    if(!sb) return location.reload();
     // Back to the placeholders while it tries again.
     marketError = '';
     showMarketError.retrying = true;
@@ -6613,6 +6656,8 @@ function openAuth(){ authOverlay.classList.add('open'); loadBotCheck(); }
 let botToken = '', botWidget = null, botState = 'idle'; // idle | loading | ready | failed
 let botTimer = null, authBusy = false;
 function loadBotCheck(){
+  // No site key (the test copy): no bot check, sign-in goes without a token.
+  if(!TURNSTILE_SITE_KEY){ botState = 'failed'; return; }
   if(botState === 'ready'){ drawBotCheck(); return; }
   // A load that failed is tried again the next time the box opens.
   if(botState === 'failed' && !window.turnstile) botState = 'idle';
@@ -6647,6 +6692,9 @@ function resetBotCheck(){
 // The token to send, '' to send none (the check failed, so Supabase
 // decides), or null after asking the player to wait. A token is used once,
 // so it's taken here and a double click can't send it twice.
+// Where sign-up and password emails send the player back to: this page, on
+// the same database (a new tab from an email has no saved choice).
+function authReturnUrl(){ return location.origin + location.pathname + (PM_BACKEND === 'test' ? '?backend=test' : ''); }
 function botTokenFor(msg){
   if(botToken){ const t = botToken; botToken = ''; return t; }
   if(botState === 'failed') return '';
@@ -6771,7 +6819,7 @@ document.getElementById('authSubmit').addEventListener('click', async ()=>{
   const email = document.getElementById('authEmail').value.trim();
   const password = document.getElementById('authPassword').value;
   const msg = document.getElementById('authMsg');
-  if(!sb){ msg.textContent='Supabase is not configured yet.'; msg.className='m-msg err'; return; }
+  if(!sb){ msg.textContent=supaConfigured() ? "Couldn't connect to PitchMarket right now. Reload the page and try again." : 'Supabase is not configured yet.'; msg.className='m-msg err'; return; }
   if(authMode === 'signup' && !document.getElementById('authAge').checked){
     msg.textContent = 'You need to be 13 or over to play PitchMarket. Tick the box to confirm.'; msg.className = 'm-msg err'; return;
   }
@@ -6786,7 +6834,7 @@ document.getElementById('authSubmit').addEventListener('click', async ()=>{
   try {
     ({ data, error } = authMode === 'signin'
       ? await sb.auth.signInWithPassword({ email, password, options: bot })
-      : await sb.auth.signUp({ email, password, options: { ...bot, emailRedirectTo: location.origin + location.pathname, data: { weekly_emails: document.getElementById('authWeeklyEmails').checked, age_13_plus: true } } }));
+      : await sb.auth.signUp({ email, password, options: { ...bot, emailRedirectTo: authReturnUrl(), data: { weekly_emails: document.getElementById('authWeeklyEmails').checked, age_13_plus: true } } }));
   } catch(e){ error = e; } finally { authBusy = false; }
   resetBotCheck();
   if(error){ msg.textContent = authErrorText(error); msg.className = 'm-msg err'; return; }
@@ -7127,7 +7175,7 @@ if(unsubTokenFromHash()) openUnsub(unsubTokenFromHash());
 document.getElementById('authForgot').addEventListener('click', async ()=>{
   const email = document.getElementById('authEmail').value.trim();
   const msg = document.getElementById('authMsg');
-  if(!sb){ msg.textContent='Supabase is not configured yet.'; msg.className='m-msg err'; return; }
+  if(!sb){ msg.textContent=supaConfigured() ? "Couldn't connect to PitchMarket right now. Reload the page and try again." : 'Supabase is not configured yet.'; msg.className='m-msg err'; return; }
   if(!email){ msg.textContent = 'Enter your email above, then click "Forgot password?" again.'; msg.className = 'm-msg err'; return; }
   // The link in the email comes back to this page. Supabase only allows
   // addresses listed under Authentication -> URL Configuration -> Redirect URLs.
@@ -7137,7 +7185,7 @@ document.getElementById('authForgot').addEventListener('click', async ()=>{
   authBusy = true;
   let error;
   try {
-    ({ error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname, ...(captchaToken ? { captchaToken } : {}) }));
+    ({ error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: authReturnUrl(), ...(captchaToken ? { captchaToken } : {}) }));
   } catch(e){ error = e; } finally { authBusy = false; }
   resetBotCheck();
   if(error){ msg.textContent = authErrorText(error); msg.className = 'm-msg err'; return; }
