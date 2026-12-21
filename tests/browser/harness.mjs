@@ -2,6 +2,7 @@
 // Supabase calls stubbed. Usage: const { page, errors, calls, browser } = await openPage(url, { routes, session, viewport, storage })
 // storage: localStorage items set before the page's own scripts run.
 // setup: async (page, context) => {} run before the page is opened (e.g. extra routes).
+// backend: 'live' (default), 'test', or null to let the page pick from its address.
 // contextOptions: extra Playwright newContext options (e.g. { hasTouch: true, isMobile: true } or
 // { reducedMotion: 'reduce' }), merged over the viewport and timezone.
 // turnstile: 'solve' (default), 'pending' (the bot check never finishes), 'error' (it reports an
@@ -66,7 +67,7 @@ export function makeSession(s) {
   };
 }
 
-export async function openPage(url, { routes = {}, session = null, viewport = { width: 1280, height: 900 }, storage = {}, timezoneId, setup, turnstile = 'solve', contextOptions = {} } = {}) {
+export async function openPage(url, { routes = {}, session = null, viewport = { width: 1280, height: 900 }, storage = {}, timezoneId, setup, turnstile = 'solve', contextOptions = {}, backend = 'live' } = {}) {
   const { chromium } = await loadPlaywright();
   const browser = await chromium.launch();
   // The device is set to dark unless a test says otherwise, so the Auto theme shows Normal.
@@ -78,13 +79,16 @@ export async function openPage(url, { routes = {}, session = null, viewport = { 
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
 
   const sess = session ? makeSession(session) : null;
-  await page.addInitScript(({ sess, ref, storage }) => {
+  await page.addInitScript(({ sess, ref, storage, backend }) => {
     try {
+      // Pages on localhost use the test database; tests mock the live one
+      // unless they ask (backend: null leaves the page to choose).
+      if (backend) sessionStorage.setItem('pm-backend', backend);
       localStorage.setItem('pm-help', 'off');
       for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v);
       if (sess) localStorage.setItem('sb-' + ref + '-auth-token', JSON.stringify(sess));
     } catch (e) {}
-  }, { sess, ref: PROJECT_REF, storage });
+  }, { sess, ref: PROJECT_REF, storage, backend });
 
   const handlers = { 'rpc/kickabout_state': () => ({ game: 'scouted', day: '2026-11-26', signed_in: false, finished: false, won: false, coins: 0, max_guesses: 10, guesses: [] }), ...routes };
   const json = (route, body, status = 200) => route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });

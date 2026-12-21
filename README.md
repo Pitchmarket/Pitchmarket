@@ -324,6 +324,8 @@ Sign-up, sign-in, "Forgot password?" and the admin sign-in show a [Cloudflare Tu
 
 ## Tests
 
+**Test database.** A second Supabase project holds a copy of the game for trying changes by hand. Add `?backend=test` to the site or admin address (kept for the tab until `?backend=live`); pages served from localhost use it by default. A yellow TEST DATABASE bar shows while it's in use. Setup and refreshing: [docs/test-database.md](docs/test-database.md). The project values are in the CONFIG block of `index.html` and `admin.html`; both keys there are publishable keys.
+
 SQL tests run against a throwaway local Postgres (stubs stand in for Supabase auth):
 
 ```
