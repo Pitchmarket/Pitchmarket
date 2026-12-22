@@ -37024,5 +37024,71 @@
   "label": "v Vitória SC 1-1",
   "result": "D",
   "changed_at": "2026-12-20T20:30:00+00:00"
+ },
+ {
+  "id": "45006dfc-ac36-43fb-98a4-fa9550d36f98",
+  "team_id": "6eb45e80-f2e9-4337-a57d-84b07865d0fc",
+  "price": 203.98,
+  "delta_pct": 2.1,
+  "source": "match",
+  "match_event_id": "c5aba5c7-211d-4d91-8a83-b32e7ce25a78",
+  "label": "@ Rio Ave FC 5-2",
+  "result": "W",
+  "changed_at": "2026-12-21T18:45:00+00:00"
+ },
+ {
+  "id": "6586617a-1f27-4acf-a03a-095ae23d1508",
+  "team_id": "0d4e1c85-7f8c-4fa7-b93d-f5432f06943a",
+  "price": 29.87,
+  "delta_pct": -4.2,
+  "source": "match",
+  "match_event_id": "c5aba5c7-211d-4d91-8a83-b32e7ce25a78",
+  "label": "v Sport Lisboa e Benfica 2-5",
+  "result": "L",
+  "changed_at": "2026-12-21T18:45:00+00:00"
+ },
+ {
+  "id": "8179d864-d084-45ce-bfe1-e07ad8bbebc9",
+  "team_id": "c2b43cb8-b16e-4275-9f0d-9f0a492b7f1f",
+  "price": 237.03,
+  "delta_pct": 5.8,
+  "source": "match",
+  "match_event_id": "ef100e29-95e0-437f-b866-6ae71e2f7c57",
+  "label": "@ Chelsea FC 2-0",
+  "result": "W",
+  "changed_at": "2026-12-21T20:00:00+00:00"
+ },
+ {
+  "id": "930a33b0-f11d-4d59-b5f4-23b9959bf5e1",
+  "team_id": "9377e047-e07f-4e6a-85c8-88aa7bbea655",
+  "price": 215.81,
+  "delta_pct": -5.2,
+  "source": "match",
+  "match_event_id": "ef100e29-95e0-437f-b866-6ae71e2f7c57",
+  "label": "v Aston Villa FC 0-2",
+  "result": "L",
+  "changed_at": "2026-12-21T20:00:00+00:00"
+ },
+ {
+  "id": "9515069d-b467-4322-b8e2-d8dbfd0bc0c2",
+  "team_id": "5432f9f1-9a29-4845-9a43-7bacd164f784",
+  "price": 138.15,
+  "delta_pct": -3.8,
+  "source": "match",
+  "match_event_id": "7d3a264e-c61e-466c-8174-1753e1a58653",
+  "label": "@ Athletic Club 1-2",
+  "result": "L",
+  "changed_at": "2026-12-21T20:00:00+00:00"
+ },
+ {
+  "id": "c8d643b3-e106-4d20-9409-6a76501f930a",
+  "team_id": "37a33aa0-d041-425d-b154-c18dad088e83",
+  "price": 143.66,
+  "delta_pct": 5.2,
+  "source": "match",
+  "match_event_id": "7d3a264e-c61e-466c-8174-1753e1a58653",
+  "label": "v Real Betis Balompié 2-1",
+  "result": "W",
+  "changed_at": "2026-12-21T20:00:00+00:00"
  }
 ]
