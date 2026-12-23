@@ -37090,5 +37090,71 @@
   "label": "v Real Betis Balompié 2-1",
   "result": "W",
   "changed_at": "2026-12-21T20:00:00+00:00"
+ },
+ {
+  "id": "25b42731-257b-4ca4-a8a0-3242583c3733",
+  "team_id": "4c38b156-86f2-4fac-ac62-db326e98d5d4",
+  "price": 55.62,
+  "delta_pct": -1.5,
+  "source": "match",
+  "match_event_id": "805d82b0-dce7-4139-b3a7-a20859dcf744",
+  "label": "v FC Porto 3-4",
+  "result": "L",
+  "changed_at": "2026-12-21T20:45:00+00:00"
+ },
+ {
+  "id": "4c8a16c1-f270-4076-aab4-9115ca4e05b4",
+  "team_id": "075355fd-67d4-442f-a0a7-f82ac525dd07",
+  "price": 214.09,
+  "delta_pct": 1.2,
+  "source": "match",
+  "match_event_id": "805d82b0-dce7-4139-b3a7-a20859dcf744",
+  "label": "@ FC Famalicão 4-3",
+  "result": "W",
+  "changed_at": "2026-12-21T20:45:00+00:00"
+ },
+ {
+  "id": "85f99c33-5313-4c04-bc5a-10e4bde2599c",
+  "team_id": "e209cc53-9717-49d6-a132-02cccdae8345",
+  "price": 48.46,
+  "delta_pct": -2.1,
+  "source": "match",
+  "match_event_id": "a3c01d76-a54c-47bd-9b4d-3218e86a2c39",
+  "label": "@ Sporting Clube de Braga 2-3",
+  "result": "L",
+  "changed_at": "2026-12-22T18:45:00+00:00"
+ },
+ {
+  "id": "9393fe99-157a-4efd-9a21-6f15d37ec2b9",
+  "team_id": "05774c02-55a5-488e-b556-bfe33942487f",
+  "price": 86.41,
+  "delta_pct": 2.8,
+  "source": "match",
+  "match_event_id": "a3c01d76-a54c-47bd-9b4d-3218e86a2c39",
+  "label": "v Académico de Viseu FC 3-2",
+  "result": "W",
+  "changed_at": "2026-12-22T18:45:00+00:00"
+ },
+ {
+  "id": "318bc4d4-a84c-41c6-8396-d65b2749e88f",
+  "team_id": "900f1870-f7e3-4498-96c4-f4513b3bbf00",
+  "price": 38.69,
+  "delta_pct": -0.8,
+  "source": "match",
+  "match_event_id": "922e050c-de18-449e-ab18-5362c5e02666",
+  "label": "@ Sporting Clube de Portugal 1-3",
+  "result": "L",
+  "changed_at": "2026-12-22T20:45:00+00:00"
+ },
+ {
+  "id": "d0267a0a-e9ad-46fa-85c7-3629320a77d6",
+  "team_id": "1c85ff76-bc83-4525-8be8-887dc4e6e9b1",
+  "price": 167.18,
+  "delta_pct": 1.2,
+  "source": "match",
+  "match_event_id": "922e050c-de18-449e-ab18-5362c5e02666",
+  "label": "v GD Estoril Praia 3-1",
+  "result": "W",
+  "changed_at": "2026-12-22T20:45:00+00:00"
  }
 ]
