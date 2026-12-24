@@ -1,4 +1,4 @@
--- PitchMarket data restore, from the backup taken 2026-12-23T10:30:36Z.
+-- PitchMarket data restore, from the backup taken 2026-12-24T10:43:29Z.
 -- Paste all of this into the Supabase SQL Editor and click Run.
 -- It adds missing rows and overwrites changed ones; it never deletes.
 -- The payments and season settings already in the database are kept.

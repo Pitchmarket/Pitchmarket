@@ -1,6 +1,6 @@
 # PitchMarket data backup
 
-Taken 2026-12-23T10:30:36Z by the nightly backup job (`.github/workflows/backup-data.yml` on `main`).
+Taken 2026-12-24T10:43:29Z by the nightly backup job (`.github/workflows/backup-data.yml` on `main`).
 Every earlier night is in this branch's history.
 
 | Table | Rows |
