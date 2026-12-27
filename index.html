@@ -644,8 +644,9 @@ button.pro-btn.filled{ background:var(--gilt-fill); }
 .ach-pop{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:400; max-width:calc(100vw - 32px); box-sizing:border-box; background:var(--panel); color:var(--chalk); border:1px solid color-mix(in srgb, var(--gilt) 60%, transparent); border-radius:var(--r-lg); box-shadow:var(--shadow); padding:12px 18px; font-weight:700; font-size:14.5px; overflow-wrap:anywhere; text-align:center; }
 .ach-pop:empty{ display:none; }
 @media(prefers-reduced-motion: no-preference){
-  .ach-pop:not(:empty){ animation:ach-pop-in .3s cubic-bezier(.2,.8,.2,1); }
-  @keyframes ach-pop-in{ from{ transform:translate(-50%, 14px); opacity:0; } to{ transform:translateX(-50%); opacity:1; } }
+  .ach-pop:not(:empty){ animation:ach-pop-in .42s cubic-bezier(.2,.8,.2,1); }
+  /* A new badge lands like a rubber stamp. */
+  @keyframes ach-pop-in{ from{ transform:translateX(-50%) scale(1.5) rotate(-6deg); opacity:0; } 70%{ transform:translateX(-50%) scale(.96) rotate(-1deg); opacity:1; } to{ transform:translateX(-50%); opacity:1; } }
 }
 @media(max-width:640px){
   .ach-list{ grid-template-columns:minmax(0, 1fr); }
@@ -2064,6 +2065,47 @@ html{ scroll-padding-top:56px; }
 @keyframes pm-shimmer{ to{ transform:translateX(100%); } }
 
 /* "PitchMarket has been updated" note from the service worker */
+/* ===== Trade tickets (tkRun): a paper ticket prints what was traded, is
+   stamped, and flies to where it now lives. Theme colours, so every theme
+   gets its own paper. Only transform and opacity move. ===== */
+.tk-layer{ position:fixed; inset:0; pointer-events:none; z-index:300; }
+.tk{ position:fixed; width:min(250px, calc(100vw - 32px)); pointer-events:auto; cursor:pointer; background:var(--panel); color:var(--chalk); border:1px solid var(--border); border-radius:6px; font:500 13px/1.45 var(--font-mono); font-variant-numeric:tabular-nums; box-shadow:0 14px 30px rgba(0,0,0,.35);
+  -webkit-mask:radial-gradient(circle 9px at 0 64%, #0000 98%, #000) left/51% 100% no-repeat, radial-gradient(circle 9px at 100% 64%, #0000 98%, #000) right/51% 100% no-repeat;
+          mask:radial-gradient(circle 9px at 0 64%, #0000 98%, #000) left/51% 100% no-repeat, radial-gradient(circle 9px at 100% 64%, #0000 98%, #000) right/51% 100% no-repeat; }
+.tk-head{ display:flex; justify-content:space-between; align-items:center; padding:10px 14px 8px; border-bottom:1px solid var(--border-soft); }
+.tk-head strong{ font:var(--display-weight, 800) 18px/1 var(--font-display); letter-spacing:.02em; }
+.tk-head small, .tk-foot small{ color:var(--steel); font-size:11px; }
+.tk-body{ padding:10px 14px 8px; min-height:90px; }
+.tk-big{ font:var(--display-weight, 800) 19px/1.15 var(--font-display); margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tk-row{ display:flex; justify-content:space-between; gap:10px; white-space:nowrap; }
+.tk-row span:first-child{ color:var(--steel); }
+.tk-perf{ border-top:2px dashed var(--border); margin:0 12px; }
+.tk-foot{ display:flex; justify-content:space-between; align-items:center; padding:8px 14px 11px; }
+.tk-bars{ height:20px; width:110px; background:repeating-linear-gradient(90deg, var(--chalk) 0 2px, transparent 2px 4px, var(--chalk) 4px 5px, transparent 5px 8px, var(--chalk) 8px 11px, transparent 11px 12px); opacity:.85; }
+.tk-stamp{ position:absolute; right:12px; bottom:8px; padding:4px 10px; border:3px solid var(--surge); color:var(--surge); border-radius:6px; font:900 19px/1 var(--font-display); letter-spacing:.06em; transform:rotate(-12deg); opacity:0; }
+.tk-sell .tk-stamp{ border-color:var(--drop); color:var(--drop); }
+.tk-bet .tk-stamp{ border-color:var(--gilt); color:var(--gilt); }
+.tk-bet .tk-head{ background:repeating-linear-gradient(135deg, color-mix(in srgb, var(--gilt) 16%, transparent) 0 6px, transparent 6px 12px); }
+.tk-coin{ position:fixed; width:16px; height:16px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #FFE08A, #E7B54B 60%, #A8761C); }
+/* A settled bet: the slip flips to WON or LOST (slipRun). */
+.tk-slip{ position:fixed; left:50%; bottom:calc(24px + var(--mnav-h) + env(safe-area-inset-bottom, 0px)); width:min(280px, calc(100vw - 32px)); height:112px; margin-left:calc(min(280px, calc(100vw - 32px)) / -2); perspective:700px; pointer-events:auto; cursor:pointer; }
+.tk-slip-in{ position:relative; width:100%; height:100%; transform-style:preserve-3d; }
+.tk-face{ position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; border-radius:8px; background:var(--panel); color:var(--chalk); border:1px solid var(--border); box-shadow:0 14px 30px rgba(0,0,0,.35); font:500 13px/1.45 var(--font-mono); padding:12px 14px; }
+.tk-face.back{ transform:rotateY(180deg); display:grid; place-items:center; text-align:center; }
+.tk-face.back strong{ display:block; font:900 30px/1 var(--font-display); letter-spacing:.04em; color:var(--surge); }
+.tk-slip.lost .tk-face.back strong{ color:var(--drop); }
+/* Rolling digits for the coin balance (rollNumber). */
+.pm-roll{ display:inline-flex; overflow:hidden; height:1.2em; line-height:1.2em; vertical-align:bottom; }
+.pm-roll .d{ display:inline-flex; flex-direction:column; transition:transform .6s var(--ease-out); }
+.pm-roll .d span{ height:1.2em; }
+/* A price that moved since the last visit glows once (renderTable). */
+@media (prefers-reduced-motion: no-preference){
+  tr.pm-moved-up > td{ animation:pm-moved-up 1.6s ease-out; }
+  tr.pm-moved-down > td{ animation:pm-moved-down 1.6s ease-out; }
+}
+@keyframes pm-moved-up{ from{ background:color-mix(in srgb, var(--surge) 30%, transparent); } }
+@keyframes pm-moved-down{ from{ background:color-mix(in srgb, var(--drop) 30%, transparent); } }
+
 .pm-updated{ position:fixed; z-index:200; left:50%; bottom:calc(20px + var(--mnav-h) + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); display:flex; align-items:center; gap:12px; padding:10px 12px 10px 16px; border-radius:999px; background:var(--panel); border:1px solid var(--border); color:var(--chalk); box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:13.5px; animation:pm-rise .25s ease-out; }
 .pm-updated button{ border:none; border-radius:999px; padding:6px 14px; background:var(--accent-fill); color:var(--on-accent); font-weight:700; cursor:pointer; }
 @keyframes pm-rise{ from{ transform:translate(-50%, 12px); opacity:0; } }
@@ -2696,6 +2738,11 @@ html{ scroll-padding-top:56px; }
       <label class="em-toggle pm-switch"><span>Thursday preview<small>Around 18:00 UK time</small></span><input type="checkbox" id="emailPreview"><span class="pm-knob-track"><span class="pm-knob"></span></span></label>
       <div class="m-msg" id="emailMsg" role="status"></div>
     </div>
+    <!-- Shown only on phones that can vibrate (not iPhones). -->
+    <div class="email-settings" id="deviceSettings" role="group" aria-labelledby="deviceSettingsTitle" hidden>
+      <h3 id="deviceSettingsTitle">On this phone</h3>
+      <label class="em-toggle pm-switch"><span>Vibrate on trades<small>A short buzz when a trade or bet goes through</small></span><input type="checkbox" id="buzzToggle"><span class="pm-knob-track"><span class="pm-knob"></span></span></label>
+    </div>
     <button class="m-btn ghost" id="namePractise" type="button" style="margin-top:16px;">Practise</button>
     <button class="m-btn ghost" id="nameAchievements" type="button" style="margin-top:10px;" hidden>Achievements</button>
     <button class="m-btn" id="nameSignOut" type="button" style="margin-top:16px;">Sign out</button>
@@ -3155,6 +3202,8 @@ let priceHistory = {};   // team_id -> [{ t: ms, p: price }] oldest first
 let historyLoaded = false;
 let lockedTeams = new Set();   // clubs whose match has kicked off and isn't priced yet
 let teamById = new Map();      // String(id) -> club from the last teams load (closed, ucl_stage)
+// Club id -> { dir:'up'|'down', at } for prices that moved; renderTable shows each once, within a minute.
+const priceMoves = new Map();
 const teamFor = (id)=> teamById.get(String(id));
 // Champions League clubs that are out, won it or were refunded are closed for
 // good. The database refuses their trades; these only label them.
@@ -4147,7 +4196,10 @@ function drawTable(key){
   tableBody.innerHTML = data.map(t=>{
     const series = teamSeries(t, 20);
     const color = series && series[series.length-1] < series[0] ? 'var(--drop)' : 'var(--surge)';
-    return '<tr>'+
+    const mv = priceMoves.get(String(t.id));
+    if(mv) priceMoves.delete(String(t.id));
+    const moved = mv && Date.now() - mv.at < 60000 ? mv.dir : '';   // stale after a minute
+    return '<tr'+(moved ? ' class="pm-moved-'+moved+'"' : '')+'>'+
       '<td><div class="team-name">'+escapeHtml(t.name)+'</div><div class="team-tier">'+escapeHtml(t.tier)+closedTag(t)+'</div></td>'+
       '<td class="num mono">'+coin(t.price)+'</td>'+
       '<td class="num"><span class="chip '+chgClass(t.chg)+'">'+fmtChgHtml(t.chg)+'</span></td>'+
@@ -4514,8 +4566,8 @@ async function refreshWallet(){
     currentName = data.display_name || '';
     document.getElementById('walletName').textContent = (currentName || 'Fan Coins') + ' ✎';
     maybeAskForName();
-    document.getElementById('walletAmt').textContent = Math.round(data.coin_balance).toLocaleString();
-    document.getElementById('mAccountBtn').textContent = '¢' + Math.round(data.coin_balance).toLocaleString();
+    rollNumber(document.getElementById('walletAmt'), Math.round(data.coin_balance).toLocaleString());
+    rollNumber(document.getElementById('mAccountBtn'), '¢' + Math.round(data.coin_balance).toLocaleString());
     loadPortfolio();
     loadWatchlist();
     loadNotifications(true);
@@ -4644,6 +4696,7 @@ async function loadBets(){
 
   const bets = [...(open.data || []), ...(closed.data || [])];
   betRows = new Map(bets.map(b=>[String(b.id), b]));
+  betSettleCheck(closed.data || []);
   let openValue = 0;
   if(bets.length === 0){
     betsHtml = '<tr><td colspan="7" class="pf-empty">No bets yet. In a league club\'s trade box, choose Trade with levels to back it going down (Under) or up (Over).</td></tr>';
@@ -4692,6 +4745,9 @@ bindHold(document.getElementById('betsBody'), '.bet-cashout', { ms:holdMs, note:
   const { data, error } = await sb.rpc('cash_out_bet', { p_bet_id: Number(b.id) });
   if(error){ btn.disabled = false; msg.textContent = error.message; msg.className = 'm-msg err'; return; }
   msg.textContent = 'Cashed out: +' + fmtNum(data) + ' coins.'; msg.className = 'm-msg ok';
+  ticketShow({ kind:'sell', from: btn.getBoundingClientRect(), title:'CASH OUT · ' + betClub(b),
+    rows: [['Bet', b.direction === 'down' ? 'Under' : 'Over'], ['Stake', fmtNum(b.stake)], ['You get', fmtNum(data)]],
+    say: 'Cashed out your bet on ' + betClub(b) + ' for ' + fmtNum(data) + ' coins.' });
   refreshWallet();
   achCheck();
 } });
@@ -5602,6 +5658,12 @@ function applyTeams(data){
   });
   const closedKey = (m)=> [...m.values()].filter(closedLabel).map(t=>t.id+':'+t.ucl_stage).join(',');
   const closedChanged = closedKey(byId) !== closedKey(teamById);
+  // Prices that moved since the copy on screen (usually the last visit's):
+  // their rows glow once, green or red.
+  if(teamById.size) byId.forEach((t, id)=>{
+    const was = teamById.get(id);
+    if(was && Number(was.price) !== Number(t.price)) priceMoves.set(id, { dir: Number(t.price) > Number(was.price) ? 'up' : 'down', at: Date.now() });
+  });
   leagues = grouped;
   teamById = byId;
   teamsLoaded = true;
@@ -5673,10 +5735,12 @@ function renderLeaderboard(data){
     body.innerHTML = '<tr><td colspan="3" style="color:var(--steel-dim); padding:20px 14px;">No ranked trades yet — be the first on the board.</td></tr>';
     return;
   }
+  const slide = flipRows('#leaderboardBody tr');
   body.innerHTML = data.map((row,i)=>
-    '<tr><td class="mono">#'+(i+1)+'</td><td>'+escapeHtml(row.display_name||'Trader')+tierBadge(row.tier)+'</td>'+
+    '<tr data-key="'+escapeHtml(row.display_name||'')+'"><td class="mono">#'+(i+1)+'</td><td>'+escapeHtml(row.display_name||'Trader')+tierBadge(row.tier)+'</td>'+
     '<td class="num mono"><span class="coin-ic"></span>'+Math.round(row.portfolio_value).toLocaleString()+'</td></tr>'
   ).join('');
+  slide();
 }
 
 // ============================================================
@@ -7462,6 +7526,13 @@ async function placeBet(){
   if(error){ setTradeSubmit(true); msg.textContent = error.message; msg.className = 'm-msg err'; return; }
   betPlaced = true;   // even switching tabs won't turn Confirm back on now
   msg.textContent = 'Bet placed ✓'; msg.className = 'm-msg ok';
+  {
+    const dir = f.direction === 'down' ? 'Under' : 'Over';
+    ticketShow({ kind:'bet', from: document.getElementById('tradeSubmit').getBoundingClientRect(),
+      title: dir.toUpperCase() + ' · ' + tradeTeam.name,
+      rows: [['Stake', fmtNum(f.stake)], ['Entry', fmtNum(tradeTeam.price)]].concat(f.target != null ? [['Target', fmtNum(f.target)], ['Stop', fmtNum(f.stop)]] : []),
+      say: dir + ' bet on ' + tradeTeam.name + ' placed: ' + fmtNum(f.stake) + ' coins staked.' });
+  }
   refreshWallet();
   achCheck();
   setTimeout(closeTrade, 900);
@@ -7549,11 +7620,267 @@ document.getElementById('tradeSubmit').addEventListener('click', async ()=>{
   const { error } = await sb.rpc('trade', { p_team_id: tradeTeam.id, p_side: tradeSide, p_qty: qty });
   if(error){ msg.textContent = error.message; msg.className='m-msg err'; return; }
   msg.textContent = 'Trade complete ✓'; msg.className='m-msg ok';
+  {
+    // The freshest price this page knows (the box's can be older).
+    const price = Number(teamById.get(String(tradeTeam.id))?.price ?? tradeTeam.price) || 0, total = qty * price, sell = tradeSide === 'sell';
+    ticketShow({ kind: sell ? 'sell' : 'buy', from: document.getElementById('tradeSubmit').getBoundingClientRect(),
+      title: (sell ? 'SELL ' : 'BUY ') + fmtNum(qty, 0) + ' × ' + tradeTeam.name,
+      rows: [['Shares', fmtNum(qty, 0)], ['Price', fmtNum(price)], [sell ? 'You get' : 'Total', fmtNum(total)]],
+      say: (sell ? 'Sold ' : 'Bought ') + fmtNum(qty, 0) + ' ' + tradeTeam.name + ' for ' + fmtNum(total) + ' coins.' });
+  }
   refreshWallet();
   achCheck();
   loadLeaderboard();
   setTimeout(closeTrade, 900);
 });
+
+// ============================================================
+// TRADE TICKETS AND OTHER MOMENTS
+// ============================================================
+// After the database says yes, a ticket prints what was traded, is stamped,
+// and flies to where it now lives: Portfolio for a buy or a bet, the coin
+// balance for a sale (it tears and pays out in coins). Under "reduce motion"
+// the ticket fades in complete and fades out, without moving. A tap on it
+// skips to the end. Screen readers hear one plain sentence instead.
+// Tickets queue, so quick trades never pile up on top of each other.
+const tkLayer = document.createElement('div');
+tkLayer.className = 'tk-layer';
+tkLayer.setAttribute('aria-hidden', 'true');
+document.body.appendChild(tkLayer);
+const tkLive = document.createElement('div');
+tkLive.className = 'sr-only';
+tkLive.setAttribute('role', 'status');
+tkLive.style.cssText = 'left:0; top:0; margin:0;';   // not a pixel off the page's edge
+document.body.appendChild(tkLive);
+let tkQueue = Promise.resolve();
+let tkNo = Math.floor(Math.random() * 9000) + 1000;
+const tkWait = (ms)=> new Promise((r)=> setTimeout(r, ms));
+// Cleared first so the same sentence twice is still read out; cleared again
+// after a while so an old one doesn't linger.
+function tkSay(text){
+  tkLive.textContent = '';
+  clearTimeout(tkSay.t);
+  setTimeout(()=>{ tkLive.textContent = text; tkSay.t = setTimeout(()=>{ tkLive.textContent = ''; }, 6000); }, 60);
+}
+// A tap ends a ticket or slip at once: waits race against the tap.
+function tkSkipper(el, onSkip){
+  let skip;
+  const tapped = new Promise((r)=>{ skip = r; });
+  const k = { skipped:false, tapped, wait:(ms)=> Promise.race([tkWait(ms), tapped]) };
+  el.addEventListener('click', ()=>{ if(k.skipped) return; k.skipped = true; if(onSkip) onSkip(); skip(); });
+  return k;
+}
+
+// The first of these that's on screen.
+function tkOnScreen(ids){
+  for(const id of ids){
+    const el = document.getElementById(id);
+    if(!el) continue;
+    const r = el.getBoundingClientRect();
+    if(r.width && r.height && r.bottom > 0 && r.top < innerHeight) return el;
+  }
+  return null;
+}
+const tkPortfolio = ()=> tkOnScreen(['navPortfolio', 'mNavClubs', 'walletChip', 'mAccountBtn']);
+const tkCoins = ()=> tkOnScreen(['walletChip', 'mAccountBtn']);
+
+// Moves el along a curve into target, shrinking: transform and opacity only.
+function tkFly(el, target, { ms = 550, scale = 0.12, lift = 120 } = {}){
+  const a = el.getBoundingClientRect(), b = target.getBoundingClientRect();
+  const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+  const frames = [];
+  for(let i = 0; i <= 12; i++){
+    const t = i / 12, e = 1 - (1 - t) ** 3;
+    frames.push({ transform:'translate(' + dx * e + 'px,' + (dy * e - lift * 4 * e * (1 - e)) + 'px) rotate(' + (-8 * t) + 'deg) scale(' + (1 - (1 - scale) * e) + ')',
+      opacity: t > 0.8 ? 1 - (t - 0.8) * 5 : 1 });
+  }
+  return el.animate(frames, { duration:ms, easing:'linear', fill:'forwards' }).finished;
+}
+function tkBump(el){
+  if(!el || !motionOK()) return;
+  el.animate([{ transform:'scale(1)' }, { transform:'scale(1.15)' }, { transform:'scale(.97)' }, { transform:'scale(1)' }], { duration:380, easing:'ease-out' });
+}
+// A short buzz on phones that allow it (not iPhones), unless the player
+// turned it off or asked for reduced motion.
+function buzz(){
+  try {
+    if(typeof navigator.vibrate !== 'function' || !motionOK() || localStorage.getItem('pm-buzz') === 'off') return;
+    navigator.vibrate(12);
+  } catch(e){}
+}
+
+// kind: 'buy' | 'sell' | 'bet'. rows: [[label, value], ...]. from: a
+// DOMRect to print from (the Confirm button), or null for the bottom of the
+// screen. say: the sentence for screen readers.
+function ticketShow(o){ tkQueue = tkQueue.then(()=> tkRun(o)).catch(()=>{}); }
+async function tkRun({ kind, title, rows, from, say }){
+  tkSay(say);
+  buzz();
+  const t = document.createElement('div');
+  t.className = 'tk tk-' + kind;
+  const head = { buy:'TRADE', sell:'SALE', bet:'BET SLIP' }[kind];
+  const stamp = { buy:'CONFIRMED', sell:'SOLD', bet:'BET PLACED' }[kind];
+  t.innerHTML = '<div class="tk-head"><strong>' + head + '</strong><small>No. ' + (tkNo++) + '</small></div>' +
+    '<div class="tk-body"><div class="tk-big"></div>' + rows.map(()=> '<div class="tk-row"><span></span><span></span></div>').join('') + '</div>' +
+    '<div class="tk-perf"></div><div class="tk-foot"><span class="tk-bars"></span><small>PitchMarket</small></div>' +
+    '<div class="tk-stamp">' + stamp + '</div>';
+  tkLayer.appendChild(t);
+  const w = t.offsetWidth, h = t.offsetHeight;
+  const r = from || { left:innerWidth / 2, width:0, top:innerHeight - 40 };
+  t.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  t.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top - h - 12)) + 'px';
+  const cells = [[t.querySelector('.tk-big'), title]];
+  t.querySelectorAll('.tk-row').forEach((row, i)=>{ cells.push([row.children[0], rows[i][0]], [row.children[1], rows[i][1]]); });
+  const fill = ()=> cells.forEach(([el, s])=>{ el.textContent = s; });
+  // A tap ends it straight away: whatever is playing finishes, and it goes.
+  const k = tkSkipper(t, ()=>{ t.getAnimations({ subtree:true }).forEach((a)=>{ try { a.finish(); } catch(e){} }); });
+  const st = t.querySelector('.tk-stamp');
+  try {
+    if(!motionOK()){
+      fill(); st.style.opacity = 1;
+      await t.animate([{ opacity:0 }, { opacity:1 }], { duration:150, fill:'both' }).finished;
+      await k.wait(1500);
+      if(!k.skipped) await t.animate([{ opacity:1 }, { opacity:0 }], { duration:200, fill:'forwards' }).finished;
+      return;
+    }
+    await t.animate([{ transform:'translateY(24px) scaleY(.2)', opacity:0, transformOrigin:'bottom' }, { transform:'none', opacity:1, transformOrigin:'bottom' }],
+      { duration:300, easing:'cubic-bezier(.2,.8,.2,1)', fill:'both' }).finished;
+    for(const [el, s] of cells){
+      for(let i = 1; i <= s.length && !k.skipped; i++){ el.textContent = s.slice(0, i); if(i % 3 === 0) await tkWait(10); }
+    }
+    if(k.skipped) return;
+    fill();
+    await st.animate([{ opacity:0, transform:'rotate(-12deg) scale(1.8)' }, { opacity:1, transform:'rotate(-12deg) scale(1)' }],
+      { duration:150, easing:'cubic-bezier(.3,1.4,.5,1)', fill:'forwards' }).finished;
+    await k.wait(260);
+    if(k.skipped) return;
+    const target = kind === 'sell' ? tkCoins() : tkPortfolio();
+    if(kind === 'sell') await tkTear(t, target);
+    else if(target) await tkFly(t, target);
+    else await t.animate([{ opacity:1 }, { opacity:0 }], { duration:200, fill:'forwards' }).finished;
+    tkBump(target);
+  } finally {
+    t.remove();
+  }
+}
+// A sale: the ticket tears along its dotted line, the stub drops away and
+// coins fly to the balance.
+async function tkTear(t, target){
+  const r = t.getBoundingClientRect(), cut = t.querySelector('.tk-perf').offsetTop;
+  const halves = [['inset(0 0 ' + (r.height - cut) + 'px 0)'], ['inset(' + cut + 'px 0 0 0)']].map(([clip])=>{
+    const c = t.cloneNode(true);
+    c.style.clipPath = clip; c.style.webkitMask = 'none'; c.style.mask = 'none';
+    tkLayer.appendChild(c);
+    return c;
+  });
+  t.style.visibility = 'hidden';
+  const moves = [
+    halves[1].animate([{ transform:'none', opacity:1 }, { transform:'translate(30px,90px) rotate(14deg)', opacity:0 }], { duration:500, easing:'cubic-bezier(.5,0,.8,.4)', fill:'forwards' }).finished,
+    halves[0].animate([{ opacity:1 }, { opacity:0, transform:'scale(.9)' }], { duration:420, delay:120, fill:'forwards' }).finished,
+  ];
+  const coins = [];
+  if(target){
+    for(let i = 0; i < 6; i++){
+      const c = document.createElement('div');
+      c.className = 'tk-coin';
+      c.style.left = (r.left + 30 + i * (r.width - 60) / 5) + 'px'; c.style.top = (r.top + 40) + 'px';
+      tkLayer.appendChild(c); coins.push(c);
+      moves.push(tkWait(i * 55).then(()=> tkFly(c, target, { ms:480, scale:0.6, lift:70 })));
+    }
+  }
+  try { await Promise.all(moves); } finally { halves.concat(coins).forEach((el)=> el.remove()); }
+}
+
+// A bet that closed since the player last looked: its slip flips over to
+// WON or LOST. Bets the player cashed out themselves aren't replayed. The
+// first visit on a device only remembers what's there, so old bets don't
+// all replay at once.
+function betSettleCheck(closed){
+  if(!currentSession) return;
+  const key = 'pm-bets-seen-' + currentSession.user.id;
+  let seen = null;
+  try { seen = JSON.parse(localStorage.getItem(key) || 'null'); } catch(e){}
+  const ids = closed.map((b)=> String(b.id));
+  const fresh = Array.isArray(seen) ? closed.filter((b)=> !seen.includes(String(b.id)) && b.closed_how !== 'cashed_out') : [];
+  try { localStorage.setItem(key, JSON.stringify([...new Set([...(Array.isArray(seen) ? seen : []), ...ids])].slice(-50))); } catch(e){}
+  fresh.slice(0, 2).reverse().forEach((b)=>{ tkQueue = tkQueue.then(()=> slipRun(b)).catch(()=>{}); });
+}
+async function slipRun(b){
+  const stake = Number(b.stake) || 0, paid = Number(b.payout) || 0, won = paid > stake;
+  const dir = b.direction === 'down' ? 'Under' : 'Over', club = betClub(b);
+  tkSay('Your ' + dir + ' bet on ' + club + ' hit its ' + (b.closed_how === 'target' ? 'target' : 'stop') + ': paid ' + fmtNum(paid) + ' coins.');
+  const s = document.createElement('div');
+  s.className = 'tk-slip' + (won ? '' : ' lost');
+  s.innerHTML = '<div class="tk-slip-in"><div class="tk-face"><div class="tk-big"></div><div class="tk-row"><span>Stake</span><span></span></div><div class="tk-row"><span>Target / stop</span><span></span></div></div>' +
+    '<div class="tk-face back"><div><strong>' + (won ? 'WON' : 'LOST') + '</strong><span class="tk-paid"></span></div></div></div>';
+  s.querySelector('.tk-big').textContent = 'BET SLIP · ' + dir + ' ' + club;
+  const vals = s.querySelectorAll('.tk-face:not(.back) .tk-row span:last-child');
+  vals[0].textContent = fmtNum(stake);
+  vals[1].textContent = b.target != null ? fmtNum(b.target) + ' / ' + fmtNum(b.stop) : '—';
+  s.querySelector('.tk-paid').textContent = 'Paid ' + fmtNum(paid) + ' coins';
+  const k = tkSkipper(s, ()=> s.remove());
+  tkLayer.appendChild(s);
+  const inner = s.firstChild;
+  try {
+    if(!motionOK()){
+      inner.style.transform = 'rotateY(180deg)';
+      await s.animate([{ opacity:0 }, { opacity:1 }], { duration:150, fill:'both' }).finished;
+    } else {
+      await s.animate([{ transform:'translateY(30px)', opacity:0 }, { transform:'none', opacity:1 }], { duration:300, easing:'cubic-bezier(.2,.8,.2,1)', fill:'both' }).finished;
+      await k.wait(700);
+      if(!k.skipped) await inner.animate([{ transform:'none' }, { transform:'rotateY(180deg)' }], { duration:600, easing:'cubic-bezier(.2,.8,.2,1)', fill:'forwards' }).finished;
+      if(won && !k.skipped) buzz();
+    }
+    await k.wait(3000);
+    if(!k.skipped) await s.animate([{ opacity:1 }, { opacity:0 }], { duration:250, fill:'forwards' }).finished;
+  } finally { s.remove(); }
+}
+
+// The coin balance rolls digit by digit to its new value. Screen readers
+// get the plain number; the rolling digits are hidden from them, and the
+// plain text comes back once the roll ends.
+function rollNumber(el, text){
+  const old = el.dataset.rollText;
+  el.dataset.rollText = text;
+  if(!motionOK() || !old || old === text || el.textContent !== old || old.length !== text.length || !/\d/.test(old)){ el.textContent = text; return; }
+  clearTimeout(el._rollTimer);
+  const col = (c, v)=> /\d/.test(c) ? '<span class="d" data-v="' + v + '">' + '0123456789'.split('').map((d)=> '<span>' + d + '</span>').join('') + '</span>' : '<span>' + escapeHtml(c) + '</span>';
+  el.innerHTML = '<span class="sr-only"></span><span class="pm-roll" aria-hidden="true">' + [...old].map((c)=> col(c, c)).join('') + '</span>';
+  el.firstChild.textContent = text;
+  const cols = el.querySelectorAll('.pm-roll > span');
+  cols.forEach((s, i)=>{ if(s.classList.contains('d')) s.style.transform = 'translateY(' + (-Number(old[i]) * 1.2) + 'em)'; });
+  el.getBoundingClientRect();
+  cols.forEach((s, i)=>{
+    if(s.classList.contains('d')) s.style.transform = /\d/.test(text[i]) ? 'translateY(' + (-Number(text[i]) * 1.2) + 'em)' : '';
+    else s.textContent = text[i];
+  });
+  el._rollTimer = setTimeout(()=>{ if(el.dataset.rollText === text && el.querySelector('.pm-roll')) el.textContent = text; }, 700);
+}
+
+// Rows that changed place slide there (FLIP): call before redrawing, then
+// call what it returns after. Rows are matched by data-key.
+function flipRows(selector){
+  if(!motionOK()) return ()=>{};
+  const first = new Map();
+  document.querySelectorAll(selector).forEach((r)=>{ if(r.dataset.key) first.set(r.dataset.key, r.getBoundingClientRect().top); });
+  return ()=>{
+    document.querySelectorAll(selector).forEach((r)=>{
+      const top = first.get(r.dataset.key);
+      if(top == null) return;
+      const dy = top - r.getBoundingClientRect().top;
+      if(Math.abs(dy) > 1) r.animate([{ transform:'translateY(' + dy + 'px)' }, { transform:'none' }], { duration:450, easing:'cubic-bezier(.2,.8,.2,1)' });
+    });
+  };
+}
+
+// The vibrate switch in the account box shows only where phones allow it.
+(function(){
+  const box = document.getElementById('deviceSettings'), sw = document.getElementById('buzzToggle');
+  if(!box || typeof navigator.vibrate !== 'function') return;
+  box.hidden = false;
+  try { sw.checked = localStorage.getItem('pm-buzz') !== 'off'; } catch(e){ sw.checked = true; }
+  sw.addEventListener('change', ()=>{ try { localStorage.setItem('pm-buzz', sw.checked ? 'on' : 'off'); } catch(e){} if(sw.checked) buzz(); });
+})();
 
 // ============================================================
 // PRACTICE GAMES
