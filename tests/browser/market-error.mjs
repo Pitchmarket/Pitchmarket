@@ -28,3 +28,17 @@ try {
   assert.deepEqual(errors.filter((e) => !/status of 500/.test(e)), []);
   console.log('PASS market-error');
 } finally { await browser.close(); }
+
+// The database library itself fails to load: the same message, not
+// placeholders for ever, and no crash.
+{
+  const { page, errors, browser } = await openPage(URL_, { setup: (p) => p.route(/cdn\.jsdelivr\.net/, (r) => r.abort()) });
+  try {
+    await page.waitForSelector('#tableBody .mk-error', { timeout: 8000 });
+    assert.match(await page.textContent('#tableBody'), /Couldn't connect to PitchMarket right now\./);
+    assert.ok(await page.isVisible('#indexGrid .mk-retry'));
+    await page.waitForTimeout(500);
+    assert.deepEqual(errors.filter((e) => !/ERR_FAILED|Failed to load resource/.test(e)), [], 'page errors');
+    console.log('PASS market-error: library blocked');
+  } finally { await browser.close(); }
+}
