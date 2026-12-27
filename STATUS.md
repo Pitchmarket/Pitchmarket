@@ -1,6 +1,6 @@
 # PitchMarket status
 
-_Last updated: 20 Dec 2026_
+_Last updated: 27 Dec 2026_
 
 Where the project stands before public launch. Update this file in the same pull request as the work it describes. Keep it under 10 KB: when something is done, delete it here instead of marking it done.
 
@@ -9,7 +9,7 @@ Where the project stands before public launch. Update this file in the same pull
 Before sharing the site with friends (a small, unofficial launch).
 
 - **Set up the test database** by following [docs/test-database.md](docs/test-database.md), then send Claude its Project URL and publishable key. Until then, `?backend=test` and pages opened on localhost say the test database isn't set up (they never fall back to live).
-- **Play it as a new player.** On a phone, on the live site, with an email never used before: sign up, confirm the email, buy and sell, place a bet, create a league and join it from a second account.
+- **Play it as a new player.** On a phone, on the live site, with an email never used before: sign up, confirm the email, buy and sell (watch the trade tickets fly to Portfolio and the balance roll), place a bet, create a league and join it from a second account.
 - **Decide on paid plans for now.** Either keep Stripe in test mode (nobody can really pay) or go live with the checklist at the end of [docs/stripe-setup.md](docs/stripe-setup.md). Going live needs a Stripe account in an adult's name. The terms, privacy and refund pages are already on the site.
 - **Prizes.** The leaderboard says "Real prizes" and the terms describe prizes such as a free Pro or Ultimate plan. If there is ever a cash prize, check contest law first.
 - **Telstar missed one price change.** On 18 Dec the feed called the club "Telstar 1963", which didn't match (now fixed in `update-prices.js`). Telstar's +2.5% for the 2-0 win over Willem II was never applied; set it by hand in admin if wanted.
