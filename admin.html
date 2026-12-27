@@ -340,12 +340,46 @@ tbody tr:last-child td{ border-bottom:none; }
 </head>
 <body>
 
-<!-- ============ CONFIG: paste your Supabase project values here ============ -->
+<!-- ============ CONFIG: the live and test Supabase projects ============ -->
 <script>
-  const SUPABASE_URL = "https://ljpwxujlyqhlznasnhfk.supabase.co";
-  const SUPABASE_ANON_KEY = "sb_publishable_4gQiPEP2dmJH99ZwTjTRTQ_dxZtWqFn";
-  // Cloudflare Turnstile site key (public), the same one as the main site.
-  const TURNSTILE_SITE_KEY = "0x4AAAAAAGuUtqsB9qifTq47";
+  // Which database this tab uses. Live by default; the test copy when the
+  // address has ?backend=test (kept for this tab until ?backend=live) or the
+  // page runs on this computer (localhost). See docs/test-database.md.
+  // Both keys are publishable keys, meant to be public. Never put a secret
+  // or service-role key here.
+  const PM_BACKENDS = {
+    live: { url: "https://ljpwxujlyqhlznasnhfk.supabase.co", key: "sb_publishable_4gQiPEP2dmJH99ZwTjTRTQ_dxZtWqFn" },
+    test: { url: "", key: "" },   // filled in once the test project exists
+  };
+  const PM_BACKEND = (function(){
+    let pick = '';
+    try {
+      const q = new URLSearchParams(location.search).get('backend');
+      if(q === 'test' || q === 'live') sessionStorage.setItem('pm-backend', q);
+      pick = sessionStorage.getItem('pm-backend') || '';
+    } catch(e){}
+    if(pick !== 'test' && pick !== 'live') pick = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? 'test' : 'live';
+    return pick;
+  })();
+  // Test with no project yet: no database at all (the "not configured"
+  // banner shows), never the live one by mistake.
+  const SUPABASE_URL = PM_BACKENDS[PM_BACKEND].url;
+  const SUPABASE_ANON_KEY = PM_BACKENDS[PM_BACKEND].key;
+  // Cloudflare Turnstile site key (public). The secret key goes only in
+  // Supabase: Authentication -> Attack Protection. The test copy has no
+  // bot check.
+  const TURNSTILE_SITE_KEY = PM_BACKEND === 'test' ? '' : "0x4AAAAAAGuUtqsB9qifTq47";
+  if(PM_BACKEND === 'test'){
+    document.title = 'TEST · ' + document.title;
+    document.addEventListener('DOMContentLoaded', ()=>{
+      const b = document.createElement('div');
+      b.id = 'pmTestBar';
+      b.setAttribute('role', 'note');
+      b.style.cssText = 'position:relative;z-index:10000;background:#FFD400;color:#111;font:700 13px/1.4 system-ui,sans-serif;text-align:center;padding:6px 12px;';
+      b.innerHTML = 'TEST DATABASE: nothing here is real. <a href="?backend=live" style="color:#111;text-decoration:underline;">Back to the live site</a>';
+      document.body.prepend(b);
+    });
+  }
 </script>
 <!-- =========================================================================== -->
 
@@ -726,8 +760,10 @@ const settingsDefaults = {
 let currentSettings = JSON.parse(JSON.stringify(settingsDefaults));
 
 function initSupabase(){
-  if(SUPABASE_URL.includes('PASTE_') || SUPABASE_ANON_KEY.includes('PASTE_')){
-    document.getElementById('configWarning').style.display = 'block';
+  if(!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_URL.includes('PASTE_') || SUPABASE_ANON_KEY.includes('PASTE_')){
+    const w = document.getElementById('configWarning');
+    if(PM_BACKEND === 'test') w.innerHTML = 'The test database isn\'t set up yet (see docs/test-database.md). <a href="?backend=live">Open the live admin</a>';
+    w.style.display = 'block';
     return false;
   }
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -758,6 +794,8 @@ window.pmBotCheckReady = ()=>{
   } catch(e){ botState = 'failed'; }
 };
 (function loadBotCheck(){
+  // No site key (the test copy): no bot check, sign-in goes without a token.
+  if(!TURNSTILE_SITE_KEY){ botState = 'failed'; return; }
   const s = document.createElement('script');
   s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=pmBotCheckReady';
   s.async = true;
