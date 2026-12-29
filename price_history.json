@@ -37662,5 +37662,71 @@
   "label": "v Arsenal FC 1-1",
   "result": "D",
   "changed_at": "2026-12-27T19:00:00+00:00"
+ },
+ {
+  "id": "0fde557c-38eb-4e5a-a54a-17e645933afc",
+  "team_id": "2b605d74-1c3f-45b5-99e3-78f2f3a5c4eb",
+  "price": 25.02,
+  "delta_pct": -4.5,
+  "source": "match",
+  "match_event_id": "a5ce00d0-27e7-47b6-9a10-70f0cd00efcc",
+  "label": "v Sporting Clube de Braga 0-2",
+  "result": "L",
+  "changed_at": "2026-12-28T18:00:00+00:00"
+ },
+ {
+  "id": "678f2835-28fe-49d1-9534-ac41788ea17a",
+  "team_id": "05774c02-55a5-488e-b556-bfe33942487f",
+  "price": 88.57,
+  "delta_pct": 2.5,
+  "source": "match",
+  "match_event_id": "a5ce00d0-27e7-47b6-9a10-70f0cd00efcc",
+  "label": "@ CS Marítimo 2-0",
+  "result": "W",
+  "changed_at": "2026-12-28T18:00:00+00:00"
+ },
+ {
+  "id": "bbc9fc0d-bdb0-42ce-9285-3ba38596c35d",
+  "team_id": "f25ea423-fc79-4557-9802-5fd406e799f4",
+  "price": 56.82,
+  "delta_pct": -1.5,
+  "source": "match",
+  "match_event_id": "f9240568-cdb6-4d92-a0d5-5b5e66d34458",
+  "label": "v FC Arouca 1-1",
+  "result": "D",
+  "changed_at": "2026-12-28T18:45:00+00:00"
+ },
+ {
+  "id": "d71e766d-f3f4-4246-a583-e75115ddb978",
+  "team_id": "17ecf5f2-0304-4038-917d-8f2f04a25845",
+  "price": 46.96,
+  "delta_pct": 1.8,
+  "source": "match",
+  "match_event_id": "f9240568-cdb6-4d92-a0d5-5b5e66d34458",
+  "label": "@ Gil Vicente FC 1-1",
+  "result": "D",
+  "changed_at": "2026-12-28T18:45:00+00:00"
+ },
+ {
+  "id": "61cfc6d5-5c45-4134-b413-5c992881fc6b",
+  "team_id": "548584b7-abf1-4be2-8540-de67d166d725",
+  "price": 41.71,
+  "delta_pct": -1.5,
+  "source": "match",
+  "match_event_id": "77ff3462-d570-43b2-8879-f874d0b4ab5c",
+  "label": "@ FC Porto 1-3",
+  "result": "L",
+  "changed_at": "2026-12-28T20:45:00+00:00"
+ },
+ {
+  "id": "8e8e6b75-65d6-4604-97c0-929d6e60369f",
+  "team_id": "075355fd-67d4-442f-a0a7-f82ac525dd07",
+  "price": 216.66,
+  "delta_pct": 1.2,
+  "source": "match",
+  "match_event_id": "77ff3462-d570-43b2-8879-f874d0b4ab5c",
+  "label": "v CD Nacional 3-1",
+  "result": "W",
+  "changed_at": "2026-12-28T20:45:00+00:00"
  }
 ]
