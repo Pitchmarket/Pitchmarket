@@ -38058,5 +38058,181 @@
   "label": "v Sporting Clube de Portugal 3-1",
   "result": "W",
   "changed_at": "2026-12-29T20:45:00+00:00"
+ },
+ {
+  "id": "077772fa-2fec-4910-9b7c-70f747072c86",
+  "team_id": "f27934f6-8474-4bb4-b69f-b646e3d1a6ac",
+  "price": 134.34,
+  "delta_pct": 3,
+  "source": "match",
+  "match_event_id": "27ddae7f-8745-410f-874b-4704df335f4e",
+  "label": "@ Crystal Palace FC 2-0",
+  "result": "W",
+  "changed_at": "2026-12-30T19:30:00+00:00"
+ },
+ {
+  "id": "18d3a352-125a-4a80-99b0-78c07235980e",
+  "team_id": "8f3d006f-5ef8-4817-9f68-b656252c22e1",
+  "price": 187.76,
+  "delta_pct": 4.5,
+  "source": "match",
+  "match_event_id": "600cfa98-9ffe-4952-ade0-b483466e4d12",
+  "label": "v Sunderland AFC 2-0",
+  "result": "W",
+  "changed_at": "2026-12-30T19:30:00+00:00"
+ },
+ {
+  "id": "51d7c4a4-efa7-43cc-bf01-070509319dae",
+  "team_id": "ebba26e3-92cf-4991-a177-22c6798d2421",
+  "price": 437.55,
+  "delta_pct": 1.8,
+  "source": "match",
+  "match_event_id": "dfd25e78-b37d-4719-8d32-a59f4434716d",
+  "label": "@ Fulham FC 2-1",
+  "result": "W",
+  "changed_at": "2026-12-30T19:30:00+00:00"
+ },
+ {
+  "id": "a202a0a7-47d1-4d16-b2e0-b4a7fb2d5631",
+  "team_id": "fa30b07b-92a0-4f24-a9cd-044407ceb4af",
+  "price": 64.18,
+  "delta_pct": -3.5,
+  "source": "match",
+  "match_event_id": "b3a6bb5e-bada-410d-9c45-9e8ecd9c8fa3",
+  "label": "v Brentford FC 1-3",
+  "result": "L",
+  "changed_at": "2026-12-30T19:30:00+00:00"
+ },
+ {
+  "id": "bac37bf7-389c-44cf-91fd-731741b57503",
+  "team_id": "03e68c75-fd57-4fd8-be64-1b95fb80e1d7",
+  "price": 186.61,
+  "delta_pct": -4.2,
+  "source": "match",
+  "match_event_id": "2b206f7d-39db-4fd6-9cd0-5ce6ff3977c6",
+  "label": "v Nottingham Forest FC 2-2",
+  "result": "D",
+  "changed_at": "2026-12-30T19:30:00+00:00"
+ },
+ {
+  "id": "c9146493-26a1-4079-8782-a3049f2ecde2",
+  "team_id": "18c11b69-1865-470c-8323-848dbef9704f",
+  "price": 172.79,
+  "delta_pct": 2.2,
+  "source": "match",
+  "match_event_id": "b3a6bb5e-bada-410d-9c45-9e8ecd9c8fa3",
+  "label": "@ Coventry City FC 3-1",
+  "result": "W",
+  "changed_at": "2026-12-30T19:30:00+00:00"
+ },
+ {
+  "id": "d1a4b984-5bfc-4e89-bd62-a19b1c040fd0",
+  "team_id": "45d4c429-81f8-44ab-9642-9768ee67a8ec",
+  "price": 151.35,
+  "delta_pct": 3.1,
+  "source": "match",
+  "match_event_id": "2b206f7d-39db-4fd6-9cd0-5ce6ff3977c6",
+  "label": "@ Newcastle United FC 2-2",
+  "result": "D",
+  "changed_at": "2026-12-30T19:30:00+00:00"
+ },
+ {
+  "id": "d594e157-7d64-4ede-a585-5a21e1cd3eec",
+  "team_id": "544205f7-2855-47c0-9cc5-6e06a01257d4",
+  "price": 113.98,
+  "delta_pct": -5.2,
+  "source": "match",
+  "match_event_id": "600cfa98-9ffe-4952-ade0-b483466e4d12",
+  "label": "@ Manchester United FC 0-2",
+  "result": "L",
+  "changed_at": "2026-12-30T19:30:00+00:00"
+ },
+ {
+  "id": "e9d55b16-c205-46fb-b9ae-056babf2cd68",
+  "team_id": "c5a8fc2f-523f-4299-a6d4-2d7e822a763c",
+  "price": 101.42,
+  "delta_pct": -4.8,
+  "source": "match",
+  "match_event_id": "27ddae7f-8745-410f-874b-4704df335f4e",
+  "label": "v AFC Bournemouth 0-2",
+  "result": "L",
+  "changed_at": "2026-12-30T19:30:00+00:00"
+ },
+ {
+  "id": "f9242f5f-f7fc-47c5-acd3-7895e7af675b",
+  "team_id": "0afaf104-cca0-44cf-8789-0477dd2e7951",
+  "price": 111.27,
+  "delta_pct": -2.5,
+  "source": "match",
+  "match_event_id": "dfd25e78-b37d-4719-8d32-a59f4434716d",
+  "label": "v Arsenal FC 1-2",
+  "result": "L",
+  "changed_at": "2026-12-30T19:30:00+00:00"
+ },
+ {
+  "id": "0eb28af3-da69-4a1d-9d15-adfa27f167d8",
+  "team_id": "388b0d88-daa4-4e2c-b34c-3a97aad641d3",
+  "price": 43.25,
+  "delta_pct": -1.5,
+  "source": "match",
+  "match_event_id": "6c5cbd0e-ac6e-4a1e-8622-b1b2354d41ac",
+  "label": "@ GD Estoril Praia 1-1",
+  "result": "D",
+  "changed_at": "2026-12-30T20:15:00+00:00"
+ },
+ {
+  "id": "a410e3b2-629a-450e-998b-b8b38d6455e8",
+  "team_id": "c2b43cb8-b16e-4275-9f0d-9f0a492b7f1f",
+  "price": 229.38,
+  "delta_pct": -6.5,
+  "source": "match",
+  "match_event_id": "c4c8b543-86ca-463b-9df4-905906fe3295",
+  "label": "v Liverpool FC 2-5",
+  "result": "L",
+  "changed_at": "2026-12-30T20:15:00+00:00"
+ },
+ {
+  "id": "b1a064c8-46c6-4f42-8803-8ea353c81d1f",
+  "team_id": "6b4f7b6f-2abe-4d2f-8e72-4cd959fc71cc",
+  "price": 75.19,
+  "delta_pct": -3,
+  "source": "match",
+  "match_event_id": "ec1011aa-31c4-45e1-abef-9f695eedd739",
+  "label": "v Chelsea FC 0-4",
+  "result": "L",
+  "changed_at": "2026-12-30T20:15:00+00:00"
+ },
+ {
+  "id": "cfe3d04f-278a-4f63-96c2-41b26c284f62",
+  "team_id": "900f1870-f7e3-4498-96c4-f4513b3bbf00",
+  "price": 39,
+  "delta_pct": 0.8,
+  "source": "match",
+  "match_event_id": "6c5cbd0e-ac6e-4a1e-8622-b1b2354d41ac",
+  "label": "v FC Alverca 1-1",
+  "result": "D",
+  "changed_at": "2026-12-30T20:15:00+00:00"
+ },
+ {
+  "id": "da75af0b-4d40-4d90-a413-f67f6095813a",
+  "team_id": "9377e047-e07f-4e6a-85c8-88aa7bbea655",
+  "price": 226.74,
+  "delta_pct": 2.5,
+  "source": "match",
+  "match_event_id": "ec1011aa-31c4-45e1-abef-9f695eedd739",
+  "label": "@ Ipswich Town FC 4-0",
+  "result": "W",
+  "changed_at": "2026-12-30T20:15:00+00:00"
+ },
+ {
+  "id": "efa95b86-cc76-48f2-8276-22cef4dea8f3",
+  "team_id": "07192e53-1f72-4c32-a55d-7b5b665ece59",
+  "price": 397.56,
+  "delta_pct": 7.8,
+  "source": "match",
+  "match_event_id": "c4c8b543-86ca-463b-9df4-905906fe3295",
+  "label": "@ Aston Villa FC 5-2",
+  "result": "W",
+  "changed_at": "2026-12-30T20:15:00+00:00"
  }
 ]
